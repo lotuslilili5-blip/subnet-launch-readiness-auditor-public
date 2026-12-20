@@ -1,0 +1,65 @@
+# Example: gate a subnet repo on launch readiness in CI.
+# Copy to .github/workflows/readiness.yml in the subnet repository.
+#
+# Isolation matters: the target is checked out to target/ and the auditor
+# to the sibling auditor-tool/, and the audit runs on ../target. Never
+# clone the auditor inside the target and audit "." — the auditor's own
+# tests/protocol would be counted as the target's evidence and inflate
+# the score. (The auditor also excludes any nested auditor-tool/ directory
+# as a second line of defence.)
+#
+# Reproducibility: the auditor is pinned to a full commit SHA, and the job
+# only gets read access to repository contents. The auditor repository is
+# public, so no extra token is needed.
+name: subnet-readiness
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out target repository
+        uses: actions/checkout@v4
+        with:
+          path: target
+      - name: Check out auditor (sibling, outside the target)
+        uses: actions/checkout@v4
+        with:
+          repository: lotuslilili5-blip/subnet-launch-readiness-auditor-public
+          ref: @@PIN@@
+          path: auditor-tool
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run readiness audit (threshold gate)
+        # Exit 0 = gate passed, 1 = below threshold, 2 = hard fail
+        # (key material / no entrypoint evidence), 3 = tool/input error
+        # (no report produced). The report is written outside both
+        # checkouts and its existence is verified before the gate verdict
+        # is trusted, so a tool error can never look like a hard fail.
+        run: |
+          set +e
+          cd auditor-tool
+          python3 -m auditor ../target --threshold 80 \
+            --output ../readiness-report.md
+          code=$?
+          cd ..
+          if [ ! -s readiness-report.md ]; then
+            echo "::error::auditor produced no report (exit $code); treating as tool error"
+            exit 3
+          fi
+          cat readiness-report.md
+          exit $code
+      - name: Upload readiness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: readiness-report
+          path: readiness-report.md
+          if-no-files-found: ignore

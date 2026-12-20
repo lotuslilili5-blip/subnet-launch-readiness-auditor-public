@@ -1,0 +1,17 @@
+# Third-party demo clones are audit targets, not part of this project.
+# demo-reports/ (example reports) is kept; demo-repos/ is never published.
+demo-repos/
+
+__pycache__/
+*.pyc
+
+# Never commit wallet material.
+wallets/
+*.hotkey
+.bittensor/
+
+# Internal review questions, not part of the project.
+问题.md
+
+# Internal dispatch briefs/logs, not part of the project.
+demo-reports/grok-*

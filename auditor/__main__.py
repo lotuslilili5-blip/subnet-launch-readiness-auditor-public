@@ -1,0 +1,71 @@
+"""CLI: python3 -m auditor <path|https://github.com/owner/repo> [options]"""
+from __future__ import annotations
+import argparse, dataclasses, sys
+from pathlib import Path
+from auditor.audit import run_audit
+from auditor.model import AuditError
+from auditor.remote import cloned_repo, is_url
+from auditor.report import to_json, to_markdown
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        # argparse normally exits 2, which is reserved for an audited hard fail.
+        raise AuditError("invalid arguments (see --help)")
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else list(argv)
+    if len(args) >= 2 and args[0] == "migrate":
+        # `migrate scan ...` and `migrate --help` go to the migration assistant;
+        # anything else (e.g. a target directory named "migrate") is audited.
+        from auditor.migrate import command
+        if args[1] in command.SUBCOMMANDS or args[1] in ("-h", "--help"):
+            return command.main(args[1:])
+    p = _Parser(prog="auditor", description="Subnet launch readiness auditor (static; offline for local paths).")
+    p.add_argument("path", help="local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)")
+    p.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    p.add_argument("--threshold", type=float, default=70.0, help="minimum percent (default 70)")
+    p.add_argument("--archived", action="store_true",
+                   help="caller-supplied metadata: repository is archived on its host; "
+                        "adds a maintenance-risk banner (offline audit cannot detect this)")
+    p.add_argument("--output", help="also write report to this file")
+    p.add_argument("--entrypoint",
+                   help="shared entrypoint path inside the target repo "
+                        "(e.g. scripts/cli.py) when layout detection cannot "
+                        "see it; both roles must dispatch from it")
+    p.add_argument("--miner-entrypoint", metavar="PATH[:FUNC]",
+                   help="miner entry file inside the target repo, optionally "
+                        "with the entry function (e.g. miners/cli.py:cli), "
+                        "when the miner and validator start from separate files")
+    p.add_argument("--validator-entrypoint", metavar="PATH[:FUNC]",
+                   help="validator entry file inside the target repo, "
+                        "optionally with the entry function")
+    try:
+        a = p.parse_args(args)
+        if is_url(a.path):
+            with cloned_repo(a.path) as dest:
+                report = run_audit(dest, a.threshold, archived=a.archived, entrypoint=a.entrypoint,
+                                   miner_entrypoint=a.miner_entrypoint,
+                                   validator_entrypoint=a.validator_entrypoint)
+            report = dataclasses.replace(report, target=a.path)
+        else:
+            report = run_audit(a.path, a.threshold, archived=a.archived, entrypoint=a.entrypoint,
+                               miner_entrypoint=a.miner_entrypoint,
+                               validator_entrypoint=a.validator_entrypoint)
+        text = to_json(report) if a.json else to_markdown(report)
+        if a.output:
+            Path(a.output).write_text(text, encoding="utf-8")
+    except (OSError, ValueError):
+        print("error: cannot process input or write report", file=sys.stderr)
+        return 3
+    except AuditError as e:
+        # Exit 3 = tool/input error (no report produced), distinct from
+        # exit 2 = audited hard fail and exit 1 = below threshold.
+        # Compatibility: hard-fail/below-threshold codes are unchanged;
+        # only invalid input moved 2 -> 3 so CI cannot confuse the two.
+        print(f"error: {e}", file=sys.stderr); return 3
+    print(text, end="" if text.endswith("\n") else "\n")
+    return report.exit_code
+
+if __name__ == "__main__":
+    raise SystemExit(main())

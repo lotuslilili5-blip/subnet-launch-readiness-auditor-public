@@ -1,0 +1,4 @@
+wallets/
+*.hotkey
+.bittensor/
+__pycache__/

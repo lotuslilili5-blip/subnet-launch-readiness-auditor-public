@@ -1,0 +1,368 @@
+diff --git a/neurons/miner.py b/neurons/miner.py
+index cba526c..6701c1e 100644
+--- a/neurons/miner.py
++++ b/neurons/miner.py
+@@ -1,67 +1,82 @@
+-"""Reverse subnet miner, written for bittensor 10.5.0."""
++"""Reverse subnet miner, migrated to bittensor 11.1.0."""
+ 
+ import argparse
+-import time
+-import typing
++import asyncio
++import logging
++from typing import Optional
+ 
+-import bittensor as bt
++import bittensor
++import uvicorn
+ 
+-from reverse_subnet.protocol import Reverse
+-import logging
++from reverse_subnet import options
++from reverse_subnet.protocol_v11 import ReverseRequest, ReverseResponse
++from reverse_subnet.protocol_v11_server import create_app, publish_endpoint
+ 
+ logger = logging.getLogger(__name__)
+ 
++# The bittensor 10 miner synced its metagraph every 100 blocks, checking every 12 seconds.
++SYNC_EVERY_BLOCKS = 100
++CHECK_EVERY_SECONDS = 12
++
+ 
+-def get_config() -> bt.Config:
++def get_config() -> argparse.Namespace:
+     parser = argparse.ArgumentParser(description="Reverse subnet miner")
+     parser.add_argument("--netuid", type=int, default=1)
+-    bt.Wallet.add_args(parser)
+-    bt.Subtensor.add_args(parser)
+-    bt.Axon.add_args(parser)
+-    bt.logging.add_args(parser)
+-    return bt.Config(parser)
++    options.add_wallet_args(parser)
++    options.add_subtensor_args(parser)
++    options.add_axon_args(parser)
++    options.add_logging_args(parser)
++    return parser.parse_args()
+ 
+ 
+ class Miner:
+-    def __init__(self, config: bt.Config):
+-        self.config = config
+-        bt.logging(config=config)
+-        self.wallet = bt.Wallet(config=config)
+-        self.subtensor = bt.Subtensor(config=config)
+-        self.metagraph = self.subtensor.metagraph(config.netuid)
+-        self.axon = bt.Axon(wallet=self.wallet, config=config)
+-        self.axon.attach(forward_fn=self.forward, blacklist_fn=self.blacklist, priority_fn=self.priority)
+-        logger.info(f"Miner ready on netuid {config.netuid}")
++    """Answers reverse requests. The generated server calls reverse() only for verified callers
++    that check_caller allows: registered hotkeys with a validator permit, the rules of the
++    bittensor 10 blacklist."""
+ 
+-    async def forward(self, synapse: Reverse) -> Reverse:
+-        synapse.reversed_text = synapse.text[::-1]
+-        logger.debug(f"Reversed {len(synapse.text)} characters for {synapse.dendrite.hotkey}")
+-        return synapse
++    def __init__(self, config: argparse.Namespace):
++        self.config = config
++        options.setup_logging(config, "miner")
++        self.wallet = options.wallet(config)
++        self.network = options.network(config)
++        self.metagraph: Optional[bittensor.Metagraph] = None
++        # bittensor 10 queued requests by caller stake (priority_fn) on an axon of
++        # --axon.max_workers threads. bittensor 11 has no request queue: the miner
++        # answers at most --axon.max_workers requests at a time instead.
++        self.slots = asyncio.Semaphore(config.max_workers)
+ 
+-    async def blacklist(self, synapse: Reverse) -> typing.Tuple[bool, str]:
+-        hotkey = synapse.dendrite.hotkey
+-        if hotkey not in self.metagraph.hotkeys:
+-            return True, "Unrecognized hotkey"
+-        uid = self.metagraph.hotkeys.index(hotkey)
+-        if not self.metagraph.validator_permit[uid]:
+-            return True, "Hotkey has no validator permit"
+-        return False, "Hotkey recognized"
++    async def reverse(self, request: ReverseRequest, caller: bittensor.http_auth.Caller) -> ReverseResponse:
++        async with self.slots:
++            logger.debug(f"Reversed {len(request.text)} characters for {caller.hotkey_ss58}")
++            return ReverseResponse(reversed_text=request.text[::-1])
+ 
+-    async def priority(self, synapse: Reverse) -> float:
+-        uid = self.metagraph.hotkeys.index(synapse.dendrite.hotkey)
+-        return float(self.metagraph.S[uid])
++    async def run(self) -> None:
++        config = self.config
++        async with bittensor.Subtensor(self.network) as client:
++            self.metagraph = await client.subnets.metagraph(config.netuid)
++            logger.info(f"Miner ready on netuid {config.netuid}")
++            app = create_app(
++                hotkey_ss58=self.wallet.hotkey.ss58_address,
++                get_metagraph=lambda: self.metagraph,
++                handlers=self,
++            )
++            ip = config.external_ip or await options.external_ip()
++            port = config.external_port or config.port
++            await publish_endpoint(self.wallet, network=self.network, netuid=config.netuid, ip=ip, port=port)
++            server = uvicorn.Server(uvicorn.Config(app, host=config.ip.strip("[]"), port=config.port))
++            logger.info(f"Serving on port {config.port}")
++            async with asyncio.TaskGroup() as tasks:
++                tasks.create_task(server.serve())
++                tasks.create_task(self.sync(client))
+ 
+-    def run(self) -> None:
+-        self.axon.serve(netuid=self.config.netuid, subtensor=self.subtensor)
+-        self.axon.start()
+-        logger.info(f"Serving on port {self.axon.port}")
++    async def sync(self, client: bittensor.Client) -> None:
+         while True:
+-            block = self.subtensor.block
+-            if block % 100 == 0:
+-                self.metagraph.sync(subtensor=self.subtensor)
++            block = await client.block()
++            if block % SYNC_EVERY_BLOCKS == 0:
++                self.metagraph = await client.subnets.metagraph(self.config.netuid)
+                 logger.debug(f"Metagraph synced at block {block}")
+-            time.sleep(12)
++            await asyncio.sleep(CHECK_EVERY_SECONDS)
+ 
+ 
+ if __name__ == "__main__":
+-    Miner(get_config()).run()
++    asyncio.run(Miner(get_config()).run())
+diff --git a/neurons/validator.py b/neurons/validator.py
+index d40908e..2c3411d 100644
+--- a/neurons/validator.py
++++ b/neurons/validator.py
+@@ -1,26 +1,29 @@
+-"""Reverse subnet validator, written for bittensor 10.5.0."""
++"""Reverse subnet validator, migrated to bittensor 11.1.0."""
+ 
+ import argparse
+ import asyncio
++import logging
+ import random
+ import string
++import typing
+ 
+-import bittensor as bt
++import bittensor
+ 
+-from reverse_subnet.protocol import Reverse
+-import logging
++from reverse_subnet import options
++from reverse_subnet.protocol_v11 import ReverseRequest, ReverseResponse
++from reverse_subnet.protocol_v11_client import query_reverse
+ 
+ logger = logging.getLogger(__name__)
+ 
+ 
+-def get_config() -> bt.Config:
++def get_config() -> argparse.Namespace:
+     parser = argparse.ArgumentParser(description="Reverse subnet validator")
+     parser.add_argument("--netuid", type=int, default=1)
+     parser.add_argument("--sample-size", type=int, default=16)
+-    bt.Wallet.add_args(parser)
+-    bt.Subtensor.add_args(parser)
+-    bt.logging.add_args(parser)
+-    return bt.Config(parser)
++    options.add_wallet_args(parser)
++    options.add_subtensor_args(parser)
++    options.add_logging_args(parser)
++    return parser.parse_args()
+ 
+ 
+ def random_text(length: int = 32) -> str:
+@@ -32,38 +35,38 @@ def reward(text: str, reply: object) -> float:
+     return 1.0 if reply == text[::-1] else 0.0
+ 
+ 
+-async def run(config: bt.Config) -> None:
+-    bt.logging(config=config)
+-    wallet = bt.Wallet(config=config)
+-    dendrite = bt.Dendrite(wallet=wallet)
++def deserialize(response: typing.Optional[ReverseResponse]) -> typing.Optional[str]:
++    """Port of Reverse.deserialize: the reversed text, None when the miner gave no valid answer."""
++    return response.reversed_text if response is not None else None
++
++
++async def run(config: argparse.Namespace) -> None:
++    options.setup_logging(config, "validator")
++    wallet = options.wallet(config)
+     scores: dict[int, float] = {}
+-    async with bt.AsyncSubtensor(network=config.subtensor.network) as subtensor:
+-        metagraph = await subtensor.metagraph(config.netuid)
++    async with bittensor.Subtensor(options.network(config)) as client:
++        metagraph = await client.subnets.metagraph(config.netuid)
+         while True:
+-            serving = [uid for uid in metagraph.uids.tolist() if metagraph.axons[uid].is_serving]
+-            uids = random.sample(serving, min(config.sample_size, len(serving)))
++            serving = [neuron for neuron in metagraph.neurons if neuron.axon is not None]
++            sample = random.sample(serving, min(config.sample_size, len(serving)))
+             text = random_text()
+-            replies = await dendrite(
+-                axons=[metagraph.axons[uid] for uid in uids],
+-                synapse=Reverse(text=text),
+-                deserialize=True,
+-                timeout=12,
+-            )
+-            for uid, reply in zip(uids, replies):
+-                scores[uid] = 0.9 * scores.get(uid, 0.0) + 0.1 * reward(text, reply)
+-            bt.logging.info(f"Updated scores: {scores}", prefix="validator")
++            responses = await query_reverse(wallet, sample, ReverseRequest(text=text), timeout=12)
++            for neuron, response in zip(sample, responses):
++                scores[neuron.uid] = 0.9 * scores.get(neuron.uid, 0.0) + 0.1 * reward(text, deserialize(response))
++            logger.info(f"validator - Updated scores: {scores}")
+             if scores:
+-                success, message = await subtensor.set_weights(
+-                    wallet=wallet,
+-                    netuid=config.netuid,
+-                    uids=list(scores),
+-                    weights=list(scores.values()),
+-                    wait_for_inclusion=True,
+-                )
+-                if not success:
+-                    logger.error(f"set_weights failed: {message}")
++                weights = bittensor.SetWeights(netuid=config.netuid, uids=list(scores), weights=list(scores.values()))
++                # bittensor 10 returned (False, message) for a refused set_weights; bittensor 11
++                # returns a failed result or, for a refusal caught before signing, raises ChainError.
++                try:
++                    result = await client.execute(weights, wallet, wait_for_inclusion=True)
++                except bittensor.ChainError as error:
++                    logger.error(f"set_weights failed: {error}")
++                else:
++                    if not result.success:
++                        logger.error(f"set_weights failed: {result.message}")
+             await asyncio.sleep(60)
+-            metagraph = await subtensor.metagraph(config.netuid)
++            metagraph = await client.subnets.metagraph(config.netuid)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/requirements.txt b/requirements.txt
+index 9e39d0b..94bb0d6 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1 +1,5 @@
+ bittensor==10.5.0
++fastapi>=0.110
++httpx>=0.27
++pydantic>=2.0
++uvicorn>=0.29
+diff --git a/reverse_subnet/__init__.py b/reverse_subnet/__init__.py
+index 11e87ed..a4b3f71 100644
+--- a/reverse_subnet/__init__.py
++++ b/reverse_subnet/__init__.py
+@@ -1,5 +1,3 @@
+ """The reverse subnet: validators send text, miners send it back reversed."""
+ 
+-from . import protocol
+-
+ __version__ = "0.1.0"
+diff --git a/reverse_subnet/options.py b/reverse_subnet/options.py
+new file mode 100644
+index 0000000..9239604
+--- /dev/null
++++ b/reverse_subnet/options.py
+@@ -0,0 +1,80 @@
++"""Command-line flags and logging setup shared by the miner and the validator.
++
++bittensor 10 registered these flags through Wallet.add_args, Subtensor.add_args,
++Axon.add_args and logging.add_args. bittensor 11 parses no command line, so the
++subnet keeps the same flag names here and passes the values to bittensor itself.
++"""
++
++import argparse
++import logging
++from pathlib import Path
++
++import bittensor
++import httpx
++
++LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
++
++
++def add_wallet_args(parser: argparse.ArgumentParser) -> None:
++    parser.add_argument("--wallet.name", dest="wallet_name", default="default")
++    parser.add_argument("--wallet.hotkey", dest="wallet_hotkey", default="default")
++    parser.add_argument("--wallet.path", dest="wallet_path", default="~/.bittensor/wallets/")
++
++
++def add_subtensor_args(parser: argparse.ArgumentParser) -> None:
++    parser.add_argument("--subtensor.network", dest="network", default="finney")
++    parser.add_argument(
++        "--subtensor.chain_endpoint",
++        dest="chain_endpoint",
++        default=None,
++        help="chain endpoint to connect to; overrides --subtensor.network",
++    )
++
++
++def add_axon_args(parser: argparse.ArgumentParser) -> None:
++    parser.add_argument("--axon.port", dest="port", type=int, default=8091)
++    parser.add_argument("--axon.ip", dest="ip", default="[::]")
++    parser.add_argument("--axon.external_port", dest="external_port", type=int, default=None)
++    parser.add_argument("--axon.external_ip", dest="external_ip", default=None)
++    parser.add_argument("--axon.max_workers", dest="max_workers", type=int, default=10)
++
++
++def add_logging_args(parser: argparse.ArgumentParser) -> None:
++    parser.add_argument("--logging.debug", dest="log_debug", action="store_true")
++    parser.add_argument("--logging.trace", dest="log_trace", action="store_true")
++    parser.add_argument("--logging.info", dest="log_info", action="store_true")
++    parser.add_argument("--logging.record_log", dest="record_log", action="store_true")
++    parser.add_argument("--logging.logging_dir", dest="logging_dir", default="~/.bittensor/miners")
++
++
++def wallet(config: argparse.Namespace) -> bittensor.Wallet:
++    return bittensor.Wallet(config.wallet_name, config.wallet_hotkey, config.wallet_path)
++
++
++def network(config: argparse.Namespace) -> str:
++    return config.chain_endpoint or config.network
++
++
++def setup_logging(config: argparse.Namespace, name: str) -> None:
++    """Log as bittensor 10 did: WARNING by default, INFO or DEBUG when asked for."""
++    if config.log_debug or config.log_trace:
++        level = logging.DEBUG
++    elif config.log_info:
++        level = logging.INFO
++    else:
++        level = logging.WARNING
++    handlers: list[logging.Handler] = [logging.StreamHandler()]
++    if config.record_log:
++        directory = Path(config.logging_dir).expanduser()
++        directory.mkdir(parents=True, exist_ok=True)
++        handlers.append(logging.FileHandler(directory / f"{name}.log"))
++    logging.basicConfig(level=level, format=LOG_FORMAT, handlers=handlers)
++    logging.getLogger("bittensor").setLevel(level)
++
++
++async def external_ip() -> str:
++    """This machine's public IP, which bittensor 10's axon looked up when --axon.external_ip was not given."""
++    async with httpx.AsyncClient(timeout=10) as client:
++        response = await client.get("https://api.ipify.org")
++    response.raise_for_status()
++    return response.text.strip()
+diff --git a/reverse_subnet/protocol.py b/reverse_subnet/protocol.py
+deleted file mode 100644
+index 880e802..0000000
+--- a/reverse_subnet/protocol.py
++++ /dev/null
+@@ -1,15 +0,0 @@
+-"""Wire protocol of the reverse subnet."""
+-
+-import typing
+-
+-import bittensor as bt
+-
+-
+-class Reverse(bt.Synapse):
+-    """A validator asks a miner to reverse ``text``; the miner fills ``reversed_text``."""
+-
+-    text: str
+-    reversed_text: typing.Optional[str] = None
+-
+-    def deserialize(self) -> typing.Optional[str]:
+-        return self.reversed_text

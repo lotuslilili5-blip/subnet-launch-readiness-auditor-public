@@ -1,0 +1,73 @@
+# Self-check: run the test suite, then audit this repository itself.
+name: readiness
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-self-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run tests
+        run: python3 -m unittest discover -v
+      # This repository is the auditor, not a subnet: a self-audit is
+      # expected to hard-fail on miner/validator entrypoints. Verify the
+      # report exists, parses, and hard-fails for that reason — do not
+      # swallow unexpected errors with `|| true`.
+      - name: Self-audit (report only, verified)
+        run: |
+          set +e
+          python3 -m auditor . --threshold 70 --json \
+            --output readiness-report.json
+          code=$?
+          set -e
+          test -s readiness-report.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open("readiness-report.json"))
+          assert data["hard_fail"] is True, data["hard_fail_reasons"]
+          assert data["exit_code"] == 2
+          expected = [
+              "Miner entrypoint: No miner entrypoint evidence found. Found 1 candidate "
+              "file(s) without a non-empty entry, a reachable miner role dispatch, or a "
+              "reachable reference to wallet, metagraph, axon, dendrite, protocol, or "
+              "reward.",
+              "Validator entrypoint: No validator entrypoint evidence found. Found 1 "
+              "candidate file(s) without a non-empty entry, a reachable validator role "
+              "dispatch, or a reachable reference to wallet, metagraph, axon, dendrite, "
+              "protocol, or reward.",
+          ]
+          reasons = data["hard_fail_reasons"]
+          # Keep duplicates visible while allowing either role order.
+          if not isinstance(reasons, list) or sorted(reasons) != expected:
+              raise SystemExit("Unexpected self-audit hard failure reasons")
+          print("self-audit hard-fails as expected:", reasons)
+          PY
+          test "$code" -eq 2
+      # The shipped fixtures are the real gate demonstration: complete
+      # passes, below is under threshold, missing-validator hard-fails.
+      - name: Fixture gates (exit 0 / 1 / 2)
+        run: |
+          python3 -m auditor examples/fixtures/complete --threshold 80
+          set +e
+          python3 -m auditor examples/fixtures/below --threshold 80 --json > /tmp/below.json
+          below=$?
+          python3 -m auditor examples/fixtures/missing-validator --threshold 80 --json > /tmp/missing.json
+          missing=$?
+          set -e
+          test "$below" -eq 1
+          test "$missing" -eq 2
+          python3 -c "import json; assert json.load(open('/tmp/below.json'))['hard_fail'] is False"
+          python3 -c "import json; assert json.load(open('/tmp/missing.json'))['hard_fail'] is True"
+      - name: Upload readiness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: readiness-report
+          path: readiness-report.json
+          if-no-files-found: ignore

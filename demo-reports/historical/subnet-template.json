@@ -1,0 +1,417 @@
+{
+  "target": "demo-repos/subnet-template",
+  "percent": 58.4,
+  "points": 52.56,
+  "points_max": 90.0,
+  "score_explanation": "percent = points / points_max * 100, where points_max is the scored maximum (Docs 25 + Structure 25 + Tests/CI 20 + Security 20 = 90); Activity is an unscored hint and never enters the percent.",
+  "threshold": 70.0,
+  "hard_fail": false,
+  "hard_fail_reasons": [],
+  "exit_code": 1,
+  "counts": {
+    "pass": 12,
+    "warn": 3,
+    "fail": 5
+  },
+  "archived": false,
+  "archive_status": "unknown",
+  "archive_status_source": "not supplied; offline audit cannot detect archive status",
+  "maintenance_risk": null,
+  "runtime_verified": false,
+  "runtime_note": "Runtime not verified: target code was not executed, and SDK compatibility, network interaction, and live miner/validator behaviour were not checked. A passing static gate only means the scored evidence was found in this snapshot.",
+  "categories": [
+    {
+      "id": "docs",
+      "title": "Docs",
+      "score": 19.64,
+      "max": 25,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "structure",
+      "title": "Structure",
+      "score": 22.92,
+      "max": 25,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "tests_ci",
+      "title": "Tests/CI",
+      "score": 0.0,
+      "max": 20,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "security",
+      "title": "Security",
+      "score": 10.0,
+      "max": 20,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "activity",
+      "title": "Activity",
+      "score": null,
+      "max": 10,
+      "scored": false,
+      "hint": "Git HEAD is 208 days old (shallow clone; commit count is not meaningful). Unscored local hint; no network lookup."
+    }
+  ],
+  "checks": [
+    {
+      "id": "readme_description",
+      "name": "README description",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "README has a project description.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 3,
+          "message": "description paragraph"
+        }
+      ]
+    },
+    {
+      "id": "readme_setup",
+      "name": "README setup",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Setup instructions are documented.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 60,
+          "message": "section Setup Instructions"
+        }
+      ]
+    },
+    {
+      "id": "readme_miner",
+      "name": "README miner",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "README documents how to run the miner.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 142,
+          "message": "BT_NO_PARSE_CLI_ARGS=0 python miner.py --wallet.name WALLET_NAME --wallet.hotkey HOTKEY --netuid NETUID --axon.port 8901 --subtensor.network NETWORK"
+        }
+      ]
+    },
+    {
+      "id": "readme_validator",
+      "name": "README validator",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "README documents how to run the validator.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 157,
+          "message": "BT_NO_PARSE_CLI_ARGS=0 python validator.py --wallet.name WALLET_NAME --wallet.hotkey HOTKEY --netuid NETUID --subtensor.network NETWORK"
+        }
+      ]
+    },
+    {
+      "id": "deps_versioned",
+      "name": "Dependencies versioned",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "All 1 declared requirements carry a version specifier.",
+      "evidence": [
+        {
+          "path": "requirements.txt",
+          "line": 1,
+          "message": "versioned requirement bittensor"
+        }
+      ]
+    },
+    {
+      "id": "license",
+      "name": "LICENSE",
+      "category": "docs",
+      "status": "fail",
+      "points": 0.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "LICENSE file is missing.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "LICENSE file is missing."
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "name": "Links",
+      "category": "docs",
+      "status": "warn",
+      "points": 0.5,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "At least one documentation link is a placeholder or points at a relative target missing on disk. External links were not fetched.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 237,
+          "message": "broken relative link (missing LICENSE): LICENSE"
+        }
+      ]
+    },
+    {
+      "id": "miner_entrypoint",
+      "name": "Miner entrypoint",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Entrypoint evidence found for miner at miner.py (root).",
+      "evidence": [
+        {
+          "path": "miner.py",
+          "line": 165,
+          "message": "miner entrypoint __main__ guard (root)"
+        },
+        {
+          "path": "miner.py",
+          "line": 16,
+          "message": "reachable code references axon, dendrite, metagraph, wallet"
+        }
+      ]
+    },
+    {
+      "id": "validator_entrypoint",
+      "name": "Validator entrypoint",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Entrypoint evidence found for validator at validator.py (root).",
+      "evidence": [
+        {
+          "path": "validator.py",
+          "line": 220,
+          "message": "validator entrypoint __main__ guard (root)"
+        },
+        {
+          "path": "validator.py",
+          "line": 18,
+          "message": "reachable code references axon, dendrite, metagraph, wallet"
+        }
+      ]
+    },
+    {
+      "id": "protocol",
+      "name": "Protocol",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Protocol surface found (Synapse, HTTP/API, schema, btauth, or wire-format definitions in a protocol module).",
+      "evidence": [
+        {
+          "path": "protocol.py",
+          "line": 2,
+          "message": "imports Synapse"
+        }
+      ]
+    },
+    {
+      "id": "reward_logic",
+      "name": "Reward logic",
+      "category": "structure",
+      "status": "warn",
+      "points": 0.5,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Reward logic is described in docs but no scoring function was found.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 206,
+          "message": "documentation mention"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "name": "Tests",
+      "category": "tests_ci",
+      "status": "fail",
+      "points": 0.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "No test files found.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "No test files found."
+        }
+      ]
+    },
+    {
+      "id": "ci",
+      "name": "CI",
+      "category": "tests_ci",
+      "status": "fail",
+      "points": 0.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "No CI configuration found.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "No CI configuration found."
+        }
+      ]
+    },
+    {
+      "id": "mechanism_docs",
+      "name": "Mechanism docs",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Mechanism or incentive section explains the scoring design.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 206,
+          "message": "mechanism section"
+        }
+      ]
+    },
+    {
+      "id": "anti_gaming",
+      "name": "Anti-gaming",
+      "category": "security",
+      "status": "fail",
+      "points": 0.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "No sybil, weight-copy, commit-reveal, or similar anti-gaming control found.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "No sybil, weight-copy, commit-reveal, or similar anti-gaming control found."
+        }
+      ]
+    },
+    {
+      "id": "set_weights",
+      "name": "set_weights",
+      "category": "security",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Validator calls set_weights.",
+      "evidence": [
+        {
+          "path": "validator.py",
+          "line": 188,
+          "message": "set_weights call"
+        }
+      ]
+    },
+    {
+      "id": "deployment_netuid",
+      "name": "Deployment NetUID",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Deployment configuration names a NetUID value or environment variable.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 122,
+          "message": "btcli s register --wallet.name mywallet --wallet.hotkey miner_hotkey --subtensor.network NETWORK --netuid NETUID"
+        }
+      ]
+    },
+    {
+      "id": "no_hardcoded_keys",
+      "name": "No hardcoded keys",
+      "category": "security",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "No hardcoded private key, mnemonic, or dev secret URI found.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "scanned 6 files; secrets masked by omission"
+        }
+      ]
+    },
+    {
+      "id": "gitignore_wallet",
+      "name": ".gitignore wallet/hotkey",
+      "category": "security",
+      "status": "fail",
+      "points": 0.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": ".gitignore does not ignore wallets or hotkeys.",
+      "evidence": [
+        {
+          "path": ".gitignore",
+          "line": 1,
+          "message": "no wallet or hotkey pattern"
+        }
+      ]
+    },
+    {
+      "id": "activity_hint",
+      "name": "Activity hint",
+      "category": "activity",
+      "status": "warn",
+      "points": 0.5,
+      "scored": false,
+      "hard_fail": false,
+      "summary": "Git HEAD is 208 days old (shallow clone; commit count is not meaningful). Unscored local hint; no network lookup.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "git HEAD age 208 days (shallow clone)"
+        }
+      ]
+    }
+  ],
+  "note": "Static readiness only; a high score is not a launch guarantee."
+}

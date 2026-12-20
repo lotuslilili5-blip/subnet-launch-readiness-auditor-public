@@ -1,0 +1,422 @@
+{
+  "target": "../target",
+  "percent": 75.4,
+  "points": 67.86,
+  "points_max": 90.0,
+  "score_explanation": "percent = points / points_max * 100, where points_max is the scored maximum (Docs 25 + Structure 25 + Tests/CI 20 + Security 20 = 90); 19 scored checks. PASS = 1, WARN = 0.5, FAIL = 0. Each category averages its checks before weighting and rounding to two decimals. Activity is unscored. A hard fail overrides the threshold. Archive status does not change points or the gate.",
+  "threshold": 80.0,
+  "hard_fail": false,
+  "hard_fail_reasons": [],
+  "exit_code": 1,
+  "counts": {
+    "pass": 12,
+    "warn": 6,
+    "fail": 2
+  },
+  "archived": true,
+  "archive_status": "archived",
+  "archive_status_source": "caller-supplied via --archived",
+  "maintenance_risk": "Repository is archived on its host (caller-supplied via --archived; an offline audit cannot detect archive status). The score below reflects static structure only and does not include maintenance risk: an archived template may be unmaintained and its dependencies stale.",
+  "runtime_verified": false,
+  "runtime_note": "Runtime not verified: target code was not executed, and SDK compatibility, network interaction, and live miner/validator behaviour were not checked. A passing static gate only means the scored evidence was found in this snapshot.",
+  "categories": [
+    {
+      "id": "docs",
+      "title": "Docs",
+      "score": 17.86,
+      "max": 25,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "structure",
+      "title": "Structure",
+      "score": 25.0,
+      "max": 25,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "tests_ci",
+      "title": "Tests/CI",
+      "score": 15.0,
+      "max": 20,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "security",
+      "title": "Security",
+      "score": 10.0,
+      "max": 20,
+      "scored": true,
+      "hint": null
+    },
+    {
+      "id": "activity",
+      "title": "Activity",
+      "score": null,
+      "max": 10,
+      "scored": false,
+      "hint": "Git HEAD is 163 days old (304 commit(s)). Unscored local hint; no network lookup."
+    }
+  ],
+  "checks": [
+    {
+      "id": "readme_description",
+      "name": "README description",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "README has a project description.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 1,
+          "message": "description paragraph"
+        }
+      ]
+    },
+    {
+      "id": "readme_setup",
+      "name": "README setup",
+      "category": "docs",
+      "status": "warn",
+      "points": 0.5,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Setup heading found without a recognized setup command.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 69,
+          "message": "setup heading only"
+        }
+      ]
+    },
+    {
+      "id": "readme_miner",
+      "name": "README miner",
+      "category": "docs",
+      "status": "warn",
+      "points": 0.5,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "README mentions the miner but shows no run command for it (heading/tree/prose mention is not run documentation).",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 60,
+          "message": "miner mention"
+        }
+      ]
+    },
+    {
+      "id": "readme_validator",
+      "name": "README validator",
+      "category": "docs",
+      "status": "warn",
+      "points": 0.5,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "README mentions the validator but shows no run command for it (heading/tree/prose mention is not run documentation).",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 61,
+          "message": "validator mention"
+        }
+      ]
+    },
+    {
+      "id": "deps_versioned",
+      "name": "Dependencies versioned",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "All 7 declared requirements carry a version specifier.",
+      "evidence": [
+        {
+          "path": "requirements.txt",
+          "line": 1,
+          "message": "versioned requirement"
+        }
+      ]
+    },
+    {
+      "id": "license",
+      "name": "LICENSE",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "LICENSE file is present.",
+      "evidence": [
+        {
+          "path": "LICENSE",
+          "line": 1,
+          "message": "license file"
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "name": "Links",
+      "category": "docs",
+      "status": "warn",
+      "points": 0.5,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "At least one documentation link is a placeholder or points at a relative target missing on disk. External links were not fetched.",
+      "evidence": [
+        {
+          "path": "contrib/CONTRIBUTING.md",
+          "line": 75,
+          "message": "broken relative link (missing contrib/TESTING.md): ./TESTING.md"
+        },
+        {
+          "path": "contrib/CONTRIBUTING.md",
+          "line": 200,
+          "message": "broken relative link (missing contrib/DEBUGGING.md): ./DEBUGGING.md"
+        }
+      ]
+    },
+    {
+      "id": "miner_entrypoint",
+      "name": "Miner entrypoint",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Entrypoint evidence found for miner at neurons/miner.py (neurons).",
+      "evidence": [
+        {
+          "path": "neurons/miner.py",
+          "line": 169,
+          "message": "miner entrypoint __main__ guard (neurons)"
+        },
+        {
+          "path": "neurons/miner.py",
+          "line": 46,
+          "message": "reachable code references dendrite, metagraph, protocol"
+        }
+      ]
+    },
+    {
+      "id": "validator_entrypoint",
+      "name": "Validator entrypoint",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Entrypoint evidence found for validator at neurons/validator.py (neurons).",
+      "evidence": [
+        {
+          "path": "neurons/validator.py",
+          "line": 64,
+          "message": "validator entrypoint __main__ guard (neurons)"
+        },
+        {
+          "path": "template/base/validator.py",
+          "line": 56,
+          "message": "used imported module references axon, dendrite, metagraph, reward, wallet"
+        }
+      ]
+    },
+    {
+      "id": "protocol",
+      "name": "Protocol",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Protocol surface found (Synapse, HTTP/API, schema, btauth/1 signed requests via bittensor.http_auth or hotkey-signed headers, or wire-format definitions in a protocol module).",
+      "evidence": [
+        {
+          "path": "template/protocol.py",
+          "line": 43,
+          "message": "class Dummy subclasses Synapse"
+        }
+      ]
+    },
+    {
+      "id": "reward_logic",
+      "name": "Reward logic",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Reward or scoring function found.",
+      "evidence": [
+        {
+          "path": "template/base/validator.py",
+          "line": 319,
+          "message": "function update_scores"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "name": "Tests",
+      "category": "tests_ci",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Found 6 test(s) with assertion/validation evidence.",
+      "evidence": [
+        {
+          "path": "tests/test_mock.py",
+          "line": 11,
+          "message": "test test_mock_subtensor"
+        }
+      ]
+    },
+    {
+      "id": "ci",
+      "name": "CI",
+      "category": "tests_ci",
+      "status": "warn",
+      "points": 0.5,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "CI exists but a supported test command was not identified.",
+      "evidence": [
+        {
+          "path": ".circleci/config.yml",
+          "line": 1,
+          "message": "CI file without an executed test command"
+        }
+      ]
+    },
+    {
+      "id": "mechanism_docs",
+      "name": "Mechanism docs",
+      "category": "docs",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Mechanism or incentive section explains the scoring design.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 88,
+          "message": "mechanism section"
+        }
+      ]
+    },
+    {
+      "id": "anti_gaming",
+      "name": "Anti-gaming",
+      "category": "security",
+      "status": "fail",
+      "points": 0.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "No sybil, weight-copy, commit-reveal, or similar anti-gaming control found.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "No sybil, weight-copy, commit-reveal, or similar anti-gaming control found."
+        }
+      ]
+    },
+    {
+      "id": "set_weights",
+      "name": "set_weights",
+      "category": "security",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Validator calls set_weights.",
+      "evidence": [
+        {
+          "path": "template/base/neuron.py",
+          "line": 130,
+          "message": "set_weights call"
+        }
+      ]
+    },
+    {
+      "id": "deployment_netuid",
+      "name": "Deployment NetUID",
+      "category": "structure",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "Deployment configuration names a NetUID value or environment variable.",
+      "evidence": [
+        {
+          "path": "README.md",
+          "line": 156,
+          "message": "NetUID value or environment reference"
+        }
+      ]
+    },
+    {
+      "id": "no_hardcoded_keys",
+      "name": "No hardcoded keys",
+      "category": "security",
+      "status": "pass",
+      "points": 1.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": "No matches in scanned text.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "53 text files scanned, 0 skipped in inventory"
+        }
+      ]
+    },
+    {
+      "id": "gitignore_wallet",
+      "name": ".gitignore wallet/hotkey",
+      "category": "security",
+      "status": "fail",
+      "points": 0.0,
+      "scored": true,
+      "hard_fail": false,
+      "summary": ".gitignore does not ignore wallets or hotkeys.",
+      "evidence": [
+        {
+          "path": ".gitignore",
+          "line": 1,
+          "message": "no wallet or hotkey pattern"
+        }
+      ]
+    },
+    {
+      "id": "activity_hint",
+      "name": "Activity hint",
+      "category": "activity",
+      "status": "warn",
+      "points": 0.5,
+      "scored": false,
+      "hard_fail": false,
+      "summary": "Git HEAD is 163 days old (304 commit(s)). Unscored local hint; no network lookup.",
+      "evidence": [
+        {
+          "path": ".",
+          "line": 0,
+          "message": "git HEAD age 163 days"
+        }
+      ]
+    }
+  ],
+  "note": "Static readiness only; a high score is not a launch guarantee."
+}
