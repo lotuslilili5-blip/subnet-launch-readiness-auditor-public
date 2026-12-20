@@ -139,7 +139,7 @@ verdict and that runtime behaviour was not verified.
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `0ae74580b85d315d80bb0b44439f1db4505ddab2` in this repository. Public case:
+Auditor: `42d8400f1033ed654569d3228cdb263c89eb9ddb` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Use Python 3.11 or newer and git;
 this procedure was verified with 3.11.18 and 3.13.18. Nothing is installed, no
@@ -149,7 +149,7 @@ pinned commit; later commits may change them.
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 0ae74580b85d315d80bb0b44439f1db4505ddab2
+git -C auditor-tool checkout 42d8400f1033ed654569d3228cdb263c89eb9ddb
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
@@ -247,7 +247,7 @@ The repository's own `.github/workflows/readiness.yml` runs tests, a
 report-only self-audit at 70 (this tool has no subnet roles), and three
 fixture gates at 80. For a subnet, use `examples/github-action.yml` at 80.
 The example pins the auditor checkout to a full commit SHA
-(`ref: 0ae74580b85d315d80bb0b44439f1db4505ddab2`). It grants the job only
+(`ref: 42d8400f1033ed654569d3228cdb263c89eb9ddb`). It grants the job only
 `permissions: contents: read`. This repository is public, so the checkout
 needs no extra token. A run of this example from another repository has not
 been verified yet: so far only the audit step's shell logic has been exercised
