@@ -80,6 +80,63 @@ class FindingTaskTests(_Repos):
         self.assertIn("replace `self.subtensor.get_current_block()` with `self.subtensor.block`", task.action)
         self.assertFalse(any("Automatic" in step for step in tasks.before), tasks.before)
 
+    def test_a_suggestion_needing_a_client_uses_the_calls_client_or_says_what_subtensor_is(self):
+        tree(self.work, {"a.py": (
+            'import bittensor as bt\n\n\nclass M:\n    def __init__(self):\n        self.subtensor = bt.Subtensor("finney")\n'
+            "        self.metagraph = self.subtensor.metagraph(1)\n\n    def resync(self):\n"
+            "        self.metagraph.sync(subtensor=self.subtensor)\n        w = self.metagraph.W\n"
+        )})
+        actions = {t.line: t.action for t in self.build().tasks}
+        self.assertEqual(
+            actions[10],
+            "Replace `self.metagraph.sync(subtensor=self.subtensor)` with "
+            "`self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.",
+        )
+        self.assertEqual(
+            actions[11],
+            "Replace `self.metagraph.W` with `subtensor.weights.weights(self.metagraph.netuid)`, where `subtensor` "
+            "is your bittensor 11 client (a bittensor.Subtensor).",
+        )
+
+    def log_action(self, text):
+        tree(self.work, {"a.py": text})
+        [task] = [t for t in self.build().tasks if t.kind in ("A-LOG-CALL", "A-LOG-LEVEL")]
+        return task.action
+
+    def test_a_declined_log_call_with_logger_taken_uses_another_name(self):
+        action = self.log_action(
+            'import bittensor as bt\nfrom loguru import logger\n\ndef go():\n    logger.info("x")\n    bt.logging.info("hello")\n'
+        )
+        self.assertIn("leaves this one (the name logger is already used in this file)", action)
+        self.assertIn("`log = logging.getLogger(__name__)`", action)
+        self.assertIn('replace `bt.logging.info("hello")` with `log.info("hello")`', action)
+        self.assertNotIn('`logger.info("hello")`', action)
+
+    def test_a_declined_early_log_call_defines_the_logger_above_it(self):
+        action = self.log_action(
+            'import bittensor as bt\nbt.logging.info("early")\nimport logging\nlogger = logging.getLogger(__name__)\n'
+        )
+        self.assertIn("before the logger could be defined", action)
+        self.assertIn("above the first log call", action)
+        self.assertIn('replace `bt.logging.info("early")` with `logger.info("early")`', action)
+
+    def test_a_declined_log_call_with_logging_taken_imports_the_standard_module_under_another_name(self):
+        action = self.log_action('import bittensor as bt\nimport mylib.logging as logging\n\ndef go():\n    bt.logging.info("hello")\n')
+        self.assertIn("the name logging means something else", action)
+        self.assertIn("`import logging as std_logging`", action)
+        self.assertIn("`logger = std_logging.getLogger(__name__)`", action)
+
+    def test_a_declined_log_call_after_a_star_import_defines_the_logger_after_it(self):
+        action = self.log_action('import bittensor as bt\nfrom os import *\n\ndef go():\n    bt.logging.warning("star")\n')
+        self.assertIn("a star import", action)
+        self.assertIn("after the star import", action)
+        self.assertIn("`import logging as std_logging`", action)
+
+    def test_an_automatic_log_call_names_the_logger_it_needs(self):
+        action = self.log_action('import bittensor as bt\nbt.logging.info("hi")\n')
+        self.assertTrue(action.startswith("Automatic"), action)
+        self.assertIn("`import logging` and `logger = logging.getLogger(__name__)`", action)
+
     def test_the_pin_comes_last_and_says_apply_again(self):
         tree(self.work, {"a.py": V10_CALL, "requirements.txt": "bittensor==10.5.0\n"})
         last = self.build().tasks[-1]
@@ -253,6 +310,31 @@ class NetworkTaskTests(_Repos):
         self.assertTrue(client.signature.startswith("bittensor.http_auth.sign(wallet, *"))
         self.assertFalse(tasks.scaffold)
         self.assertNotIn("scaffold-deps", kinds)
+
+    def test_wiring_follows_the_protocol_each_file_uses(self):
+        tree(self.work, {
+            "app/protocol.py": "import bittensor as bt\nclass Ping(bt.Synapse):\n    x: int = 0\n",
+            "app/miner.py": (
+                "import bittensor as bt\nfrom app.protocol import Ping\nasync def fwd(s: Ping) -> Ping:\n"
+                "    return s\nax = bt.Axon()\nax.attach(forward_fn=fwd)\n"
+            ),
+            "stream/protocol.py": "import bittensor as bt\nclass Flow(bt.StreamingSynapse):\n    z: int = 0\n",
+            "stream/client.py": "import bittensor as bt\nfrom protocol import Flow\nd = bt.Dendrite(wallet=None)\n",
+            "stream/miner.py": (
+                "import bittensor as bt\nfrom protocol import Flow\nasync def flow(s: Flow) -> Flow:\n"
+                "    return s\nax = bt.Axon()\nax.attach(forward_fn=flow)\n"
+            ),
+        })
+        wires = {(t.path, t.kind): t for t in self.build().tasks if t.kind.startswith("wire-")}
+        self.assertEqual(wires[("app/miner.py", "wire-server")].target, "app/protocol_v11_server.py:create_app")
+        stream_server = wires[("stream/miner.py", "wire-server")]
+        self.assertEqual(stream_server.target, "bittensor.ServeAxon")
+        self.assertTrue(stream_server.action.startswith("No server was generated for Flow"), stream_server.action)
+        self.assertNotIn("protocol_v11", stream_server.action)
+        stream_client = wires[("stream/client.py", "wire-client")]
+        self.assertEqual(stream_client.target, "bittensor.http_auth.sign")
+        self.assertTrue(stream_client.action.startswith("No client was generated for Flow"), stream_client.action)
+        self.assertNotIn("query_ping", stream_client.action)
 
     def test_every_synapse_class_is_retired_once(self):
         protocol = TEMPLATE["template/protocol.py"] + (

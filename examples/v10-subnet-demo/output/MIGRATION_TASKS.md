@@ -150,7 +150,7 @@ Port the Subtensor, metagraph, wallet and module calls to the 11.1.0 targets nam
   - What changes: Metagraph.S is not in bittensor 11.1.0.
 - [ ] **T14** line 61 · B-METAGRAPH — Metagraph constructor or attribute that 11.1.0 does not have
   - Code: `self.metagraph.sync(subtensor=self.subtensor)`
-  - Do: Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = subtensor.subnets.metagraph(self.metagraph.netuid)`.
+  - Do: Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.
   - 11.1.0 target: `bittensor.Subtensor.subnets.metagraph`
     ```python
     bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)

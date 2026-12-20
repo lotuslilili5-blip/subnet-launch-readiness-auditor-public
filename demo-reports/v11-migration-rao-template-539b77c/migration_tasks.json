@@ -112,7 +112,7 @@
       "tier": "C"
     },
     {
-      "action": "Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
+      "action": "No server was generated for StreamPrompting: serve each request from your own HTTP route (for example FastAPI) that reads the raw body and calls bittensor.http_auth.verify on it before anything else, run the app with an ASGI server such as uvicorn, and publish ip:port on chain with `await client.execute(bittensor.ServeAxon(netuid=..., ip=..., port=...), wallet)` (replaces axon.serve).",
       "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T4",
@@ -128,9 +128,9 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
+      "signature": "bittensor.ServeAxon (class)",
       "snippet": "self.axon = axon or bt.axon(",
-      "target": "template/protocol_v11_server.py:create_app",
+      "target": "bittensor.ServeAxon",
       "tier": "C"
     },
     {
@@ -310,7 +310,7 @@
       "tier": "C"
     },
     {
-      "action": "Drop the dendrite: send each request with the query_* functions in template/protocol_v11_client.py. Each signs the body for its receiving miner with bittensor.http_auth.sign and posts it to the endpoint the miner published; pass them the wallet the dendrite was built with.",
+      "action": "No client was generated for StreamPrompting: sign each JSON request body with bittensor.http_auth.sign (receiver_ss58 = the receiving miner's hotkey) and POST it to the endpoint the miner published (MetagraphNeuron.axon); treat a failed or invalid answer as no answer.",
       "change": "bittensor.dendrite is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T13",
@@ -326,9 +326,9 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "async def query_dummy(wallet: bittensor.Wallet, neurons: Sequence[bittensor.MetagraphNeuron], request: DummyRequest, *, timeout: float=DEFAULT_TIMEOUT) -> list[Optional[DummyResponse]]",
+      "signature": "bittensor.http_auth.sign(wallet, *, method, path, body, receiver_ss58, nonce_ns)",
       "snippet": "dendrite = bt.dendrite(wallet=wallet)",
-      "target": "template/protocol_v11_client.py:query_dummy",
+      "target": "bittensor.http_auth.sign",
       "tier": "C"
     },
     {
@@ -1036,7 +1036,7 @@
       "tier": "B"
     },
     {
-      "action": "Replace `bt.metagraph(netuid=21)` with `subtensor.subnets.metagraph(21)`.",
+      "action": "Replace `bt.metagraph(netuid=21)` with `subtensor.subnets.metagraph(21)`, where `subtensor` is your bittensor 11 client (a bittensor.Subtensor).",
       "change": "bittensor.metagraph is a module in 11.1.0, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T46",
@@ -1102,7 +1102,7 @@
       "tier": "B"
     },
     {
-      "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = subtensor.subnets.metagraph(self.metagraph.netuid)`.",
+      "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.",
       "change": "Metagraph.sync is not in bittensor 11.1.0.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T49",
@@ -1564,7 +1564,7 @@
       "tier": "B"
     },
     {
-      "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = subtensor.subnets.metagraph(self.metagraph.netuid)`.",
+      "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.",
       "change": "Metagraph.sync is not in bittensor 11.1.0.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T70",

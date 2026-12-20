@@ -26,7 +26,7 @@ from auditor.model import Evidence
 from auditor.secrets import safe_snippet
 
 from .deps import find_pins, pin_file_kind
-from .rewrite import CODE_RULES, plan_file
+from .rewrite import CODE_RULES, EARLY_USE, LOGGER_TAKEN, LOGGING_TAKEN, STAR_IMPORT, plan_file
 from .rules import RULES
 from .scaffold import ScaffoldResult, ScaffoldTask, output_paths, plan_scaffold, route_names, select_synapses
 from .scan import DEP_TARGET, Finding, Sdk, _in_tests, _signature_text, load_sdk
@@ -282,10 +282,14 @@ def _finding_task(sdk: Sdk, finding: Finding, apply_cmd: str, source: _Source, d
         )
     elif finding.tier == "A":
         by_hand = action[0].lower() + action[1:] if action.startswith(_PHRASES) else action
-        if declined is not None:
+        if declined is not None and finding.rule in _LOG_CALL_RULES:
+            action = f"By hand: `{apply_cmd}` leaves this one ({declined}). {_log_by_hand(source, finding, declined, by_hand)}"
+        elif declined is not None:
             action = f"By hand: `{apply_cmd}` leaves this one ({declined}). Then {by_hand}"
         else:
             action = f"Automatic: `{apply_cmd}` makes this change; if it reports it could not, make it by hand: {by_hand}"
+            if finding.rule in _LOG_CALL_RULES:
+                action += f" The module needs {_STD_LOGGER} after its imports, before the first log call."
     return Task(
         id="",
         phase=phase,
@@ -303,6 +307,28 @@ def _finding_task(sdk: Sdk, finding: Finding, apply_cmd: str, source: _Source, d
 
 
 _PHRASES = ("Replace ", "Change ", "Import ")
+_LOG_CALL_RULES = frozenset({"A-LOG-CALL", "A-LOG-LEVEL"})
+_STD_LOGGER = "`import logging` and `logger = logging.getLogger(__name__)`"
+_RENAMED_LOGGING = "`import logging as std_logging` and `logger = std_logging.getLogger(__name__)`"
+
+
+def _log_by_hand(source: _Source, finding: Finding, reason: str, by_hand: str) -> str:
+    """What to do by hand for a log call `apply` declined, fitted to its reason."""
+    if reason == LOGGER_TAKEN:
+        old, new = source.span(finding), finding.suggestion
+        if old is not None and new.startswith("logger."):
+            by_hand = f"replace {_code(old)} with {_code('log.' + new[len('logger.'):])}."
+        else:
+            by_hand = "call it in place of bt.logging, with the same message and level."
+        return ("Log through a standard-library logger under a free name: add `import logging` and "
+                f"`log = logging.getLogger(__name__)` after the imports (or another free name), then {by_hand}")
+    if reason == LOGGING_TAKEN:
+        return f"Import the standard module under another name: add {_RENAMED_LOGGING} after the imports, then {by_hand}"
+    if reason == STAR_IMPORT:
+        return f"Add {_RENAMED_LOGGING} after the star import, so it cannot rebind them, then {by_hand}"
+    if reason == EARLY_USE:
+        return f"Add {_STD_LOGGER} above the first log call, then {by_hand}"
+    return f"Make sure the module defines {_STD_LOGGER} before its first log call, then {by_hand}"
 
 
 def _do(source: _Source, finding: Finding) -> str:
@@ -318,9 +344,40 @@ def _do(source: _Source, finding: Finding) -> str:
         return f"Import it with {_code(text)} instead."
     old = source.span(finding)
     if old is not None:
-        return f"Replace {_code(old)} with {_code(text)}."
+        text, note = _bind_client(old, text)
+        return f"Replace {_code(old)} with {_code(text)}{note}."
     where = f"line {finding.line}" if finding.end_line == finding.line else f"lines {finding.line}-{finding.end_line}"
     return f"Change the flagged code ({where}) to {_code(text)}."
+
+
+_CLIENT = re.compile(r"(?<![\w.])subtensor(?=\.)")
+
+
+def _bind_client(old: str, new: str) -> tuple[str, str]:
+    """``new`` with its bare `subtensor` (the rules' name for the bittensor 11 client) bound: to the old call's
+    ``subtensor=`` argument when it has one, else explained in the returned note; unchanged when the old code
+    already uses that name."""
+    def names(text: str) -> tuple[set[str], ast.AST | None]:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                tree = ast.parse(text.strip())
+        except (SyntaxError, ValueError):
+            return set(), None
+        return {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}, tree
+
+    new_names, _ = names(new)
+    old_names, old_tree = names(old)
+    if "subtensor" not in new_names or "subtensor" in old_names:
+        return new, ""
+    if old_tree is not None:
+        for node in ast.walk(old_tree):
+            if isinstance(node, ast.Call):
+                for keyword in node.keywords:
+                    client = ast.get_source_segment(old.strip(), keyword.value) if keyword.arg == "subtensor" else None
+                    if client and "\n" not in client:
+                        return _CLIENT.sub(lambda _m: client, new), ""
+    return new, ", where `subtensor` is your bittensor 11 client (a bittensor.Subtensor)"
 
 
 def _is_code(text: str) -> bool:
@@ -491,6 +548,7 @@ class _Network:
                 *(self._generated(paths[kind], offered) for kind in ("models", "server", "client")), routes=routes
             )
         self.modules = {_module_of(s.path): s.path for s in self.synapses}  # protocol module -> its file
+        self._owner_map: dict[str, set[str]] | None = None
         self.spans = self._class_spans()
 
     # -- reading the generated files -------------------------------------------
@@ -519,18 +577,46 @@ class _Network:
             return None  # the retire-class task of that Synapse covers its class header
         phase = "tests" if finding.in_tests else None
         if finding.v11_ref == _SERVE:
-            return replace(task, kind="wire-server", phase=phase or "server", **self._wire_server())
+            return replace(task, kind="wire-server", phase=phase or "server", **self._wire_server(finding.path))
         if finding.v11_ref == _SIGN:
-            return replace(task, kind="wire-client", phase=phase or "client", **self._wire_client())
+            return replace(task, kind="wire-client", phase=phase or "client", **self._wire_client(finding.path))
         return replace(task, phase=phase or "retire")
 
-    def _wire_server(self) -> dict[str, str | None]:
-        servers = self._available("server")
+    def _sources_used(self, path: str) -> set[str]:
+        """The protocol files ``path`` uses: it defines, handles or sends their Synapses, or imports them."""
+        used = {
+            s.path for s in self.synapses
+            if s.path == path or any(h.path == path for h in s.handlers) or any(c.path == path for c in s.call_sites)
+        }
+        if self.modules:
+            tree = _parse(self.repo.text(Path(path)))
+            if tree is not None:
+                used |= {self.modules[module] for _line, _written, module in self._protocol_loads(tree, Path(path), self._owners())}
+        return used
+
+    def _for_file(self, kind: str, path: str) -> tuple[list[tuple[str, ast.Module, tuple[tuple[str, str], ...]]], str]:
+        """The generated ``kind`` files for the protocols ``path`` uses (all of them when it names none), and
+        the words that name those protocols' Synapses when none was generated."""
+        used = self._sources_used(path)
+        if not used:
+            return self._available(kind), "here"
+        found = []
+        for source in sorted(used):
+            scaffold = self.scaffolds.get(source)
+            if scaffold is not None:
+                generated, tree = getattr(scaffold, kind)
+                if tree is not None:
+                    found.append((generated, tree, scaffold.routes))
+        names = sorted({s.name for s in self.synapses if s.path in used})
+        return found, f"for {', '.join(names)}" if names else "here"
+
+    def _wire_server(self, path: str) -> dict[str, str | None]:
+        servers, which = self._for_file("server", path)
         if not servers:
             return {
                 "target": _SERVE,
                 "signature": signature_of(self.sdk, _SERVE),
-                "action": "No server was generated here: serve each request from your own HTTP route (for example "
+                "action": f"No server was generated {which}: serve each request from your own HTTP route (for example "
                 "FastAPI) that reads the raw body and calls bittensor.http_auth.verify on it before anything else, "
                 "run the app with an ASGI server such as uvicorn, and publish ip:port on chain with "
                 "`await client.execute(bittensor.ServeAxon(netuid=..., ip=..., port=...), wallet)` "
@@ -550,13 +636,13 @@ class _Network:
             "loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
         }
 
-    def _wire_client(self) -> dict[str, str | None]:
-        clients = self._available("client")
+    def _wire_client(self, path: str) -> dict[str, str | None]:
+        clients, which = self._for_file("client", path)
         if not clients:
             return {
                 "target": _SIGN,
                 "signature": signature_of(self.sdk, _SIGN),
-                "action": "No client was generated here: sign each JSON request body with bittensor.http_auth.sign "
+                "action": f"No client was generated {which}: sign each JSON request body with bittensor.http_auth.sign "
                 "(receiver_ss58 = the receiving miner's hotkey) and POST it to the endpoint the miner published "
                 "(MetagraphNeuron.axon); treat a failed or invalid answer as no answer.",
             }
@@ -715,10 +801,7 @@ class _Network:
         """retire-import and package-import: every place that loads a protocol module."""
         if not self.modules:
             return []
-        owners: dict[str, set[str]] = {}
-        for module in _modules(self.repo):
-            for suffix in _suffixes(module):
-                owners.setdefault(suffix, set()).add(module)
+        owners = self._owners()
         skip = set(self.modules.values()) | {
             path for scaffold in self.scaffolds.values() for path, _tree in (scaffold.models, scaffold.server, scaffold.client)
         }
@@ -736,6 +819,15 @@ class _Network:
             for module, (written, found) in sorted(hits.items()):
                 tasks.append(self._import_task(path, module, written, sorted(set(found))))
         return tasks
+
+    def _owners(self) -> dict[str, set[str]]:
+        """Each module path suffix -> the modules of the repository whose path ends with it (built once)."""
+        if self._owner_map is None:
+            self._owner_map = {}
+            for module in _modules(self.repo):
+                for suffix in _suffixes(module):
+                    self._owner_map.setdefault(suffix, set()).add(module)
+        return self._owner_map
 
     def _protocol_loads(self, tree: ast.Module, rel: Path, owners: dict[str, set[str]]):
         """(line, as written, protocol module) for each import of a protocol module and each use of one as an attribute."""

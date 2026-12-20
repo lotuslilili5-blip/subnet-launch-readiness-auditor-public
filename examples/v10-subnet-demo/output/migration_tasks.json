@@ -331,7 +331,7 @@
       "tier": "B"
     },
     {
-      "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = subtensor.subnets.metagraph(self.metagraph.netuid)`.",
+      "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.",
       "change": "Metagraph.sync is not in bittensor 11.1.0.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T14",

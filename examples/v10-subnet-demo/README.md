@@ -53,6 +53,20 @@ AI. The choices it made:
 - **Dependencies:** fastapi, httpx, pydantic and uvicorn are declared; the
   bittensor pin is left for step 5.
 
+Two bittensor 10 behaviours were not kept:
+
+- **Weights version:** bittensor 10's `set_weights` sent the SDK's version
+  number as `version_key` unless told otherwise; `bittensor.SetWeights`
+  defaults to 0, and the migrated validator passes none (its task, T21, says
+  to pass the subnet's key if it enforces one). The example subnet checks no
+  weights version, so 0 is what it sends. A subnet whose validators must send
+  a particular `version_key` has to pass it.
+- **bt.Config's own flags:** `bt.Config(parser)` added `--config FILE`
+  (defaults from a YAML file), `--strict` and `--no_version_checking`.
+  `options.py` keeps only the flags the `add_args` calls registered; the
+  example never used these three, so `--config miner.yaml` now fails as an
+  unknown flag.
+
 ## What this does and does not show
 
 It shows that the tool takes this subnet from bittensor 10 code to code that

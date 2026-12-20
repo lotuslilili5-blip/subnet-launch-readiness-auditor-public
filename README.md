@@ -153,7 +153,7 @@ git -C auditor-tool checkout 0ae74580b85d315d80bb0b44439f1db4505ddab2
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
-python3 -m unittest discover                # Ran 373 tests ... OK
+python3 -m unittest discover                # Ran 380 tests ... OK
 
 # 1. Launch readiness audit
 python3 -m auditor examples/fixtures/complete --threshold 80 --json; echo "exit=$?"

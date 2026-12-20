@@ -63,12 +63,10 @@ The generated server answers each request: port each forward function into its H
 
 - [ ] **T4** line 65 · replace the axon with the generated server
   - Code: `self.axon = axon or bt.axon(`
-  - Do: Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.
-  - 11.1.0 target: `template/protocol_v11_server.py:create_app`
+  - Do: No server was generated for StreamPrompting: serve each request from your own HTTP route (for example FastAPI) that reads the raw body and calls bittensor.http_auth.verify on it before anything else, run the app with an ASGI server such as uvicorn, and publish ip:port on chain with `await client.execute(bittensor.ServeAxon(netuid=..., ip=..., port=...), wallet)` (replaces axon.serve).
+  - 11.1.0 target: `bittensor.ServeAxon`
     ```python
-    def create_app(**kwargs) -> FastAPI
-    def create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter
-    async def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None
+    bittensor.ServeAxon (class)
     ```
   - What changes: bittensor.axon is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 
@@ -166,10 +164,10 @@ The generated query functions send each request, signed for its receiving miner:
 
 - [ ] **T13** line 40 · replace the dendrite with the generated client
   - Code: `dendrite = bt.dendrite(wallet=wallet)`
-  - Do: Drop the dendrite: send each request with the query_* functions in template/protocol_v11_client.py. Each signs the body for its receiving miner with bittensor.http_auth.sign and posts it to the endpoint the miner published; pass them the wallet the dendrite was built with.
-  - 11.1.0 target: `template/protocol_v11_client.py:query_dummy`
+  - Do: No client was generated for StreamPrompting: sign each JSON request body with bittensor.http_auth.sign (receiver_ss58 = the receiving miner's hotkey) and POST it to the endpoint the miner published (MetagraphNeuron.axon); treat a failed or invalid answer as no answer.
+  - 11.1.0 target: `bittensor.http_auth.sign`
     ```python
-    async def query_dummy(wallet: bittensor.Wallet, neurons: Sequence[bittensor.MetagraphNeuron], request: DummyRequest, *, timeout: float=DEFAULT_TIMEOUT) -> list[Optional[DummyResponse]]
+    bittensor.http_auth.sign(wallet, *, method, path, body, receiver_ss58, nonce_ns)
     ```
   - What changes: bittensor.dendrite is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 
@@ -444,7 +442,7 @@ Port the Subtensor, metagraph, wallet and module calls to the 11.1.0 targets nam
   - What changes: Metagraph.S is not in bittensor 11.1.0.
 - [ ] **T46** line 124 · B-METAGRAPH — Metagraph constructor or attribute that 11.1.0 does not have
   - Code: `metagraph = bt.metagraph(netuid=21)`
-  - Do: Replace `bt.metagraph(netuid=21)` with `subtensor.subnets.metagraph(21)`.
+  - Do: Replace `bt.metagraph(netuid=21)` with `subtensor.subnets.metagraph(21)`, where `subtensor` is your bittensor 11 client (a bittensor.Subtensor).
   - 11.1.0 target: `bittensor.Subtensor.subnets.metagraph`
     ```python
     bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)
@@ -471,7 +469,7 @@ Port the Subtensor, metagraph, wallet and module calls to the 11.1.0 targets nam
   - What changes: Metagraph.last_update is not in bittensor 11.1.0.
 - [ ] **T49** line 199 · B-METAGRAPH — Metagraph constructor or attribute that 11.1.0 does not have
   - Code: `self.metagraph.sync(subtensor=self.subtensor)`
-  - Do: Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = subtensor.subnets.metagraph(self.metagraph.netuid)`.
+  - Do: Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.
   - 11.1.0 target: `bittensor.Subtensor.subnets.metagraph`
     ```python
     bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)
@@ -644,7 +642,7 @@ Port the Subtensor, metagraph, wallet and module calls to the 11.1.0 targets nam
   - What changes: Subtensor.set_weights is not in bittensor 11.1.0. Run the intent on this client: subtensor.execute(bittensor.SetWeights(netuid=netuid, uids=uids, weights=weights, mechid=mechid), wallet), or pass weights as a {uid: weight} mapping. wait_for_inclusion, wait_for_finalization and period move to execute(); it returns an ExtrinsicResult (check .success or call .raise_for_failure()) instead of (success, message). version_key now defaults to 0, not the SDK version: pass the subnet's key if it enforces one. bittensor.set_weights(...) is no drop-in: it connects to its own network argument (finney by default), not to this client.
 - [ ] **T70** line 297 · B-METAGRAPH — Metagraph constructor or attribute that 11.1.0 does not have
   - Code: `self.metagraph.sync(subtensor=self.subtensor)`
-  - Do: Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = subtensor.subnets.metagraph(self.metagraph.netuid)`.
+  - Do: Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.
   - 11.1.0 target: `bittensor.Subtensor.subnets.metagraph`
     ```python
     bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)
