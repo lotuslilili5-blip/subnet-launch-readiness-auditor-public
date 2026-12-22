@@ -4,7 +4,7 @@
 
 | Item | Value |
 |---|---|
-| Auditor | `lotuslilili5-blip/subnet-launch-readiness-auditor-public` @ `180cd496f8b2a344022b94af6f39210211d13e77` |
+| Auditor | `lotuslilili5-blip/subnet-launch-readiness-auditor-public` @ `@@PIN@@` |
 | Target | `RaoFoundation/bittensor-subnet-template` @ `539b77c30d60dea236ab1c48a3bde7f495caf516` (last commit adds the deprecation and archive notice) |
 | Threshold | 80, with `--archived` |
 | Score | **75.40/100** (67.86/90): Docs 17.86, Structure 25.00, Tests/CI 15.00, Security 10.00; 12 pass / 6 warn / 2 fail |
@@ -21,7 +21,7 @@ Use two sibling directories, as in the main README's judge section:
 
 ```bash
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 180cd496f8b2a344022b94af6f39210211d13e77
+git -C auditor-tool checkout @@PIN@@
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
@@ -71,6 +71,14 @@ subnet template and eight subnets, each at a pinned commit (2,309 findings,
 1,706 rewritten automatically, 0 findings introduced, 0 changed files that no
 longer compile). `python3 examples/real-subnets/measure.py WORKDIR` fetches
 the same commits and reproduces the counts.
+
+## GitHub Action used from another repository
+
+[ci-crossrepo-check.md](ci-crossrepo-check.md): a workflow in another
+repository ran the action (`audit`, `migrate-tasks`, `migrate-scan`) and a
+copy of `examples/github-action.yml`, pinned to a public commit, on the
+subnet template. Both jobs passed: every exit code and report was as
+expected (the template scores 75.40, below the gate of 80).
 
 ## Historical reports
 

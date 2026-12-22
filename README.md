@@ -36,7 +36,7 @@ python3 -m auditor migrate tasks path/to/subnet --out MIGRATION_TASKS.md
 **In CI** ([inputs and outputs](#with-the-github-action)):
 
 ```yaml
-- uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77
+- uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
   with:
     command: migrate-scan   # or audit, migrate-tasks
     fail: "false"           # report without failing the job
@@ -182,23 +182,23 @@ verdict and that runtime behaviour was not verified.
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `180cd496f8b2a344022b94af6f39210211d13e77` in this repository. Public case:
+Auditor: `@@PIN@@` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Use Python 3.11 or newer and git;
 this procedure was verified with 3.11.18 and 3.13.18. Nothing is installed, no
 login is needed, and no target code is executed. The results below are for the
 pinned commit; later commits may change them.
 
-The Checkpoint 2 prototype (380 tests) is tagged `checkpoint-2`.
+The Checkpoint 2 prototype (380 tests) is commit `db313f33597e89c271ee66e3d1ffeb721f207efe`.
 
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 180cd496f8b2a344022b94af6f39210211d13e77
+git -C auditor-tool checkout @@PIN@@
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
-python3 -m unittest discover                # Ran 500 tests ... OK
+python3 -m unittest discover                # Ran 501 tests ... OK
 
 # 1. Launch readiness audit
 python3 -m auditor examples/fixtures/complete --threshold 80 --json; echo "exit=$?"
@@ -300,7 +300,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
         with:
           command: audit      # or migrate-scan, migrate-tasks
           threshold: "80"
@@ -330,8 +330,9 @@ migration section), `report` (the report's path) and, for `migrate-tasks`,
 - Its code runs from the action's own folder, outside your checkout, so none
   of its files are counted as your repository's evidence.
 - This repository's CI runs the action on its own fixtures and example subnet
-  in the job `action-self-test`. Using it from another repository has not been
-  verified yet.
+  in the job `action-self-test`. A workflow in another repository has also
+  run it, pinned to a public commit, on the subnet template:
+  [`demo-reports/ci-crossrepo-check.md`](demo-reports/ci-crossrepo-check.md).
 
 ### With a copied workflow
 
@@ -339,11 +340,10 @@ The repository's own `.github/workflows/readiness.yml` runs tests, a
 report-only self-audit at 70 (this tool has no subnet roles), and three
 fixture gates at 80. For a subnet, use `examples/github-action.yml` at 80.
 The example pins the auditor checkout to a full commit SHA
-(`ref: 180cd496f8b2a344022b94af6f39210211d13e77`). It grants the job only
+(`ref: @@PIN@@`). It grants the job only
 `permissions: contents: read`. This repository is public, so the checkout
-needs no extra token. A run of this example from another repository has not
-been verified yet: so far only the audit step's shell logic has been exercised
-locally.
+needs no extra token. A copy of this example has run in another repository's
+workflow: [`demo-reports/ci-crossrepo-check.md`](demo-reports/ci-crossrepo-check.md).
 
 The example checks the target out to `target/`
 and this auditor to the sibling `auditor-tool/`, then audits `../target`

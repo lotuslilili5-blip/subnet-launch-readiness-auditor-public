@@ -67,7 +67,8 @@ list run as a GitHub Action.
   was answered, and unsigned, altered, replayed, wrongly addressed,
   unregistered and permit-less requests were refused.
 - **More than 480 unit tests** run in CI on every push, along with a
-  self-test of the GitHub Action.
+  self-test of the GitHub Action; another repository's workflow has run it
+  too.
 
 ## Who it is for
 

@@ -109,6 +109,18 @@ class DocsTests(unittest.TestCase):
         section = " ".join(self.readme[start:self.readme.index("\n### ", start + 1)].split())
         self.assertTrue("has not been verified" in section or "ci-crossrepo-check.md" in section)
 
+    def test_relative_links_point_to_files(self):
+        docs = [ROOT / "README.md", PITCH, ROOT / "demo-reports" / "README.md",
+                ROOT / "examples" / "v10-subnet-demo" / "README.md"]
+        for doc in docs:
+            prose = re.sub(r"`[^`\n]*`", "", re.sub(r"```.*?```", "", _text(doc), flags=re.S))
+            for target in re.findall(r"\]\(([^)\s]+)\)", prose):
+                path = target.split("#", 1)[0]
+                if not path or re.match(r"[a-z]+:", path):
+                    continue
+                with self.subTest(doc=doc.name, link=target):
+                    self.assertTrue((doc.parent / path).exists())
+
     def test_issue_template_front_matter(self):
         text = _text(TEMPLATE)
         self.assertTrue(text.startswith("---\nname: Migration report\n"), text[:80])
