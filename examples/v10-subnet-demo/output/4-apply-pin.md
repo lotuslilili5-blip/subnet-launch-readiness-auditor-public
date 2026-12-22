@@ -10,7 +10,7 @@
 
 ### `requirements.txt` (1)
 
-- L1 `bittensor==10.5.0` -> `bittensor>=11.1,<12`
+- L1 `bittensor==10.5.0` -> `bittensor>=11.1,<11.2`
 
 ## Diff
 
@@ -21,7 +21,7 @@ Lines that look like keys or seed phrases are shown as <redacted>; --diff FILE w
 +++ b/requirements.txt
 @@ -1,4 +1,4 @@
 -bittensor==10.5.0
-+bittensor>=11.1,<12
++bittensor>=11.1,<11.2
  fastapi>=0.110
  httpx>=0.27
  pydantic>=2.0

@@ -1,4 +1,4 @@
-"""``python3 -m auditor migrate scan|apply|verify|tasks PATH|URL ...``.
+"""``python3 -m auditor migrate scan|apply|verify|tasks PATH|URL ...`` and ``migrate ai PATH ...``.
 
 ``scan PATH|URL [--json] [--output FILE]`` lists the migration work.
 ``apply PATH|URL [--write] [--force] [--scaffold] [--json] [--output FILE] [--diff FILE]``
@@ -10,6 +10,12 @@ tree: what is left, and against the code before what the migration introduced.
 ``tasks PATH|URL [--baseline DIR] [--json | --out FILE]`` lists what is left as
 tasks an AI coding tool can execute; ``--out`` writes the Markdown to FILE and
 ``migration_tasks.json`` beside it. Nothing is written into the target.
+``ai PATH --baseline DIR --api anthropic|openai --model M [--base-url URL]
+[--api-key-env NAME] [--task ID]... [--phase NAME]... [--max-tries N] [--max-calls N]
+[--max-tokens N] [--timeout S] [--write] [--force] [--json] [--output FILE] [--diff FILE]``
+sends the tasks, one at a time, to a model and keeps each change ``verify``
+accepts; a dry run that prints the diff unless ``--write``. The key is read from
+an environment variable, never from the command line.
 
 Exit codes: 0 nothing (left) to migrate, 1 migration work found or left (for
 ``verify --baseline``, also scaffold files missing), 2 verification failed
@@ -18,21 +24,28 @@ fails the integrity check, a file replaces ``bittensor.http_auth`` or, with a
 baseline, adds a copy of bittensor or imports a module the migration deleted, or
 without a baseline a file that mentions bittensor does not compile), 3 tool or
 input error. ``tasks`` exits 0 with no task and 1 with tasks: a verification
-failure is a task there, not exit 2.
+failure is a task there, not exit 2. ``ai`` exits 0 with no task left, 1 with
+tasks left, and 3 on an input or tool error or when the endpoint stopped the run
+(the report is still printed then).
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import os
 import sys
 from pathlib import Path
 
 from auditor.model import AuditError
 from auditor.remote import cloned_repo, is_url
 
+from .aifix import AiResult, run_ai
 from .apply import ApplyResult, apply_repo
+from .llm import APIS, DEFAULT_KEY_ENV, endpoint_from
 from .report import (
+    ai_to_json,
+    ai_to_markdown,
     apply_to_json,
     apply_to_markdown,
     tasks_to_json,
@@ -47,7 +60,7 @@ from .sdkindex import SdkIndexError
 from .tasks import TaskList, build_tasks
 from .verify import VerifyResult, verify_repo
 
-SUBCOMMANDS = ("scan", "apply", "verify", "tasks")
+SUBCOMMANDS = ("scan", "apply", "verify", "tasks", "ai")
 TASKS_JSON = "migration_tasks.json"
 _TARGET_HELP = "local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)"
 
@@ -138,6 +151,44 @@ def _parser() -> _Parser:
         help=f"write the Markdown to FILE and {TASKS_JSON} in FILE's directory (made if missing), and print "
         "a short summary",
     )
+    keys = " or ".join(DEFAULT_KEY_ENV[api] for api in APIS)
+    ai = commands.add_parser(
+        "ai",
+        help="send the tasks to a model one at a time and keep each change verify accepts (optional; needs a key)",
+        description="Work through the task list with a model, one task at a time: the model gets the task and "
+        "the file it names and answers with exact edits to that file. A change is kept only if every edit matches "
+        "once, no statement is removed with nothing in its place, the task's 11.1.0 name stays, `migrate verify` "
+        "against the baseline finds nothing new and the task is gone; otherwise the model is told why and tries "
+        "again. These checks do not prove a change right: review the diff. Files with key-shaped text are never "
+        "sent. Everything happens in a copy: a dry run that prints the diff unless --write. The API key is read "
+        f"from an environment variable ({keys}, or the one --api-key-env names), never from the command line. "
+        "Exit 0 no task left, 1 tasks left, 3 input or tool error, the endpoint stopped the run or nothing could "
+        "be written.",
+    )
+    ai.add_argument("path", help="local repository path (after `migrate apply --write --scaffold`)")
+    ai.add_argument("--baseline", metavar="DIR", required=True, help="local copy of the code before the migration")
+    ai.add_argument("--api", choices=APIS, required=True,
+                    help="anthropic (Messages API) or openai (any OpenAI-compatible chat completions endpoint)")
+    ai.add_argument("--model", required=True, help="the model name the endpoint expects")
+    ai.add_argument("--base-url", metavar="URL",
+                    help="the endpoint's base URL (default: the provider's); plain http only for localhost")
+    ai.add_argument("--api-key-env", metavar="NAME",
+                    help=f"environment variable holding the key (default {keys}); a server on this machine "
+                    "gets a key only when this names one")
+    ai.add_argument("--task", action="append", metavar="ID", help="a task id to do (repeatable)")
+    ai.add_argument("--phase", action="append", metavar="NAME",
+                    help="a phase to do (repeatable); with neither --task nor --phase, every phase but check")
+    ai.add_argument("--max-tries", type=int, default=3, metavar="N", help="answers per task, 1 to 10 (default 3)")
+    ai.add_argument("--max-calls", type=int, default=40, metavar="N", help="calls in all (default 40)")
+    ai.add_argument("--max-tokens", type=int, metavar="N", help="longest answer, in tokens")
+    ai.add_argument("--timeout", type=float, default=600.0, metavar="SECONDS",
+                    help="seconds to wait for one answer (default 600)")
+    ai.add_argument("--write", action="store_true",
+                    help="write the accepted changes (a local git work tree with nothing uncommitted)")
+    ai.add_argument("--force", action="store_true", help="with --write: write even outside a clean git work tree")
+    ai.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    ai.add_argument("--output", help="also write the report to this file")
+    ai.add_argument("--diff", help="write the exact patch to this file (the printed diff hides key-shaped lines)")
     return parser
 
 
@@ -145,8 +196,13 @@ def main(argv: list[str]) -> int:
     """Run ``migrate`` with the arguments that follow it on the command line."""
     try:
         args = _parser().parse_args(argv)
-        result: ScanResult | ApplyResult | VerifyResult | TaskList
-        if args.command == "apply":
+        result: ScanResult | ApplyResult | VerifyResult | TaskList | AiResult
+        if args.command == "ai":
+            result = _ai(args)
+            if args.diff:
+                Path(args.diff).write_bytes(result.diff().encode("utf-8"))
+            text = ai_to_json(result) if args.json else ai_to_markdown(result, diff_file=args.diff)
+        elif args.command == "apply":
             result = _apply(args)
             if args.diff:
                 Path(args.diff).write_bytes(result.diff().encode("utf-8"))
@@ -171,6 +227,10 @@ def main(argv: list[str]) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 3
     print(text, end="" if text.endswith("\n") else "\n")
+    if isinstance(result, AiResult) and result.stopped is not None:
+        print(f"error: the endpoint stopped the run: {result.stopped}", file=sys.stderr)
+    if isinstance(result, AiResult) and result.write_error is not None:
+        print(f"error: {result.write_error}", file=sys.stderr)
     return result.exit_code
 
 
@@ -199,6 +259,27 @@ def _apply(args: argparse.Namespace) -> ApplyResult:
         apply_repo(_local(args.path), write=args.write, force=args.force, scaffold=args.scaffold),
         target=args.path,
     )
+
+
+def _ai(args: argparse.Namespace) -> AiResult:
+    # every check comes before anything is copied or sent
+    if args.force and not args.write:
+        raise AuditError("--force only applies with --write")
+    if is_url(args.path):
+        raise AuditError("ai needs a local path: it reads and, with --write, changes your working copy")
+    root = _local(args.path)
+    baseline = Path(args.baseline)
+    if not baseline.is_dir():
+        raise AuditError(f"baseline is not a local directory: {args.baseline}")
+    if not 1 <= args.max_tries <= 10:
+        raise AuditError("--max-tries must be between 1 and 10")
+    if args.max_calls < 1:
+        raise AuditError("--max-calls must be at least 1")
+    endpoint = endpoint_from(args.api, args.model, base_url=args.base_url, key_env=args.api_key_env,
+                             environ=os.environ, timeout=args.timeout, max_tokens=args.max_tokens)
+    return run_ai(root, baseline, endpoint, tasks=args.task or (), phases=args.phase or (), write=args.write,
+                  force=args.force, max_tries=args.max_tries, max_calls=args.max_calls, target=args.path,
+                  baseline_label=args.baseline)
 
 
 def _verify(args: argparse.Namespace) -> VerifyResult:

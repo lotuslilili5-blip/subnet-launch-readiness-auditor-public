@@ -144,7 +144,7 @@ def _key(finding: Finding) -> tuple[str, str]:
 
 
 def plan_pins(rel: str, data: bytes, findings: Sequence[Finding]) -> FilePlan:
-    """The ``A-DEP-PIN`` rewrites of one dependency file: the version becomes ``>=11.1,<12``.
+    """The ``A-DEP-PIN`` rewrites of one dependency file: the version becomes ``>=11.1,<11.2``.
 
     The name, extras, marker and comment stay. Hashed or generated requirements
     files, Poetry tables and setup scripts are left for hand work, with the reason.

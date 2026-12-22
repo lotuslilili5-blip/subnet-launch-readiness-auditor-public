@@ -208,12 +208,17 @@ def _require_clean(root: Path) -> None:
         )
 
 
-def _require_tracked(root: Path, paths: list[str]) -> None:
-    """Refuse to write a file git does not track (an ignored file could not be restored)."""
+def _tracked(root: Path) -> set[str]:
+    """The files under ``root`` that git tracks, relative to it."""
     done = _git(root, "ls-files", "-z", "--", ".")
     if done.returncode != 0:
         raise AuditError(f"cannot read the git status of the target; {_FORCE}")
-    tracked = {os.fsdecode(name) for name in done.stdout.split(b"\0") if name}
+    return {os.fsdecode(name) for name in done.stdout.split(b"\0") if name}
+
+
+def _require_tracked(root: Path, paths: list[str]) -> None:
+    """Refuse to write a file git does not track (an ignored file could not be restored)."""
+    tracked = _tracked(root)
     missing = [path for path in paths if path not in tracked]
     if missing:
         raise AuditError(

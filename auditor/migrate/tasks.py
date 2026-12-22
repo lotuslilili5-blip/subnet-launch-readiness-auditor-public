@@ -177,12 +177,14 @@ def build_tasks(
     baseline: Path | None = None,
     target: str | None = None,
     baseline_label: str | None = None,
+    verified: VerifyResult | None = None,
 ) -> TaskList:
-    """The tasks left in ``root``; with ``baseline`` (the code before), also what verify compares."""
+    """The tasks left in ``root``; with ``baseline`` (the code before), also what verify compares.
+    ``verified`` is ``verify_repo(root, baseline=baseline)`` when the caller has it already."""
     label = target if target is not None else str(root)
     base_label = None if baseline is None else (baseline_label if baseline_label is not None else str(baseline))
     sdk = load_sdk()
-    result = verify_repo(root, baseline=baseline)
+    result = verified if verified is not None else verify_repo(root, baseline=baseline)
     repo = load_repo(root)
     protocol = find_protocol(repo, sdk)
     plan = plan_scaffold(root, sdk, repo=repo, protocol=protocol)

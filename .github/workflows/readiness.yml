@@ -71,3 +71,61 @@ jobs:
           name: readiness-report
           path: readiness-report.json
           if-no-files-found: ignore
+
+  # The composite action in action.yml, used the way another repository
+  # would use it: a gate that passes, a report-only run, a gate that fails,
+  # and the two migrate commands.
+  action-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The caller's own Python: the action must leave it as it is for later steps.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - id: gate
+        uses: ./
+        with:
+          path: examples/fixtures/complete
+      - id: below
+        uses: ./
+        with:
+          path: examples/fixtures/below
+          fail: "false"
+      - id: below-gate
+        uses: ./
+        continue-on-error: true
+        with:
+          path: examples/fixtures/below
+      - id: scan
+        uses: ./
+        with:
+          command: migrate-scan
+          path: examples/v10-subnet
+          fail: "false"
+      - id: tasks
+        uses: ./
+        with:
+          command: migrate-tasks
+          path: examples/v10-subnet
+          fail: "false"
+      # One test per line: bash -e ignores a failure before the last && of a list.
+      - name: Check the action's outputs
+        env:
+          GATE: ${{ steps.gate.outputs.exit-code }}
+          BELOW: ${{ steps.below.outputs.exit-code }}
+          BELOW_GATE_OUTCOME: ${{ steps.below-gate.outcome }}
+          SCAN: ${{ steps.scan.outputs.exit-code }}
+          SCAN_REPORT: ${{ steps.scan.outputs.report }}
+          TASKS: ${{ steps.tasks.outputs.exit-code }}
+          TASKS_JSON: ${{ steps.tasks.outputs.json }}
+        run: |
+          test "$GATE" = 0
+          test "$BELOW" = 1
+          test "$BELOW_GATE_OUTCOME" = failure
+          test "$SCAN" = 1
+          test -s "$SCAN_REPORT"
+          test "$TASKS" = 1
+          test -s "$TASKS_JSON"
+          python3 --version | grep -F "Python 3.11."
+          echo "action self-test: all outputs as expected"

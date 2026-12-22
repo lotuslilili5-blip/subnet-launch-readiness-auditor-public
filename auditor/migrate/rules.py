@@ -63,7 +63,7 @@ RULES: dict[str, Rule] = {
         ),
         Rule(
             "A-DEP-PIN", "A", "dependency pin that excludes bittensor 11",
-            "Pin bittensor>=11.1,<12 once the code findings are migrated.",
+            "Pin bittensor>=11.1,<11.2 once the code findings are migrated.",
             "bittensor.__version__", "bittensor.__version__",
         ),
         Rule(
@@ -135,7 +135,7 @@ RULES: dict[str, Rule] = {
         Rule(
             "B-DEP-OPEN", "B", "dependency range that already admits bittensor 11",
             "This range lets an install pick 11.x while the code still uses 10-only API: cap "
-            "it below 11 until the migration lands, then pin bittensor>=11.1,<12.",
+            "it below 11 until the migration lands, then pin bittensor>=11.1,<11.2.",
             "bittensor.__version__", "bittensor.__version__",
         ),
         Rule(

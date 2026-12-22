@@ -1,0 +1,56 @@
+[
+  {
+    "name": "bittensor-subnet-template",
+    "repo": "https://github.com/RaoFoundation/bittensor-subnet-template",
+    "commit": "539b77c30d60dea236ab1c48a3bde7f495caf516",
+    "note": "The subnet template many subnets start from. Also measured by other v11 tools."
+  },
+  {
+    "name": "data-universe",
+    "repo": "https://github.com/macrocosm-os/data-universe",
+    "commit": "45adf5a142a19194b30f438f26bb050812911a3e",
+    "note": "Subnet 13 (Data Universe)."
+  },
+  {
+    "name": "ComputeHorde",
+    "repo": "https://github.com/backend-developers-ltd/ComputeHorde",
+    "commit": "be61dabafe5875014fd3a0f59aec9242629a6497",
+    "note": "Subnet 12 (ComputeHorde)."
+  },
+  {
+    "name": "apex",
+    "repo": "https://github.com/macrocosm-os/apex",
+    "commit": "1ca51f65e3de62c060d47185c465f3e76d9503c6",
+    "note": "Subnet 1 (Apex). Also measured by other v11 tools."
+  },
+  {
+    "name": "targon",
+    "repo": "https://github.com/manifold-inc/targon",
+    "commit": "ea2ec08acb48208d908635318148c5c724a9294a",
+    "note": "Subnet 4 (Targon)."
+  },
+  {
+    "name": "ridges",
+    "repo": "https://github.com/ridgesai/ridges",
+    "commit": "0dbb41169fbb2555c7abe2c08c48fb6b9c968d80",
+    "note": "Subnet 62 (Ridges)."
+  },
+  {
+    "name": "G.O.D",
+    "repo": "https://github.com/rayonlabs/G.O.D",
+    "commit": "54e1bf3bff069c731041dc884ba1802e5d09d34e",
+    "note": "Subnet 56 (G.O.D)."
+  },
+  {
+    "name": "desearch",
+    "repo": "https://github.com/Datura-ai/desearch",
+    "commit": "dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff",
+    "note": "Subnet 22 (Desearch)."
+  },
+  {
+    "name": "bitmind-subnet",
+    "repo": "https://github.com/bitmind-ai/bitmind-subnet",
+    "commit": "5fd96727b8f41d8376348f6dd8a11cd5069bce45",
+    "note": "Subnet 34 (BitMind). Also measured by other v11 tools."
+  }
+]

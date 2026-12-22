@@ -4,7 +4,7 @@
 
 | Item | Value |
 |---|---|
-| Auditor | `lotuslilili5-blip/subnet-launch-readiness-auditor-public` @ `42d8400f1033ed654569d3228cdb263c89eb9ddb` |
+| Auditor | `lotuslilili5-blip/subnet-launch-readiness-auditor-public` @ `@@PIN@@` |
 | Target | `RaoFoundation/bittensor-subnet-template` @ `539b77c30d60dea236ab1c48a3bde7f495caf516` (last commit adds the deprecation and archive notice) |
 | Threshold | 80, with `--archived` |
 | Score | **75.40/100** (67.86/90): Docs 17.86, Structure 25.00, Tests/CI 15.00, Security 10.00; 12 pass / 6 warn / 2 fail |
@@ -21,7 +21,7 @@ Use two sibling directories, as in the main README's judge section:
 
 ```bash
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 42d8400f1033ed654569d3228cdb263c89eb9ddb
+git -C auditor-tool checkout @@PIN@@
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
@@ -62,6 +62,15 @@ The only line that changes from day to day is the unscored Activity hint
 rewritten automatically, the Synapse scaffold generated, 165 tasks left). The
 end-to-end migration of an example subnet, AI step included, is in
 [examples/v10-subnet-demo](../examples/v10-subnet-demo/README.md).
+
+## Bittensor 11 migration on nine public subnet repositories
+
+[real-subnets.md](real-subnets.md) / [.json](real-subnets.json): `migrate scan`,
+`apply --write --force --scaffold`, `verify` and `tasks` on copies of the
+subnet template and eight subnets, each at a pinned commit (2,309 findings,
+1,706 rewritten automatically, 0 findings introduced, 0 changed files that no
+longer compile). `python3 examples/real-subnets/measure.py WORKDIR` fetches
+the same commits and reproduces the counts.
 
 ## Historical reports
 

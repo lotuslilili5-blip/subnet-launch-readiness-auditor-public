@@ -991,7 +991,7 @@
       "tier": null
     },
     {
-      "action": "Last: once no other task is left, run `python3 -m auditor migrate apply work --write` again; it pins bittensor>=11.1,<12 when nothing else remains. Or change the pin to bittensor>=11.1,<12 yourself.",
+      "action": "Last: once no other task is left, run `python3 -m auditor migrate apply work --write` again; it pins bittensor>=11.1,<11.2 when nothing else remains. Or change the pin to bittensor>=11.1,<11.2 yourself.",
       "change": "bittensor==10.5.0 excludes bittensor 11.1.0.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T44",

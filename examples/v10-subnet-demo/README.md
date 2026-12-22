@@ -16,8 +16,8 @@ The last line it prints is `All 7 steps as expected.`
 | 2 | `migrate apply --write --scaffold`: the automatic rewrites, plus the v11 models, server and client | 1 | [2-apply.md](output/2-apply.md) |
 | 3 | `migrate tasks --baseline before`: the 45 tasks left, for a person or an AI coding tool | 1 | [MIGRATION_TASKS.md](output/MIGRATION_TASKS.md), [JSON](output/migration_tasks.json) |
 | 4 | The AI step: `git apply ai-step.patch` | 0 | [ai-step.patch](ai-step.patch) |
-| 5 | `migrate apply --write` again: pins `bittensor>=11.1,<12` now that nothing else is left | 0 | [4-apply-pin.md](output/4-apply-pin.md) |
-| 6 | `migrate verify --baseline before`: no bittensor 10 usage left, nothing introduced or broken | 0 | [5-verify.md](output/5-verify.md) |
+| 5 | `migrate apply --write` again: pins `bittensor>=11.1,<11.2` now that nothing else is left | 0 | [4-apply-pin.md](output/4-apply-pin.md) |
+| 6 | `migrate verify --baseline before`: no bittensor 10 usage left or added, no changed file that stops compiling | 0 | [5-verify.md](output/5-verify.md) |
 | 7 | `migrate tasks --baseline before`: no task left | 0 | [6-tasks-after.md](output/6-tasks-after.md) |
 
 Exit 1 means work is left, exit 0 that none is.
@@ -69,11 +69,62 @@ Two bittensor 10 behaviours were not kept:
 
 ## What this does and does not show
 
-It shows that the tool takes this subnet from bittensor 10 code to code that
-`verify` passes: every call matches bittensor 11.1.0's API as indexed, every
-file compiles, and the generated server and client keep their checks. It does
-not show that the migrated subnet works: bittensor 11, FastAPI and the other
-packages were not installed here, and the subnet never ran on a chain.
+The replay shows that the tool takes this subnet from bittensor 10 code to
+code that `verify` passes: every call matches bittensor 11.1.0's API as
+indexed, every file compiles, and the generated server and client keep their
+checks. The replay itself installs nothing and runs none of the subnet's code.
+
+The optional runtime check below goes one step further: under bittensor 11.1.0
+the migrated validator's request reaches the migrated miner, gets the right
+answer and is scored, and the callers the bittensor 10 blacklist refused are
+still refused. It does not show that the subnet works on a chain: nothing
+connected to one, published an endpoint or set weights.
+
+## Runtime check (optional)
+
+`runtime_check.py` runs the migrated miner and validator code under bittensor
+11.1, with no chain:
+
+```bash
+python3 examples/v10-subnet-demo/run_demo.py --keep DIR
+python3 -m venv DIR/venv
+DIR/venv/bin/pip install -r DIR/work/requirements.txt   # the step-5 pin installs bittensor 11.1.0
+DIR/venv/bin/python examples/v10-subnet-demo/runtime_check.py DIR/work
+```
+
+It builds the miner's metagraph by hand from bittensor 11.1's own types, makes
+wallets in a temporary folder (no key is printed), serves the miner's
+generated app with uvicorn on the loopback interface, and has the validator's
+code query it. The seven checks:
+
+| Check | What it shows |
+|---|---|
+| `versions` | bittensor 11.1 and the example's other requirements are installed |
+| `miner --help`, `validator --help` | both neurons import and parse their flags under bittensor 11.1 |
+| `signed request answered` | the validator's `query_reverse` reaches the miner, which answers; `deserialize` and `reward` score the reply 1.0 |
+| `unregistered caller refused` | a request signed by a hotkey that is not in the metagraph gets 403 |
+| `caller without validator permit refused` | a registered hotkey without a validator permit gets 403 |
+| `SetWeights intent builds` | `bittensor.SetWeights(netuid=..., uids=..., weights=...)`, with the keywords the migrated validator uses, builds an intent object under 11.1; nothing is sent to a chain |
+
+Result on 2026-12-22, following the four commands above in a new folder
+(Python 3.13.18, bittensor 11.1.0, fastapi 0.168.4, httpx 0.29.0, pydantic
+2.14.4, uvicorn 0.58.0): `7/7 checks passed`. Breaking a copy on purpose
+(letting callers without a permit through, or having the miner send the text
+back unreversed) makes the matching checks fail.
+
+Under bittensor 11.3.16, the latest release (tried with the version check
+lifted in a scratch copy), the result is 4/7: `versions`, both `--help`
+checks and `SetWeights intent builds` pass, and every signed request, valid
+or not, is refused with 401 "no trusted signature scheme configured for
+sender". bittensor 11.3's `http_auth.verify` needs the server to say which
+signature scheme to trust for each sender (`configure_verifier`), which the
+generated server does not do yet. That is why step 5 pins `<11.2`; see
+[Why bittensor 11.1 and not 11.3](../../README.md#why-bittensor-111-and-not-113).
+
+Not covered: connecting to a chain, `publish_endpoint`, `client.execute`
+(setting weights on chain), the metagraph sync and the external IP lookup.
+With another bittensor version, or none, the script prints `needs bittensor
+11.1` with the version it found, and exits 2.
 
 ## Options
 

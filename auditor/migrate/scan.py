@@ -62,7 +62,9 @@ _DYNAMIC_IMPORTS = frozenset({"import_module", "__import__"})
 _SIGNATURE_KINDS = frozenset({"class", "function"})
 _MEMBER_CALL_KINDS = frozenset({"class", "function", "method"})
 _LOG_IMPORT = "import logging; logger = logging.getLogger(__name__)"
-DEP_SPEC = ">=11.1,<12"
+# 11.1 only: bittensor 11.3 changed http_auth.verify, which then refuses every request
+# the generated 11.1 server checks unless the server configures each sender's scheme.
+DEP_SPEC = ">=11.1,<11.2"
 DEP_TARGET = f"bittensor{DEP_SPEC}"
 
 
@@ -254,7 +256,7 @@ def _lock_findings(repo: Repo, skipped: tuple[Path, ...]) -> list[Finding]:
                 end_col=len(first.raw.encode("utf-8")),
                 code=safe_snippet(first.raw.strip()),
                 message=_redact(f"This lock file locks bittensor {versions}; installs that use it keep that version."),
-                suggestion=f"Regenerate it once the bittensor pin admits 11.1: {first.regenerate}.",
+                suggestion=f"Regenerate it once the bittensor pin is {DEP_TARGET}: {first.regenerate}.",
                 confidence="certain",
                 in_tests=_in_tests(path),
             )

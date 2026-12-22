@@ -61,7 +61,7 @@ class ApplyTests(unittest.TestCase):
         self.assertTrue(first.written)
         self.assertEqual(first.exit_code, 0, [f.rule for f in first.remaining + first.follow_up])
         self.assertIn('    logger.info(f"got {x}")\n', self.read("pkg/m.py"))
-        self.assertEqual(self.read("requirements.txt"), "bittensor>=11.1,<12\n")
+        self.assertEqual(self.read("requirements.txt"), "bittensor>=11.1,<11.2\n")
         again = apply_repo(self.root)
         self.assertEqual(again.diff(), "")
         self.assertEqual([plan.path for plan in again.plans if plan.updated is not None], [])

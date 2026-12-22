@@ -633,6 +633,20 @@ class GuideCheckTests(unittest.TestCase):
         # a lock in a project that neither imports nor pins bittensor has nothing to migrate
         self.assertEqual(pairs(scan({"uv.lock": stale})), [])
 
+    def test_lock_on_bittensor_11_3_is_outside_the_target(self) -> None:
+        # 11.3's http_auth refuses requests the generated 11.1 server verifies
+        result = scan(
+            {
+                "requirements.txt": "bittensor==10.5.0\n",
+                "uv.lock": '[[package]]\nname = "bittensor"\nversion = "11.3.16"\n',
+                "a.py": "import bittensor as bt\nbt.Subtensor('x')\n",
+            }
+        )
+        locks = [f for f in result.findings if f.rule == "B-DEP-LOCK"]
+        self.assertEqual([(f.path, f.line) for f in locks], [("uv.lock", 2)])
+        self.assertIn("11.3.16", locks[0].message)
+        self.assertIn("bittensor>=11.1,<11.2", locks[0].suggestion)
+
     def test_a_pin_that_already_excludes_10_is_not_reopened(self) -> None:
         # a project already pinned to 11 has nothing to cap: its findings are breakages
         result = scan(

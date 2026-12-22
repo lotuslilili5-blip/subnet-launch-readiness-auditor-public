@@ -42,9 +42,9 @@ Read the property instead: subtensor.block.
 
 ### A-DEP-PIN — dependency pin that excludes bittensor 11 (1)
 
-Pin bittensor>=11.1,<12 once the code findings are migrated.
+Pin bittensor>=11.1,<11.2 once the code findings are migrated.
 
-- `requirements.txt:1` `bittensor==10.5.0` → `bittensor>=11.1,<12`
+- `requirements.txt:1` `bittensor==10.5.0` → `bittensor>=11.1,<11.2`
   bittensor==10.5.0 excludes bittensor 11.1.0.
 
 ### B-LOG-ARGS — bittensor logging call with prefix, suffix or extra arguments (1)

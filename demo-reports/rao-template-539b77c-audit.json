@@ -58,7 +58,7 @@
       "score": null,
       "max": 10,
       "scored": false,
-      "hint": "Git HEAD is 163 days old (304 commit(s)). Unscored local hint; no network lookup."
+      "hint": "Git HEAD is 165 days old (304 commit(s)). Unscored local hint; no network lookup."
     }
   ],
   "checks": [
@@ -408,12 +408,12 @@
       "points": 0.5,
       "scored": false,
       "hard_fail": false,
-      "summary": "Git HEAD is 163 days old (304 commit(s)). Unscored local hint; no network lookup.",
+      "summary": "Git HEAD is 165 days old (304 commit(s)). Unscored local hint; no network lookup.",
       "evidence": [
         {
           "path": ".",
           "line": 0,
-          "message": "git HEAD age 163 days"
+          "message": "git HEAD age 165 days"
         }
       ]
     }

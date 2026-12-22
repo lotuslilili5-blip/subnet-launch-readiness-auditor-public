@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples" / "v10-subnet-demo" / "run_demo.py"
+RUNTIME_CHECK = ROOT / "examples" / "v10-subnet-demo" / "runtime_check.py"
 
 
 @unittest.skipIf(shutil.which("git") is None, "the demo needs git")
@@ -38,6 +39,26 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertFalse(run_demo.OUTPUT.exists(), out.getvalue())
             self.assertIn("output/ not updated", out.getvalue())
+
+
+
+class RuntimeCheckTests(unittest.TestCase):
+    @unittest.skipIf(importlib.util.find_spec("bittensor") is not None, "bittensor is installed here")
+    def test_runtime_check_needs_bittensor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            done = subprocess.run([sys.executable, str(RUNTIME_CHECK), tmp], capture_output=True, text=True,
+                                  timeout=120)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn("needs bittensor 11.1", done.stdout + done.stderr)
+
+    def test_needs_message_names_the_version_found(self):
+        spec = importlib.util.spec_from_file_location("runtime_check_under_test", RUNTIME_CHECK)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.needs_message("11.3.16"),
+                         "needs bittensor 11.1 (found 11.3.16; see README: Runtime check)")
+        self.assertEqual(module.needs_message(None),
+                         "needs bittensor 11.1 (not installed; see README: Runtime check)")
 
 
 if __name__ == "__main__":

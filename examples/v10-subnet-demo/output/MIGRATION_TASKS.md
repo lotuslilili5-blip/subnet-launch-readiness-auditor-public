@@ -358,7 +358,7 @@ Last: declare what the migrated code imports, and pin bittensor 11.
 
 - [ ] **T44** line 1 · A-DEP-PIN — dependency pin that excludes bittensor 11
   - Code: `bittensor==10.5.0`
-  - Do: Last: once no other task is left, run `python3 -m auditor migrate apply work --write` again; it pins bittensor>=11.1,<12 when nothing else remains. Or change the pin to bittensor>=11.1,<12 yourself.
+  - Do: Last: once no other task is left, run `python3 -m auditor migrate apply work --write` again; it pins bittensor>=11.1,<11.2 when nothing else remains. Or change the pin to bittensor>=11.1,<11.2 yourself.
   - What changes: bittensor==10.5.0 excludes bittensor 11.1.0.
 - [ ] **T45** line 1 · declare the packages the scaffold imports
   - Code: `bittensor==10.5.0`

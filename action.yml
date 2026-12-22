@@ -1,0 +1,61 @@
+name: "Subnet Launch Readiness Auditor"
+description: "Audit a Bittensor subnet repository for launch readiness, or list its bittensor 10 to 11 migration work."
+branding:
+  icon: "check-circle"
+  color: "blue"
+inputs:
+  command:
+    description: "audit, migrate-scan or migrate-tasks"
+    required: false
+    default: "audit"
+  path:
+    description: "Directory to check, relative to the workspace"
+    required: false
+    default: "."
+  threshold:
+    description: "audit only: the score the gate needs (0-100)"
+    required: false
+    default: "80"
+  fail:
+    description: "false: report only; the step then fails only on a tool or input error"
+    required: false
+    default: "true"
+  report:
+    description: "Markdown report path, relative to the workspace (default: a new folder in the runner's temp directory)"
+    required: false
+    default: ""
+  python-version:
+    description: "Python for actions/setup-python, used by this action only; empty uses the runner's python3 (3.11+)"
+    required: false
+    default: "3.12"
+outputs:
+  exit-code:
+    description: "The tool's exit code"
+    value: ${{ steps.run.outputs.exit-code }}
+  report:
+    description: "Markdown report path"
+    value: ${{ steps.run.outputs.report }}
+  json:
+    description: "migrate-tasks only: path of migration_tasks.json"
+    value: ${{ steps.run.outputs.json }}
+runs:
+  using: "composite"
+  steps:
+    - id: setup
+      if: inputs.python-version != ''
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+        update-environment: false
+    - id: run
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_FAIL: ${{ inputs.fail }}
+        INPUT_REPORT: ${{ inputs.report }}
+        SLRA_PYTHON: ${{ steps.setup.outputs.python-path }}
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        "${SLRA_PYTHON:-python3}" -m auditor.action

@@ -1,10 +1,11 @@
-"""Render a migration scan, an automatic rewrite, a verification or a task list as JSON or Markdown."""
+"""Render a migration scan, an automatic rewrite, a verification, a task list or an AI run as JSON or Markdown."""
 
 from __future__ import annotations
 
 import dataclasses
 import json
 import re
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from auditor.secrets import safe_snippet
@@ -14,6 +15,7 @@ from .scan import Finding, ScanResult
 from .sdkindex import PINNED
 
 if TYPE_CHECKING:
+    from .aifix import AiResult
     from .apply import ApplyResult
     from .tasks import Task, TaskList
     from .verify import VerifyResult
@@ -22,6 +24,7 @@ SCHEMA = "slra-migrate-scan/1"
 APPLY_SCHEMA = "slra-migrate-apply/1"
 VERIFY_SCHEMA = "slra-migrate-verify/1"
 TASKS_SCHEMA = "slra-migrate-tasks/1"
+AI_SCHEMA = "slra-migrate-ai/1"
 VERIFY_NOTICE = (
     "Static check: the code was scanned and compiled, never imported or run, so a pass "
     "says the code matches bittensor 11.1.0's API as written, not that the program works."
@@ -810,3 +813,126 @@ def _kind_label(kind: str) -> str:
 def _done_when(tl: TaskList) -> str:
     return (f"`{tl.relist}` no longer lists this kind of task at this place (find it by its code: line "
             f"numbers move), and once no task is left `{tl.acceptance}` exits 0.")
+
+
+# --------------------------------------------------------------------------
+# migrate ai
+# --------------------------------------------------------------------------
+
+_OUTCOMES = ("done", "done-earlier", "failed", "skipped", "not-attempted")
+
+
+def ai_to_dict(result: AiResult) -> dict:
+    """The run as data: outcomes and calls. No file content, no diff, no key; notes are redacted."""
+    return {
+        "schema": AI_SCHEMA,
+        "target": result.target,
+        "baseline": result.baseline,
+        "api": result.api,
+        "host": result.host,
+        "model": result.model,
+        "written": result.written,
+        "stopped": None if result.stopped is None else _redact(result.stopped),
+        "write_error": None if result.write_error is None else _redact(result.write_error),
+        "summary": {outcome: sum(item.outcome == outcome for item in result.outcomes) for outcome in _OUTCOMES},
+        "tasks": [
+            {
+                "id": item.id, "phase": item.phase, "kind": item.kind, "path": item.path, "line": item.line,
+                "outcome": item.outcome, "attempts": item.attempts, "reason": _redact(item.reason),
+                "summary": _redact(item.summary),
+            }
+            for item in result.outcomes
+        ],
+        "calls": [dataclasses.asdict(call) for call in result.calls],
+        "changed_files": [path for path, _before, _after in result.changed],
+        "left": len(result.left.tasks),
+        "relist": result.left.relist,
+        "acceptance": result.left.acceptance,
+        "exit_code": result.exit_code,
+    }
+
+
+def ai_to_json(result: AiResult) -> str:
+    return json.dumps(ai_to_dict(result), indent=2, sort_keys=True) + "\n"
+
+
+def ai_to_markdown(result: AiResult, *, diff_file: str | None = None) -> str:
+    """The run for a person: what was done, every call made, the diff and what is left."""
+    count = Counter(item.outcome for item in result.outcomes)
+    done = count["done"] + count["done-earlier"]
+    others = [f"{count[outcome]} {outcome.replace('-', ' ')}" for outcome in ("failed", "skipped", "not-attempted")
+              if count[outcome]]
+    earlier = f", {count['done-earlier']} by a change made for an earlier task" if count["done-earlier"] else ""
+    if result.write_error is not None:
+        state = "nothing was written (see below)"
+    else:
+        state = "written" if result.written else "dry run: nothing was written (pass --write)"
+    lines = [
+        "# Bittensor 11 migration: AI direct mode",
+        "",
+        f"`{result.target}` · baseline `{result.baseline}` · model `{result.model}` via the {result.api} API at "
+        f"`{result.host}`",
+        "",
+        f"**Result: {done} of {len(result.outcomes)} tasks done**{earlier}"
+        + (f" ({', '.join(others)})" if others else "") + f"; {state}.",
+        "",
+        f"Each change was kept only after `migrate verify` accepted it against the baseline; verify does not run "
+        f"the code. Review the diff and run the project's tests before you commit. Sent to {result.host}: each "
+        f"attempted task, the file it names and the generated scaffold files given to read; files with key-shaped "
+        f"text were not sent.",
+        "",
+    ]
+    if result.stopped is not None:
+        kept = "were written" if result.written else "are in the diff below"
+        lines += [f"**Stopped:** {_cell(result.stopped)}. Changes accepted before it {kept}.", ""]
+    if result.write_error is not None:
+        lines += [f"**Not written:** {_cell(result.write_error)}. The accepted changes are in the diff below.", ""]
+    lines += ["## Tasks", ""]
+    if result.outcomes:
+        lines += ["| Task | Where | Outcome | Tries | Note |", "| --- | --- | --- | --- | --- |"]
+        lines += [
+            f"| {item.id} | `{item.path}:{item.line}` | {item.outcome} | {item.attempts} | "
+            f"{_cell(item.summary if item.outcome == 'done' else item.reason)} |"
+            for item in result.outcomes
+        ]
+    else:
+        lines.append("No task was selected.")
+    lines += ["", "## Calls", ""]
+    if result.calls:
+        lines += ["| Task | Try | HTTP | Stop | Sent bytes | Received bytes | Seconds | Request SHA-256 | Result |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        lines += [
+            f"| {call.task} | {call.attempt} | {call.status or '-'} | {_cell(call.stopped) or '-'} | {call.sent_bytes} | "
+            f"{call.received_bytes} | {call.seconds:.2f} | {call.request_sha256[:12] or '-'} | {call.outcome} |"
+            for call in result.calls
+        ]
+    else:
+        lines.append("No call was made.")
+    lines += ["", "## Diff", ""]
+    if not result.changed:
+        lines.append("No change was accepted.")
+    elif diff_file is not None:
+        lines.append(f"Exact patch written to {diff_file}.")
+    else:
+        shown = _redacted_diff(result.diff())
+        fence = "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", shown))])
+        lines += ["Lines that look like keys or seed phrases are shown as <redacted>; --diff FILE writes the exact "
+                  "patch.", "", f"{fence}diff", shown.rstrip("\n"), fence]
+    left = len(result.left.tasks)
+    where = "in the target" if result.written or not result.changed else "once this diff is applied"
+    lines += [
+        "",
+        "## What is left",
+        "",
+        f"{_plural(left, 'task')} left {where}. List them with `{result.left.relist}`; accept the migration with "
+        f"`{result.left.acceptance}`.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _cell(text: str, limit: int = 300) -> str:
+    """One table cell: one line, redacted, pipes escaped, at most ``limit`` characters."""
+    text = _redact(_one_line(text))
+    if len(text) > limit:
+        text = text[: limit - 3] + "..."
+    return text.replace("|", "\\|")

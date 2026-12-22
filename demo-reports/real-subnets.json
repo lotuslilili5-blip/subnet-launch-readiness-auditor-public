@@ -1,0 +1,386 @@
+{
+  "schema": "slra-real-subnets/1",
+  "meta": {
+    "date": "2026-12-22",
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v4990-x86_64-with-glibc2.39",
+    "cpus": 4,
+    "auditor_tree": "447d5d3c142e72d3d704c7984df3ff7e2a21d929",
+    "commands": [
+      "python3 -m auditor migrate scan work --json",
+      "python3 -m auditor migrate apply work --write --force --scaffold --json",
+      "python3 -m auditor migrate verify work --baseline before --json",
+      "python3 -m auditor migrate tasks work --baseline before --json"
+    ]
+  },
+  "rows": [
+    {
+      "name": "bittensor-subnet-template",
+      "repo": "https://github.com/RaoFoundation/bittensor-subnet-template",
+      "commit": "539b77c30d60dea236ab1c48a3bde7f495caf516",
+      "note": "The subnet template many subnets start from. Also measured by other v11 tools.",
+      "findings": 264,
+      "by_tier": {
+        "A": 119,
+        "B": 119,
+        "C": 26,
+        "U": 0
+      },
+      "files_scanned": 35,
+      "files_with_findings": 21,
+      "rewritten": 115,
+      "rewritten_by_rule": {
+        "A-LOG-CALL": 101,
+        "A-LOG-LEVEL": 14
+      },
+      "files_changed": 12,
+      "scaffold_files": 3,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 165,
+      "task_files": 22,
+      "tasks_by_phase": {
+        "chain": 62,
+        "client": 5,
+        "config": 7,
+        "dependencies": 1,
+        "logging": 32,
+        "models": 1,
+        "retire": 13,
+        "server": 11,
+        "tests": 33
+      },
+      "seconds": {
+        "scan": 0.4,
+        "apply": 0.8,
+        "verify": 0.7,
+        "tasks": 0.9,
+        "total": 2.7
+      },
+      "error": null
+    },
+    {
+      "name": "data-universe",
+      "repo": "https://github.com/macrocosm-os/data-universe",
+      "commit": "45adf5a142a19194b30f438f26bb050812911a3e",
+      "note": "Subnet 13 (Data Universe).",
+      "findings": 803,
+      "by_tier": {
+        "A": 684,
+        "B": 93,
+        "C": 26,
+        "U": 0
+      },
+      "files_scanned": 149,
+      "files_with_findings": 47,
+      "rewritten": 682,
+      "rewritten_by_rule": {
+        "A-LOG-CALL": 594,
+        "A-LOG-LEVEL": 88
+      },
+      "files_changed": 33,
+      "scaffold_files": 3,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 158,
+      "task_files": 32,
+      "tasks_by_phase": {
+        "chain": 60,
+        "client": 6,
+        "config": 6,
+        "dependencies": 2,
+        "logging": 19,
+        "retire": 19,
+        "server": 15,
+        "tests": 31
+      },
+      "seconds": {
+        "scan": 1.1,
+        "apply": 3.8,
+        "verify": 4.1,
+        "tasks": 3.5,
+        "total": 12.5
+      },
+      "error": null
+    },
+    {
+      "name": "ComputeHorde",
+      "repo": "https://github.com/backend-developers-ltd/ComputeHorde",
+      "commit": "be61dabafe5875014fd3a0f59aec9242629a6497",
+      "note": "Subnet 12 (ComputeHorde).",
+      "findings": 116,
+      "by_tier": {
+        "A": 3,
+        "B": 112,
+        "C": 1,
+        "U": 0
+      },
+      "files_scanned": 687,
+      "files_with_findings": 47,
+      "rewritten": 1,
+      "rewritten_by_rule": {
+        "A-BLOCK": 1
+      },
+      "files_changed": 1,
+      "scaffold_files": 0,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 115,
+      "task_files": 47,
+      "tasks_by_phase": {
+        "chain": 66,
+        "dependencies": 13,
+        "server": 1,
+        "tests": 35
+      },
+      "seconds": {
+        "scan": 2.1,
+        "apply": 1.9,
+        "verify": 3.8,
+        "tasks": 4.0,
+        "total": 11.8
+      },
+      "error": null
+    },
+    {
+      "name": "apex",
+      "repo": "https://github.com/macrocosm-os/apex",
+      "commit": "1ca51f65e3de62c060d47185c465f3e76d9503c6",
+      "note": "Subnet 1 (Apex). Also measured by other v11 tools.",
+      "findings": 27,
+      "by_tier": {
+        "A": 2,
+        "B": 25,
+        "C": 0,
+        "U": 0
+      },
+      "files_scanned": 105,
+      "files_with_findings": 10,
+      "rewritten": 0,
+      "rewritten_by_rule": {},
+      "files_changed": 0,
+      "scaffold_files": 0,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 27,
+      "task_files": 10,
+      "tasks_by_phase": {
+        "chain": 23,
+        "dependencies": 4
+      },
+      "seconds": {
+        "scan": 0.6,
+        "apply": 0.5,
+        "verify": 1.0,
+        "tasks": 0.8,
+        "total": 2.9
+      },
+      "error": null
+    },
+    {
+      "name": "targon",
+      "repo": "https://github.com/manifold-inc/targon",
+      "commit": "ea2ec08acb48208d908635318148c5c724a9294a",
+      "note": "Subnet 4 (Targon).",
+      "findings": 8,
+      "by_tier": {
+        "A": 1,
+        "B": 7,
+        "C": 0,
+        "U": 0
+      },
+      "files_scanned": 1,
+      "files_with_findings": 2,
+      "rewritten": 0,
+      "rewritten_by_rule": {},
+      "files_changed": 0,
+      "scaffold_files": 0,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 8,
+      "task_files": 2,
+      "tasks_by_phase": {
+        "chain": 7,
+        "dependencies": 1
+      },
+      "seconds": {
+        "scan": 0.3,
+        "apply": 0.2,
+        "verify": 0.2,
+        "tasks": 0.2,
+        "total": 0.9
+      },
+      "error": null
+    },
+    {
+      "name": "ridges",
+      "repo": "https://github.com/ridgesai/ridges",
+      "commit": "0dbb41169fbb2555c7abe2c08c48fb6b9c968d80",
+      "note": "Subnet 62 (Ridges).",
+      "findings": 72,
+      "by_tier": {
+        "A": 2,
+        "B": 70,
+        "C": 0,
+        "U": 0
+      },
+      "files_scanned": 350,
+      "files_with_findings": 23,
+      "rewritten": 0,
+      "rewritten_by_rule": {},
+      "files_changed": 0,
+      "scaffold_files": 0,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 72,
+      "task_files": 23,
+      "tasks_by_phase": {
+        "chain": 43,
+        "dependencies": 2,
+        "logging": 2,
+        "tests": 25
+      },
+      "seconds": {
+        "scan": 2.4,
+        "apply": 2.1,
+        "verify": 5.9,
+        "tasks": 5.1,
+        "total": 15.5
+      },
+      "error": null
+    },
+    {
+      "name": "G.O.D",
+      "repo": "https://github.com/rayonlabs/G.O.D",
+      "commit": "54e1bf3bff069c731041dc884ba1802e5d09d34e",
+      "note": "Subnet 56 (G.O.D).",
+      "findings": 0,
+      "by_tier": {
+        "A": 0,
+        "B": 0,
+        "C": 0,
+        "U": 0
+      },
+      "files_scanned": 709,
+      "files_with_findings": 0,
+      "rewritten": 0,
+      "rewritten_by_rule": {},
+      "files_changed": 0,
+      "scaffold_files": 0,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 0,
+      "tasks": 0,
+      "task_files": 0,
+      "tasks_by_phase": {},
+      "seconds": {
+        "scan": 5.1,
+        "apply": 5.7,
+        "verify": 9.3,
+        "tasks": 9.8,
+        "total": 30.0
+      },
+      "error": null
+    },
+    {
+      "name": "desearch",
+      "repo": "https://github.com/Datura-ai/desearch",
+      "commit": "dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff",
+      "note": "Subnet 22 (Desearch).",
+      "findings": 1,
+      "by_tier": {
+        "A": 0,
+        "B": 1,
+        "C": 0,
+        "U": 0
+      },
+      "files_scanned": 101,
+      "files_with_findings": 1,
+      "rewritten": 0,
+      "rewritten_by_rule": {},
+      "files_changed": 0,
+      "scaffold_files": 0,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 1,
+      "task_files": 1,
+      "tasks_by_phase": {
+        "chain": 1
+      },
+      "seconds": {
+        "scan": 0.9,
+        "apply": 1.1,
+        "verify": 1.8,
+        "tasks": 2.2,
+        "total": 6.1
+      },
+      "error": null
+    },
+    {
+      "name": "bitmind-subnet",
+      "repo": "https://github.com/bitmind-ai/bitmind-subnet",
+      "commit": "5fd96727b8f41d8376348f6dd8a11cd5069bce45",
+      "note": "Subnet 34 (BitMind). Also measured by other v11 tools.",
+      "findings": 1018,
+      "by_tier": {
+        "A": 909,
+        "B": 97,
+        "C": 11,
+        "U": 1
+      },
+      "files_scanned": 123,
+      "files_with_findings": 53,
+      "rewritten": 908,
+      "rewritten_by_rule": {
+        "A-LOG-CALL": 860,
+        "A-LOG-LEVEL": 48
+      },
+      "files_changed": 46,
+      "scaffold_files": 0,
+      "introduced": 0,
+      "broken": 0,
+      "verify_exit": 1,
+      "tasks": 112,
+      "task_files": 22,
+      "tasks_by_phase": {
+        "chain": 79,
+        "check": 1,
+        "config": 9,
+        "dependencies": 3,
+        "logging": 18,
+        "server": 2
+      },
+      "seconds": {
+        "scan": 1.7,
+        "apply": 5.1,
+        "verify": 3.8,
+        "tasks": 3.7,
+        "total": 14.2
+      },
+      "error": null
+    }
+  ],
+  "totals": {
+    "findings": 2309,
+    "rewritten": 1706,
+    "scaffold_files": 6,
+    "introduced": 0,
+    "broken": 0,
+    "tasks": 658,
+    "seconds": 96.6,
+    "automatic_share": 0.739,
+    "rewritten_by_rule": {
+      "A-BLOCK": 1,
+      "A-LOG-CALL": 1555,
+      "A-LOG-LEVEL": 150
+    },
+    "logging_rewrites": 1705
+  }
+}

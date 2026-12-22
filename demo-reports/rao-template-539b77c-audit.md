@@ -103,7 +103,7 @@ No matches in scanned text.
 - `.gitignore:1` no wallet or hotkey pattern
 
 ### [WARN] Activity hint (`activity_hint`, activity)
-Git HEAD is 163 days old (304 commit(s)). Unscored local hint; no network lookup.
-- `.` git HEAD age 163 days
+Git HEAD is 165 days old (304 commit(s)). Unscored local hint; no network lookup.
+- `.` git HEAD age 165 days
 
 > Static readiness only; a high score is not a launch guarantee.

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import re
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -238,9 +239,13 @@ def kind_label(kind: str) -> str:
     return labels.get(kind, "key material")
 
 
+# A run of 64 or more hex digits (32+ bytes: a seed or private key), with or without 0x.
+HEX_RUN_RE = re.compile(r"(?<![0-9A-Za-z_])(?:0x)?[0-9a-fA-F]{64,}(?![0-9A-Za-z_])")
+
+
 def safe_snippet(line: str, limit: int = 180) -> str:
     """Return a short source snippet with secret-shaped pieces removed."""
-    if PEM_RE.search(line) or PHRASE_RE.search(line) or re.search(r"\b0x?[0-9a-fA-F]{64}\b", line):
+    if PEM_RE.search(line) or PHRASE_RE.search(line) or HEX_RUN_RE.search(line):
         return "<redacted>"
     if any(uri in line for uri in DEV_URIS):
         return "<redacted>"
@@ -248,6 +253,71 @@ def safe_snippet(line: str, limit: int = 180) -> str:
     if len(text) > limit:
         return text[: limit - 3] + "..."
     return text
+
+
+# Tokens with a provider's fixed prefix: OpenAI and Anthropic (sk-, with a digit), GitHub, PyPI, Hugging Face,
+# AWS access key ids, Slack, GitLab and Google API keys.
+TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:"
+    r"sk-(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{20,}"
+    r"|gh[oprsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,}"
+    r"|pypi-[A-Za-z0-9_-]{40,}"
+    r"|hf_[A-Za-z0-9]{30,}"
+    r"|(?:AKIA|ASIA)[0-9A-Z]{16}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}"
+    r"|glpat-[A-Za-z0-9_-]{20,}"
+    r"|AIza[0-9A-Za-z_-]{35}"
+    r")(?![A-Za-z0-9_])"
+)
+
+# A password in a URL: scheme://user:password@host.
+URL_PASSWORD_RE = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@'\"<>]*:(?P<value>[^\s/@'\"<>]+)@")
+
+# A quoted value of 12+ characters given to a name ending in a secret word, or (as in a .env file) a bare
+# token-like value with a digit.
+_SECRET_WORDS = r"(?:api_?key|apikey|access_?key|secret_?key|private_?key|client_?secret|secret|password|passwd" \
+    r"|auth_?token|access_?token|api_?token|bearer_?token|refresh_?token)"
+NAMED_SECRET_RE = re.compile(
+    rf"\b(?P<name>[A-Za-z0-9_]*{_SECRET_WORDS})[\"']?\s*[:=]\s*(?P<q>[\"'])(?P<value>[^\"'\s]{{12,}})(?P=q)"
+    rf"|^[ \t]*(?:export[ \t]+)?(?P<bare>[A-Za-z0-9_]*{_SECRET_WORDS})[ \t]*=[ \t]*(?P<raw>(?=[^\s]*[0-9])[A-Za-z0-9_+/=-]{{12,}})[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _credential(text: str) -> bool:
+    """A token, a URL password or a value given to a secret-named setting, unless it is a placeholder."""
+    if any(not _is_placeholder(match.group(0)) for match in TOKEN_RE.finditer(text)):
+        return True
+    for match in URL_PASSWORD_RE.finditer(text):
+        value = match.group("value")
+        if not (value.startswith(("$", "%")) or "{" in value or _is_placeholder(value)):
+            return True
+    for match in NAMED_SECRET_RE.finditer(text):
+        value = match.group("value") or match.group("raw")
+        if not (value.startswith(("$", "%")) or "{" in value or _is_placeholder(value)):
+            return True
+    return False
+
+
+def has_key_material(text: str) -> bool:
+    """True when ``text`` holds anything key-shaped: what ``migrate ai`` never sends.
+
+    A PEM private key, a secret the scanner finds (assigned or JSON key values,
+    and quoted 12- or 24-word phrases near a word such as mnemonic or hotkey), a
+    run of 64 or more hex digits, a seed URI such as ``//Alice`` on a line about
+    a wallet, hotkey, mnemonic, seed, secret or coldkey (the audit's own rules),
+    a provider token (``sk-``, ``ghp_``, ``pypi-``, ``hf_``, ``AKIA`` and the
+    like), a password in a URL, or a value of 12 or more characters given to a
+    name ending in api_key, secret, password, auth_token and the like. Unlike
+    ``safe_snippet``, a bare run of short words is not enough: ordinary English
+    comments look like that, and a file refused here cannot be migrated by a
+    model.
+    """
+    if PEM_RE.search(text) or HEX_RUN_RE.search(text) or _scan_text("", text) or _credential(text):
+        return True
+    with warnings.catch_warnings():  # parsing a target file must not print its SyntaxWarnings
+        warnings.simplefilter("ignore")
+        return bool(_scan_dev_uris("", text))
 
 
 def contains_secret_value(text: str, value: str) -> bool:

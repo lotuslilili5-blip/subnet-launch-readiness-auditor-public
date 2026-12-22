@@ -142,7 +142,7 @@ class FindingTaskTests(_Repos):
         last = self.build().tasks[-1]
         self.assertEqual((last.kind, last.phase, last.path), ("A-DEP-PIN", "dependencies", "requirements.txt"))
         self.assertIn("again", last.action)
-        self.assertIn("bittensor>=11.1,<12", last.action)
+        self.assertIn("bittensor>=11.1,<11.2", last.action)
 
     def test_generic_and_signature_suggestions_stay_prose(self):
         tree(self.work, {"a.py": 'import bittensor as bt\nw = bt.wallet(config=None)\ndendrite = bt.Dendrite(wallet=w)\n'})
