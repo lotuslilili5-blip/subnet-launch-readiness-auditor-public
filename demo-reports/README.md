@@ -4,7 +4,7 @@
 
 | Item | Value |
 |---|---|
-| Auditor | `lotuslilili5-blip/subnet-launch-readiness-auditor-public` @ `@@PIN@@` |
+| Auditor | `lotuslilili5-blip/subnet-launch-readiness-auditor-public` @ `bea8cc5998f5eb635b6bebeb2c881bd7f40d7e64` |
 | Target | `RaoFoundation/bittensor-subnet-template` @ `539b77c30d60dea236ab1c48a3bde7f495caf516` (last commit adds the deprecation and archive notice) |
 | Threshold | 80, with `--archived` |
 | Score | **75.40/100** (67.86/90): Docs 17.86, Structure 25.00, Tests/CI 15.00, Security 10.00; 12 pass / 6 warn / 2 fail |
@@ -21,7 +21,7 @@ Use two sibling directories, as in the main README's judge section:
 
 ```bash
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout @@PIN@@
+git -C auditor-tool checkout bea8cc5998f5eb635b6bebeb2c881bd7f40d7e64
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
