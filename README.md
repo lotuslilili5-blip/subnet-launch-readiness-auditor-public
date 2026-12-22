@@ -36,7 +36,7 @@ python3 -m auditor migrate tasks path/to/subnet --out MIGRATION_TASKS.md
 **In CI** ([inputs and outputs](#with-the-github-action)):
 
 ```yaml
-- uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
+- uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77
   with:
     command: migrate-scan   # or audit, migrate-tasks
     fail: "false"           # report without failing the job
@@ -182,7 +182,7 @@ verdict and that runtime behaviour was not verified.
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `@@PIN@@` in this repository. Public case:
+Auditor: `180cd496f8b2a344022b94af6f39210211d13e77` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Use Python 3.11 or newer and git;
 this procedure was verified with 3.11.18 and 3.13.18. Nothing is installed, no
@@ -194,7 +194,7 @@ The Checkpoint 2 prototype (380 tests) is tagged `checkpoint-2`.
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout @@PIN@@
+git -C auditor-tool checkout 180cd496f8b2a344022b94af6f39210211d13e77
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
@@ -300,7 +300,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77
         with:
           command: audit      # or migrate-scan, migrate-tasks
           threshold: "80"
@@ -339,7 +339,7 @@ The repository's own `.github/workflows/readiness.yml` runs tests, a
 report-only self-audit at 70 (this tool has no subnet roles), and three
 fixture gates at 80. For a subnet, use `examples/github-action.yml` at 80.
 The example pins the auditor checkout to a full commit SHA
-(`ref: @@PIN@@`). It grants the job only
+(`ref: 180cd496f8b2a344022b94af6f39210211d13e77`). It grants the job only
 `permissions: contents: read`. This repository is public, so the checkout
 needs no extra token. A run of this example from another repository has not
 been verified yet: so far only the audit step's shell logic has been exercised
