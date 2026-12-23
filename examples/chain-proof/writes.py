@@ -49,6 +49,7 @@ SHARES = ([0, 2, 5, 7], [0.1, 0.4, 0.3, 0.2])
 WHOLE = ([0, 2, 5, 7], [16384, 65535, 49151, 32768])
 SALT = [3, 141, 59, 26]
 BY_CHAIN = "revealed by the chain"
+LATE = "the public random number did not reach the chain in time; it comes from servers on the internet"
 TOO_LATE = re.compile("bad signature|ancient birth block|outdated")
 KNOWN_DIFFERENCES = {
     "an address that is none": "bittensor 10 reads addresses with the netaddr package, which 11.3 does not "
@@ -260,20 +261,28 @@ async def sealed(w: Writer, salted: str, locked: str) -> None:
         name: await settled(s.get_uid_for_hotkey_on_subnet(w.wallet(name).hotkey.ss58_address, SEALED))
         for name in (salted, locked)
     }
+    number = None
+
+    async def lock():
+        # For such short blocks the SDK takes a random number that is out already. So the chain has more than
+        # an epoch to fetch it, and needs that when one of the public servers is down.
+        nonlocal number
+        response = await settled(s.set_weights(by_time, SEALED, *SHARES, block_time=0.05, **soon))
+        number = (response.data or {}).get("reveal_round")
+        return response
+
     reveal = lambda: s.reveal_weights(by_hand, SEALED, *WHOLE, SALT, max_attempts=1, **soon)  # noqa: E731
     # The chain takes a reveal from the next epoch on. So begin with a new epoch: then the first is too early.
     await settled(s.wait_for_block(await settled(s.get_next_epoch_start_block(SEALED)) + 1))
     await w.write("commit with a salt", lambda: s.commit_weights(by_hand, SEALED, SALT, *WHOLE, **soon))
     await w.write("reveal too early", reveal)
-    await w.write(
-        "lock until a random number appears",
-        lambda: s.set_weights(by_time, SEALED, *SHARES, block_time=0.25, **soon),
-    )
-    hyperparameters = await settled(s.get_subnet_hyperparameters(SEALED))
-    epochs = hyperparameters.commit_reveal_period + 2
-    end = await settled(s.get_current_block()) + epochs * (hyperparameters.tempo + 1)
-    waiting = {salted: "revealed by hand", locked: BY_CHAIN}
+    await w.write("lock until a random number appears", lock)
+    # Both are revealed in the next epoch or never. The last look is five blocks before its end.
+    epoch = (await settled(s.get_subnet_hyperparameters(SEALED))).tempo
+    end = await settled(s.get_next_epoch_start_block(SEALED)) + epoch - 5
+    waiting, late = {salted: "revealed by hand", locked: BY_CHAIN}, False
     while waiting and await settled(s.get_current_block()) < end:
+        late = number is not None and await w.stored("Drand.LastStoredRound") < number
         if salted in waiting:
             response = await settled(reveal())
             if response.success:
@@ -282,7 +291,8 @@ async def sealed(w: Writer, salted: str, locked: str) -> None:
         for name in list(waiting):
             if found := await w.stored("Weights", SEALED, uid[name]):
                 w.answers[waiting.pop(name)] = found
-    w.answers["random numbers"] = await w.stored("Drand.LastStoredRound")
+    if locked in waiting and late:
+        w.answers[BY_CHAIN] = LATE
 
 
 async def write(side: str, client: str, group: str, wallets: str, network: str) -> None:
@@ -306,8 +316,12 @@ async def write(side: str, client: str, group: str, wallets: str, network: str) 
 def judge(group: str, name: str, one: object, two: object) -> Row:
     """`one` is what bittensor 10 gave. Only the wording of an error may be another one."""
     one, two = without_ids(one), without_ids(two)
-    if one is None or two is None:
-        return Row("writes", group, name, LOST, one, two, "one side has nothing here")
+    nothing = [
+        who for who, answer in zip(("bittensor 10", "the adapter"), (one, two)) if answer in (None, LATE)
+    ]
+    if nothing:
+        why = LATE if one == two == LATE else "nothing here from " + " and ".join(nothing)
+        return Row("writes", group, name, LOST, one, two, why)
     places = {place for place, _, _ in differences(one, two)}
     words = {"message", "error[1]", "as a tuple[1]", "text"}
     failed = isinstance(one, dict) and not one.get("success")
@@ -335,19 +349,13 @@ def run(pythons: dict[str, str], wallets: Path, network: str) -> list[Row]:
         found = {key: pool.submit(in_turn, *key) for key in SIGNERS}
         answers = {f"{group}, {client}": future.result() for (group, client), future in found.items()}
         hidden = {key: one.result(400) for key, one in waiting.items()}
-    numbers = all([one.pop("random numbers") for one in hidden.values()])
     for client in CLIENTS:
         answers[f"sealed weights, {client}"] = [
             {"revealed by hand": None, BY_CHAIN: None, **hidden[side, client]} for side in SIDES
         ]
     rows = []
     for group, (one, two) in answers.items():
-        for name in dict.fromkeys([*one, *two]):
-            row = judge(group, name, one.get(name), two.get(name))
-            if name == BY_CHAIN and not numbers:
-                why = "the chain has no random numbers; it gets them from the internet"
-                row = Row("writes", group, name, LOST, one[name], two[name], why)
-            rows.append(row)
+        rows += [judge(group, name, one.get(name), two.get(name)) for name in dict.fromkeys([*one, *two])]
     return rows
 
 

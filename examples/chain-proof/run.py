@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import http.client
 import json
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -56,6 +58,16 @@ IMAGE = (
     "ghcr.io/raofoundation/subtensor-localnet"
     "@sha256:4615833058d65418e1cd36bab562669a6d59766c0fc35c7794e40e334d69caaf"
 )
+# The chain's nodes ask these servers for the public random numbers of drand, in this order.
+NUMBERS = (
+    "api.drand.sh",
+    "api2.drand.sh",
+    "api3.drand.sh",
+    "drand.cloudflare.com",
+    "api.drand.secureweb3.com:6875",
+)
+NEWEST = "https://{}/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest"
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 SCHEMA = "slra-chain-proof/1"
 STATUS = {
     prove.SAME: SAME,
@@ -76,7 +88,7 @@ def rpc(network: str, method: str, *params: object) -> object:
     request = urllib.request.Request(
         network.replace("ws", "http", 1), body, {"Content-Type": "application/json"}
     )
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5) as reply:
+    with DIRECT.open(request, timeout=5) as reply:
         return json.load(reply)["result"]
 
 
@@ -94,9 +106,28 @@ def wait_for_chain(network: str, seconds: float) -> None:
         time.sleep(0.5)
 
 
+def answers(url: str, seconds: float = 3) -> bool:
+    """Whether a whole answer comes in time. A refusal is one too."""
+    try:
+        with DIRECT.open(url, timeout=seconds) as reply:
+            reply.read()
+    except urllib.error.HTTPError:
+        return True
+    except (OSError, http.client.HTTPException):
+        return False
+    return True
+
+
 @contextlib.contextmanager
 def docker(port: str = NETWORK.rpartition(":")[2], name: str = "slra-chain-proof") -> Iterator[None]:
     """The official local chain, for as long as it is needed."""
+    # One server that takes questions and never answers can hold the nodes up until the numbers come a minute
+    # late. So such a server gets an address where nobody listens: there the nodes go on to the next at once.
+    with ThreadPoolExecutor() as pool:
+        there = list(pool.map(answers, map(NEWEST.format, NUMBERS)))
+    silent = [server for server, one_is_there in zip(NUMBERS, there) if not one_is_there]
+    if silent:
+        say(f"random numbers: no answer from {', '.join(silent)}, so the chain does not wait for them")
     command = [
         "docker",
         "run",
@@ -106,6 +137,7 @@ def docker(port: str = NETWORK.rpartition(":")[2], name: str = "slra-chain-proof
         name,
         "--publish",
         f"127.0.0.1:{port}:9944",
+        *(f"--add-host={server.partition(':')[0]}:127.0.0.1" for server in silent),
         IMAGE,
     ]
     try:
@@ -276,6 +308,13 @@ def to_markdown(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def exit_code(rows: list[Row], late_numbers: bool) -> int:
+    """`late_numbers`: accept weights that wait for a random number which came too late for both sides."""
+    accepted = {writes.LATE} if late_numbers else set()
+    bad = [row for row in rows if row.status == DIFFERENT or row.status == LOST and row.why not in accepted]
+    return 1 if bad or not rows else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
@@ -291,7 +330,8 @@ def main() -> int:
     parser.add_argument(
         "--no-random-numbers",
         action="store_true",
-        help="the chain has no internet: do not fail because it cannot reveal weights by itself",
+        help="do not fail when the chain gets the public random numbers late or, without internet, never: "
+        "then it cannot reveal weights by itself, and the report says so",
     )
     args = parser.parse_args()
     started = time.time()
@@ -336,9 +376,7 @@ def main() -> int:
     )
     (args.report / "chain-proof.md").write_text(to_markdown(report), encoding="utf-8")
     print(to_markdown(report))
-    accepted = {writes.BY_CHAIN} if args.no_random_numbers else set()
-    bad = [r for r in rows if r.status == DIFFERENT or r.status == LOST and r.name not in accepted]
-    return 1 if bad or not rows else 0
+    return exit_code(rows, late_numbers=args.no_random_numbers)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,12 @@ is pinned by its hash). The report is written to `chain-proof/`. Exit code 0:
 everything was compared and is the same, apart from the known differences that
 the report lists. Exit code 1: something is not.
 
+One thing comes from outside. Weights that are locked until a certain time are opened by the
+chain itself, with public random numbers that its nodes get from the servers of
+[drand](https://drand.love). A server that does not answer at the start is left out. If the
+numbers still come too late for the chain, the report says "not compared" and why, and the exit
+code is 1. `--no-random-numbers` accepts just that, for a computer without internet.
+
 The same check runs on GitHub whenever the adapter or this folder changes, and every week,
 with 11.3.16 and with the newest release of 11.3:
 [`chain-proof.yml`](../../.github/workflows/chain-proof.yml).
