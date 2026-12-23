@@ -5,6 +5,7 @@ The proof itself needs both SDKs and a chain, so it runs in its own workflow (ch
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import json
 import re
@@ -12,7 +13,8 @@ import sys
 import unittest
 from collections import Counter
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
+from unittest import mock
 
 from auditor.migrate import adapter
 from auditor.migrate.adapter import probes
@@ -54,6 +56,107 @@ class RawReadsTests(unittest.TestCase):
             },
         )
         self.assertEqual(asked["constants"], ["Proxy.Limit", "Proxy.Deposit"])
+
+    def test_the_connection_is_closed_when_all_is_read(self) -> None:
+        # Python can hang at its end when a connection of bittensor 10 is still open.
+        raw, seen = script("raw"), []
+
+        class Subtensor:
+            substrate = SimpleNamespace(init_runtime=lambda: None)
+
+            def __init__(self, network: str) -> None:
+                seen.append(network)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_error) -> None:
+                seen.append("closed")
+
+            def query_constant(self, *name) -> str:
+                seen.append(name)
+                return "one"
+
+        nothing = {"entries": None, "block": 9, "items": {}, "blocks": [], "types": {}}
+        with mock.patch.object(raw, "load", lambda side: SimpleNamespace(Subtensor=Subtensor)):
+            found = raw.read("v10", "local", {**nothing, "constants": ["Proxy.Limit"]})
+        self.assertEqual(list(found), ["constant Proxy.Limit"])
+        self.assertEqual(seen, ["local", ("Proxy", "Limit", 9), "closed"])
+
+
+class Answer:
+    """What a write gives back, as far as `writes.py` looks at it."""
+
+    error = data = extrinsic_function = extrinsic_fee = extrinsic_receipt = None
+
+    def __init__(self, success: bool) -> None:
+        self.success, self.message = success, "Success" if success else "CommitBlockNotInRevealRange"
+
+    def __iter__(self):
+        return iter((self.success, self.message))
+
+
+class SealingChain:
+    """A subnet that takes the reveal of a commit in the epoch after it; a write takes one block."""
+
+    EPOCH = 60
+
+    def __init__(self, block: int) -> None:
+        self.block, self.committed, self.weights = block, None, {}
+
+    def get_current_block(self) -> int:
+        return self.block
+
+    def get_next_epoch_start_block(self, netuid: int) -> int:
+        return (self.block // self.EPOCH + 1) * self.EPOCH
+
+    def wait_for_block(self, block: int) -> None:
+        self.block = max(self.block, block)
+
+    def get_uid_for_hotkey_on_subnet(self, address: str, netuid: int) -> str:
+        return address
+
+    def get_subnet_hyperparameters(self, netuid: int) -> SimpleNamespace:
+        return SimpleNamespace(commit_reveal_period=1, tempo=self.EPOCH)
+
+    def query_module(self, module: str, item: str, params: list) -> object:
+        return self.weights.get(params[-1]) if item == "Weights" else 1
+
+    def commit_weights(self, *_args, **_options) -> Answer:
+        self.block += 1
+        self.committed = self.block // self.EPOCH
+        return Answer(True)
+
+    def reveal_weights(self, wallet: SimpleNamespace, *_args, **_options) -> Answer:
+        self.block += 1
+        if self.block // self.EPOCH != self.committed + 1:
+            return Answer(False)
+        self.weights[wallet.hotkey.ss58_address] = [[0, 1]]
+        return Answer(True)
+
+    def set_weights(self, wallet: SimpleNamespace, *_args, **_options) -> Answer:
+        self.block += 1
+        self.weights[wallet.hotkey.ss58_address] = [[0, 1]]
+        return Answer(True)
+
+
+class SealedWeightsTests(unittest.TestCase):
+    def test_the_early_reveal_is_early_wherever_in_an_epoch_it_begins(self) -> None:
+        # Once a commit fell on the last blocks of an epoch, so one side's early reveal was in time.
+        writes = script("writes")
+        names = SimpleNamespace(
+            Wallet=lambda name, **_: SimpleNamespace(hotkey=SimpleNamespace(ss58_address=name))
+        )
+        for block in range(600, 600 + SealingChain.EPOCH):
+            writer = writes.Writer(names, SealingChain(block), "wallets")
+            asyncio.run(writes.sealed(writer, "by hand", "by the chain"))
+            found = {
+                what: writer.answers[what]["success"] for what in ("commit with a salt", "reveal too early")
+            }
+            with self.subTest(block=block):
+                self.assertEqual(found, {"commit with a salt": True, "reveal too early": False})
+                self.assertTrue(writer.answers["reveal with the salt"]["success"])
+                self.assertEqual(writer.answers["revealed by hand"], [[0, 1]])
 
 
 class ChainProofReportTests(unittest.TestCase):

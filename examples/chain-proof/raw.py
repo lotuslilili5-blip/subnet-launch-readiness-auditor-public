@@ -90,7 +90,11 @@ def answer(ask, *asked: object) -> object:
 def read(side: str, network: str, asked: dict) -> dict:
     sys.path.insert(0, str(ADAPTER))  # for probes.py
     names = load(side)
-    client = names.Subtensor(network)
+    with names.Subtensor(network) as client:  # left open, one of bittensor 10 can keep Python from ending
+        return read_with(client, names, side, asked)
+
+
+def read_with(client, names, side: str, asked: dict) -> dict:
     if side == "v11":  # the way the adapter's own queries go
         below = client._chain.open().raw
 

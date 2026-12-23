@@ -1,18 +1,18 @@
 # The GitHub Action used from another repository
 
-On 2026-12-22 a workflow in a separate repository (a private one, owned by
+On 2026-12-23 a workflow in a separate repository (a private one, owned by
 the same account) used the action and the copied-workflow example of
 `lotuslilili5-blip/subnet-launch-readiness-auditor-public`, both pinned to
-commit `180cd496f8b2a344022b94af6f39210211d13e77`, on the archived subnet
+commit `19748c953318668bd5dd60f9d906f9d4ed17c543`, on the archived subnet
 template, `RaoFoundation/bittensor-subnet-template` at
-`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 50988078905,
+`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 51245414174,
 on `ubuntu-latest` and triggered by a push, passed both of its jobs. The
 run's log is not public, because that repository is not; the workflow is
 below, so that the same check can be run from any repository.
 
 | Job and step | What happened |
 |---|---|
-| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77` |
+| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@19748c953318668bd5dd60f9d906f9d4ed17c543` |
 | `audit`, with `fail: "false"` | output `exit-code` 1; the report says `Static gate: below threshold 80.00 (exit 1) — 75.40/100`; the step passed |
 | `migrate-tasks`, with `fail: "false"` | output `exit-code` 1 and a non-empty `migration_tasks.json`; the step passed |
 | `migrate-scan`, with `fail` left at `true` | exit 1 failed the step, as it should (the job allows it with `continue-on-error`); 10 findings were annotated, with the notice "254 more findings are in the report but not annotated" |
@@ -45,26 +45,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the subnet template
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: RaoFoundation/bittensor-subnet-template
           ref: 539b77c30d60dea236ab1c48a3bde7f495caf516
           path: subnet
       - id: audit
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@19748c953318668bd5dd60f9d906f9d4ed17c543
         with:
           command: audit
           path: subnet
           fail: "false"
       - id: tasks
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@19748c953318668bd5dd60f9d906f9d4ed17c543
         with:
           command: migrate-tasks
           path: subnet
           fail: "false"
       - id: scan
         continue-on-error: true
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@180cd496f8b2a344022b94af6f39210211d13e77
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@19748c953318668bd5dd60f9d906f9d4ed17c543
         with:
           command: migrate-scan
           path: subnet
@@ -90,18 +90,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out target repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: RaoFoundation/bittensor-subnet-template
           ref: 539b77c30d60dea236ab1c48a3bde7f495caf516
           path: target
       - name: Check out auditor (sibling, outside the target)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: lotuslilili5-blip/subnet-launch-readiness-auditor-public
-          ref: 180cd496f8b2a344022b94af6f39210211d13e77
+          ref: 19748c953318668bd5dd60f9d906f9d4ed17c543
           path: auditor-tool
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Run readiness audit (threshold gate)

@@ -261,6 +261,8 @@ async def sealed(w: Writer, salted: str, locked: str) -> None:
         for name in (salted, locked)
     }
     reveal = lambda: s.reveal_weights(by_hand, SEALED, *WHOLE, SALT, max_attempts=1, **soon)  # noqa: E731
+    # The chain takes a reveal from the next epoch on. So begin with a new epoch: then the first is too early.
+    await settled(s.wait_for_block(await settled(s.get_next_epoch_start_block(SEALED)) + 1))
     await w.write("commit with a salt", lambda: s.commit_weights(by_hand, SEALED, SALT, *WHOLE, **soon))
     await w.write("reveal too early", reveal)
     await w.write(
