@@ -9,7 +9,7 @@
 # as a second line of defence.)
 #
 # Reproducibility: the auditor is pinned to a full commit SHA, and the job
-# only gets read access to repository contents. The auditor repository is
+# only gets read access to repository contents. The auditor's repository is
 # public, so no extra token is needed.
 name: subnet-readiness
 
@@ -25,16 +25,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out target repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: target
       - name: Check out auditor (sibling, outside the target)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: lotuslilili5-blip/subnet-launch-readiness-auditor-public
-          ref: bea8cc5998f5eb635b6bebeb2c881bd7f40d7e64
+          ref: <commit SHA>
           path: auditor-tool
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Run readiness audit (threshold gate)
@@ -58,7 +58,7 @@ jobs:
           exit $code
       - name: Upload readiness report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: readiness-report
           path: readiness-report.md

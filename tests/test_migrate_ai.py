@@ -605,7 +605,7 @@ class TaskChangeTests(unittest.TestCase):
             return Task(id="", phase="retire", kind=kind, path=path, line=line, snippet=snippet, change="", action="")
 
         def listed(*tasks):
-            return TaskList("t", "b", tasks, (), "verify", False, "10.5.0", "11.1.0")
+            return TaskList("t", "b", tasks, (), "verify", False, "10.5.0", "11.3.16")
 
         done = task("B-SUBTENSOR", "app.py", 7, "meta = subtensor.metagraph(netuid)")
         other = task("retire-class", "protocol.py", 3, "class Dummy(bt.Synapse):")

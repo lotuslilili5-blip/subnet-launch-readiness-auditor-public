@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
+from auditor.migrate.adapted import AdapterUse
 from auditor.migrate.deps import DependencyPin
 from auditor.migrate.report import NOTICE, SCHEMA, to_dict, to_json, to_markdown
 from auditor.migrate.scan import Finding, ScanResult
@@ -24,7 +25,7 @@ def finding(rule: str, tier: str, path: str, line: int, **extra: object) -> Find
 
 def result(findings: list[Finding], **extra: object) -> ScanResult:
     fields: dict = {
-        "target": "repo", "sdk_from": "10.5.0", "sdk_to": "11.1.0", "files_scanned": 4,
+        "target": "repo", "sdk_from": "10.5.0", "sdk_to": "11.3.16", "files_scanned": 4,
         "findings": tuple(findings), "unparseable": (), "skipped": (), "dependencies": (),
     }
     fields.update(extra)
@@ -46,12 +47,47 @@ MIXED = result(
 
 
 class ReportTests(unittest.TestCase):
+    def test_what_next_names_both_ways_to_11(self) -> None:
+        text = to_markdown(result([finding("C-NEURON", "C", "c.py", 1)], target="my subnet"))
+        section = text[text.index("## What next"):]
+        self.assertIn("`python3 -m auditor migrate apply 'my subnet' --adapter`", section)
+        self.assertIn("`python3 -m auditor migrate apply 'my subnet' --scaffold`", section)
+        self.assertIn("`python3 -m auditor migrate tasks 'my subnet'`", section)
+
+    def test_what_next_is_the_task_list_once_the_adapter_is_there(self) -> None:
+        use = AdapterUse(("bittensor_v10.py",), ("a.py",), (), ())
+        text = to_markdown(result([finding("B-WALLET", "B", "a.py", 1)], adapter=use))
+        self.assertIn("`python3 -m auditor migrate tasks repo`", text[text.index("## What next"):])
+        self.assertNotIn("--scaffold", text)
+
+    def test_what_next_needs_no_adapter(self) -> None:
+        wallet, block = finding("B-WALLET", "B", "a.py", 1), finding("A-BLOCK", "A", "a.py", 2)
+        for scanned, commands, said in (
+            (result([wallet], for_11=True), ["tasks"], True),
+            (result([wallet, block], for_11=True), ["apply", "tasks"], True),
+            (result([finding("U-DYNAMIC", "U", "a.py", 1)]), ["tasks"], False),  # nothing says that it breaks
+        ):
+            text = to_markdown(scanned)
+            section = text[text.index("## What next"):]
+            self.assertEqual([word for word in ("apply", "tasks") if f"migrate {word} repo`" in section], commands)
+            self.assertIs("written for bittensor 11 already" in section, said)
+            self.assertNotIn("--", section)
+
+    def test_what_next_is_the_pin_when_only_the_pin_is_left(self) -> None:
+        text = to_markdown(result([finding("A-DEP-PIN", "A", "requirements.txt", 1)]))
+        section = text[text.index("## What next"):]
+        self.assertIn("`python3 -m auditor migrate apply repo`", section)
+        self.assertNotIn("--adapter", section)
+
+    def test_nothing_next_when_nothing_is_found(self) -> None:
+        self.assertNotIn("## What next", to_markdown(result([])))
+
     def test_dict_shape_and_summary(self) -> None:
         data = to_dict(MIXED)
         self.assertEqual(
             set(data),
             {"schema", "target", "sdk_from", "sdk_to", "index_sha256", "notice", "summary",
-             "dependencies", "findings", "unparseable", "skipped", "exit_code"},
+             "dependencies", "findings", "notes", "adapter", "unparseable", "skipped", "exit_code"},
         )
         summary = data["summary"]
         self.assertEqual(summary["by_tier"], {"A": 3, "B": 1, "C": 1, "U": 0})
@@ -59,7 +95,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(
             (summary["files_scanned"], summary["files_with_findings"], summary["findings"]), (4, 3, 5)
         )
-        self.assertEqual(data["index_sha256"], {"from": PINNED["10.5.0"][0], "to": PINNED["11.1.0"][0]})
+        self.assertEqual(data["index_sha256"], {"from": PINNED["10.5.0"][0], "to": PINNED["11.3.16"][0]})
         self.assertEqual(data["exit_code"], 1)
         self.assertEqual(data["findings"][0]["suggestion"], 'logger.info("hi")')
         self.assertIs(data["dependencies"][0]["admits_v11"], False)
@@ -81,7 +117,7 @@ class ReportTests(unittest.TestCase):
         self.assertLess(text.index("### A-BLOCK"), text.index("### B-SUBTENSOR"))
         self.assertIn('- `a.py:2` `bt.logging.info("hi")` → `logger.info("hi")`', text)
         self.assertIn("Subtensor.set_weights is gone.", text)
-        self.assertIn("`requirements.txt:1` `bittensor==10.5.0` — admits 10.5.0, excludes 11.1.0", text)
+        self.assertIn("`requirements.txt:1` `bittensor==10.5.0` — admits 10.5.0, excludes 11.3.16", text)
         self.assertIn("`bad.py:1` cannot parse: invalid syntax", text)
         self.assertIn("`vendor/bittensor`", text)
 
@@ -117,11 +153,11 @@ class ReportTests(unittest.TestCase):
     def test_guide_notice_in_both_renderings(self) -> None:
         self.assertEqual(
             NOTICE,
-            "Mappings come from the bittensor 10.5.0 and 11.1.0 sources and were checked "
+            "Mappings come from the bittensor 10.5.0 and 11.3.16 sources and were checked "
             "against the official migration guide (docs/migration.mdx in RaoFoundation/subtensor "
-            "as of the 11.1.0 release, commit 52d7e7cf); where the two disagree, findings follow "
+            "at commit a6f6ac7f, 2026-12-21); where the two disagree, findings follow "
             "the source. A finding that says \"The migration guide maps it to\" repeats the "
-            "guide's 11.1.0 target, which exists, without comparing its arguments or result "
+            "guide's target, which 11.3.16 has, without comparing its arguments or result "
             "with 10.x.",
         )
         for scan in (MIXED, result([])):
@@ -152,7 +188,7 @@ def task_list(tasks: list[Task], **extra: object) -> TaskList:
     fields: dict = {
         "target": "work", "baseline": "before", "tasks": tuple(tasks), "before": (),
         "acceptance": "python3 -m auditor migrate verify work --baseline before", "scaffold": False,
-        "sdk_from": "10.5.0", "sdk_to": "11.1.0",
+        "sdk_from": "10.5.0", "sdk_to": "11.3.16",
     }
     fields.update(extra)
     return TaskList(**fields)
@@ -175,7 +211,7 @@ class TaskReportTests(unittest.TestCase):
     def test_markdown_lists_the_phases_in_order_with_their_tasks(self) -> None:
         text = tasks_to_markdown(WORK)
         self.assertTrue(text.startswith("# Bittensor 11 migration tasks: "), text[:80])
-        self.assertIn("4 tasks in 4 files · baseline `before` · bittensor 10.5.0 -> 11.1.0", text)
+        self.assertIn("4 tasks in 4 files · baseline `before` · bittensor 10.5.0 -> 11.3.16", text)
         headings = [line for line in text.splitlines() if line.startswith("## ")]
         self.assertEqual(
             headings,
@@ -188,7 +224,7 @@ class TaskReportTests(unittest.TestCase):
         self.assertIn("### `neurons/miner.py`", text)
         self.assertIn("  - Code: `x = (`", text)
         self.assertIn("  - Do: Fix it so it compiles again.", text)
-        self.assertIn("  - 11.1.0 target: `pkg/protocol_v11_server.py:Handlers.ping`", text)
+        self.assertIn("  - 11.3 target: `pkg/protocol_v11_server.py:Handlers.ping`", text)
         self.assertIn("    async def ping(self, request: PingRequest, caller: bittensor.http_auth.Caller) -> PingResponse", text)
         self.assertIn("  - What changes: what changes", text)
         for number, (_pid, rule) in enumerate(PROHIBITIONS, start=1):
@@ -201,7 +237,7 @@ class TaskReportTests(unittest.TestCase):
         data = tasks_to_dict(WORK)
         self.assertEqual(
             set(data),
-            {"schema", "target", "baseline", "sdk_from", "sdk_to", "acceptance", "prohibitions", "before",
+            {"schema", "target", "baseline", "sdk_from", "sdk_to", "acceptance", "prohibitions", "instead", "before",
              "summary", "tasks", "exit_code"},
         )
         self.assertEqual(data["schema"], TASKS_SCHEMA)

@@ -217,11 +217,11 @@ def pin_plan(rel, src):
 class PinRewriteTests(unittest.TestCase):
     def test_requirements_pin_keeps_name_extras_marker_and_comment(self):
         cases = {
-            "numpy==1.26\nbittensor==10.3.0  # sdk\n": "numpy==1.26\nbittensor>=11.1,<11.2  # sdk\n",
+            "numpy==1.26\nbittensor==10.3.0  # sdk\n": "numpy==1.26\nbittensor>=11.3.16,<11.4  # sdk\n",
             "bittensor[torch]==10.5.0 ; python_version >= '3.10'\n":
-                "bittensor[torch]>=11.1,<11.2 ; python_version >= '3.10'\n",
-            "numpy==1.26\r\nBittensor == 10.3.0\r\n": "numpy==1.26\r\nBittensor >=11.1,<11.2\r\n",
-            "bittensor (==10.3.0)\n": "bittensor (>=11.1,<11.2)\n",
+                "bittensor[torch]>=11.3.16,<11.4 ; python_version >= '3.10'\n",
+            "numpy==1.26\r\nBittensor == 10.3.0\r\n": "numpy==1.26\r\nBittensor >=11.3.16,<11.4\r\n",
+            "bittensor (==10.3.0)\n": "bittensor (>=11.3.16,<11.4)\n",
         }
         for src, expected in cases.items():
             with self.subTest(src=src):
@@ -234,10 +234,10 @@ class PinRewriteTests(unittest.TestCase):
     def test_pyproject_requirement_string_is_rewritten(self):
         src = '[project]\nname = "x"\ndependencies = [\n    "bittensor==10.4.0",\n    "numpy",\n]\n'
         result, _findings = pin_plan("pyproject.toml", src)
-        self.assertEqual(text(result), src.replace('"bittensor==10.4.0"', '"bittensor>=11.1,<11.2"'))
+        self.assertEqual(text(result), src.replace('"bittensor==10.4.0"', '"bittensor>=11.3.16,<11.4"'))
         self.assertEqual(
             [(c.rule, c.line, c.old, c.new) for c in result.changes],
-            [("A-DEP-PIN", 4, "bittensor==10.4.0", "bittensor>=11.1,<11.2")],
+            [("A-DEP-PIN", 4, "bittensor==10.4.0", "bittensor>=11.3.16,<11.4")],
         )
 
     def test_pins_that_are_left_for_hand_work(self):

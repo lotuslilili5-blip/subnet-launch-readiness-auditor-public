@@ -13,7 +13,12 @@ text and miners send it back reversed.
 
 It uses what most bittensor 10 subnets use (`bt.Config` and `add_args`,
 `bt.logging`, Synapse, axon, dendrite, metagraph arrays, `set_weights`), so
-each kind of migration task appears at least once. It has never run on a
-chain and is not meant to: it is input for
-[`examples/v10-subnet-demo`](../v10-subnet-demo/README.md), which migrates
-it to bittensor 11.1.0.
+each kind of migration task appears at least once. Two folders use it:
+
+- [`examples/v10-subnet-demo`](../v10-subnet-demo/README.md) migrates it to
+  bittensor 11.3 in both ways, offline.
+- [`examples/chain-proof`](../chain-proof/README.md) runs it on the official
+  local chain, as it is on bittensor 10.5.0 and migrated with the adapter on
+  11.3, and compares the two.
+
+It has not run on a public network and is not meant to.

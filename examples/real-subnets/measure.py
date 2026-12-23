@@ -6,14 +6,11 @@ Usage::
     python3 examples/real-subnets/measure.py WORKDIR [--only NAME ...] [--update]
 
 For each repository in ``subnets.json`` the script fetches the pinned commit
-with git into ``WORKDIR/<name>/src`` (git and network access are needed),
-copies the files without ``.git`` to ``WORKDIR/<name>/before`` and
-``WORKDIR/<name>/work``, and runs four steps of this tool on the copies:
-
-    python3 -m auditor migrate scan work --json
-    python3 -m auditor migrate apply work --write --force --scaffold --json
-    python3 -m auditor migrate verify work --baseline before --json
-    python3 -m auditor migrate tasks work --baseline before --json
+with git into ``WORKDIR/<name>/src`` (git and network access are needed) and
+copies the files without ``.git`` to ``WORKDIR/<name>/before``, ``adapter`` and
+``work``. ``COMMANDS`` below then runs on the copies: ``adapter`` is migrated with
+the adapter, which keeps the code on the bittensor 10 API, and ``work`` to the
+API of bittensor 11.
 
 Nothing from the repositories is installed, imported or run: the numbers are
 this tool's own static counts, not a sign that the migrated code runs on chain.
@@ -31,23 +28,33 @@ import subprocess
 import sys
 import time
 from collections import Counter
+from collections.abc import Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
 SUBNETS = Path(__file__).resolve().with_name("subnets.json")
 REPORT_MD = ROOT / "demo-reports" / "real-subnets.md"
 REPORT_JSON = ROOT / "demo-reports" / "real-subnets.json"
-SCHEMA = "slra-real-subnets/1"
+SCHEMA = "slra-real-subnets/2"  # 2: also measured with the adapter; `commands` are listed by copy
 MARKER = ".slra-real-subnets"
 STEP_TIMEOUT = 1800  # seconds per step
-COMMANDS = [
-    "python3 -m auditor migrate scan work --json",
-    "python3 -m auditor migrate apply work --write --force --scaffold --json",
-    "python3 -m auditor migrate verify work --baseline before --json",
-    "python3 -m auditor migrate tasks work --baseline before --json",
-]
+COMMANDS = {  # by the copy that they change
+    "adapter": [
+        "python3 -m auditor migrate apply adapter --adapter --write --force --json",
+        "python3 -m auditor migrate verify adapter --baseline before --json",
+        "python3 -m auditor migrate tasks adapter --baseline before --json",
+    ],
+    "work": [
+        "python3 -m auditor migrate scan work --json",
+        "python3 -m auditor migrate apply work --write --force --scaffold --json",
+        "python3 -m auditor migrate verify work --baseline before --json",
+        "python3 -m auditor migrate tasks work --baseline before --json",
+    ],
+}
+AT_ONCE = 2  # repositories, each with two commands
 _SHA = re.compile(r"[0-9a-f]{40}")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _STEPS = ("scan", "apply", "verify", "tasks")
@@ -121,8 +128,35 @@ def _empty_row() -> dict:
         "introduced": 0, "broken": 0, "verify_exit": 0,
         "tasks": 0, "task_files": 0, "tasks_by_phase": {},
         "seconds": {step: 0.0 for step in (*_STEPS, "total")},
+        "adapter": {"findings": 0, "files": 0, "lines": 0, "copies": 0, "introduced": 0, "broken": 0,
+                    "verify_exit": 0, "tasks": 0, "seconds": 0.0},
         "error": None,
     }
+
+
+def changed(before: Path, after: Path, paths: Iterable[str]) -> tuple[int, int]:
+    """How many of these files changed, and in how many lines; files that are new do not count."""
+    files = lines = 0
+    for path in paths:
+        if not (before / path).is_file():
+            continue
+        old, new = ((tree / path).read_bytes().splitlines() for tree in (before, after))
+        steps = SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+        count = sum(max(o2 - o1, n2 - n1) for kind, o1, o2, n1, n2 in steps if kind != "equal")
+        files, lines = files + bool(count), lines + count
+    return files, lines
+
+
+def _fill_adapter(row: dict, step: str, report: dict, exit_code: int, base: Path) -> None:
+    summary = report["summary"]
+    if step == "apply":
+        files, lines = changed(base / "before", base / "adapter", [entry["path"] for entry in report["files"]])
+        copies = len((report["adapter"] or {}).get("files") or [])
+        row.update(findings=summary["findings_after"], files=files, lines=lines, copies=copies)
+    elif step == "verify":
+        row.update(introduced=summary["introduced"], broken=summary["broken"], verify_exit=exit_code)
+    else:
+        row.update(tasks=summary["tasks"])
 
 
 def _fill(row: dict, step: str, report: dict, exit_code: int) -> None:
@@ -142,42 +176,46 @@ def _fill(row: dict, step: str, report: dict, exit_code: int) -> None:
 
 
 def measure_tree(src: Path, base: Path, python: str = sys.executable) -> dict:
-    """Copy ``src`` to ``base/before`` and ``base/work`` and run the four steps on the copies."""
-    src, base = Path(src), Path(base)
-    before, work = base / "before", base / "work"
-    for target in (before, work):
-        shutil.copytree(src, target, symlinks=True, ignore=shutil.ignore_patterns(".git"))
-    arguments = {
-        "scan": ["scan", str(work), "--json"],
-        "apply": ["apply", str(work), "--write", "--force", "--scaffold", "--json"],
-        "verify": ["verify", str(work), "--baseline", str(before), "--json"],
-        "tasks": ["tasks", str(work), "--baseline", str(before), "--json"],
-    }
-    row = _empty_row()
+    """Copy ``src`` into ``base`` three times and run the commands on the copies."""
+    src, base, row = Path(src), Path(base), _empty_row()
+    for name in ("before", *COMMANDS):
+        shutil.copytree(src, base / name, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+    with ThreadPoolExecutor(len(COMMANDS)) as pool:
+        errors = list(pool.map(lambda name: _run(row, name, base, python), COMMANDS))
+    row["seconds"]["total"] = round(sum(row["seconds"].values()), 1)
+    row["error"] = next(filter(None, errors), None)
+    return row
+
+
+def _run(row: dict, name: str, base: Path, python: str) -> str | None:
+    """Run the commands for the copy ``name`` and fill in its part of the row; return what went wrong."""
     roots = [base, ROOT]
-    total = 0.0
-    for step in _STEPS:
+    for command in COMMANDS[name]:
+        words = command.split()
+        step = words[4]
+        argv = [python, *(str(base / word) if word in ("before", *COMMANDS) else word for word in words[1:])]
         start = time.perf_counter()
         try:
-            result = subprocess.run([python, "-m", "auditor", "migrate", *arguments[step]], cwd=ROOT,
-                                    capture_output=True, text=True, timeout=STEP_TIMEOUT)
+            result = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=STEP_TIMEOUT)
         except subprocess.TimeoutExpired:
-            row["error"] = f"{step}: no answer after {STEP_TIMEOUT} seconds"
-            break
+            return f"{step}: no answer after {STEP_TIMEOUT} seconds"
         elapsed = time.perf_counter() - start
-        total += elapsed
-        row["seconds"][step] = round(elapsed, 1)
+        if name == "adapter":
+            row["adapter"]["seconds"] = round(row["adapter"]["seconds"] + elapsed, 1)
+        else:
+            row["seconds"][step] = round(elapsed, 1)
         if result.returncode not in _EXPECTED_EXIT[step]:
             detail = _last_line(result.stderr) or f"exit code {result.returncode}"
-            row["error"] = f"{step}: {sanitize(detail, roots)}"
-            break
+            return f"{step}: {sanitize(detail, roots)}"
         try:
-            _fill(row, step, json.loads(result.stdout), result.returncode)
-        except (ValueError, KeyError, TypeError) as exc:
-            row["error"] = f"{step}: unexpected output ({sanitize(str(exc), roots)})"
-            break
-    row["seconds"]["total"] = round(total, 1)
-    return row
+            report = json.loads(result.stdout)
+            if name == "adapter":
+                _fill_adapter(row["adapter"], step, report, result.returncode, base)
+            else:
+                _fill(row, step, report, result.returncode)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return f"{step}: unexpected output ({sanitize(str(exc), roots)})"
+    return None
 
 
 def _share(part: int, whole: int) -> str:
@@ -195,7 +233,18 @@ def _totals(rows: list[dict]) -> dict:
         rules.update(row.get("rewritten_by_rule") or {})
     totals["rewritten_by_rule"] = dict(sorted(rules.items()))
     totals["logging_rewrites"] = sum(count for rule, count in rules.items() if rule.startswith("A-LOG-"))
-    return totals
+    adapter = {key: sum(row["adapter"][key] for row in measured)
+               for key in ("findings", "files", "lines", "copies", "introduced", "broken", "tasks", "seconds")}
+    adapter["seconds"] = round(adapter["seconds"], 1)
+    adapter["gone"] = totals["findings"] - adapter["findings"]
+    adapter["gone_share"] = round(adapter["gone"] / totals["findings"], 3) if totals["findings"] else 0.0
+    return {**totals, "adapter": adapter}
+
+
+def _adapter_line(name: str, findings: int, row: dict) -> str:
+    return (f"| {name} | {findings:,} | {_share(findings - row['findings'], findings)} | {row['files']:,} | "
+            f"{row['lines']:,} | {row['copies']:,} | {row['introduced']:,} / {row['broken']:,} | "
+            f"{row['tasks']:,} | {row['seconds']:.1f} |")
 
 
 def render_markdown(rows: list[dict], meta: dict) -> str:
@@ -214,13 +263,36 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
     if meta.get("auditor_tree"):
         lines.append(f"Tool: the `auditor` package with git tree `{meta['auditor_tree']}` "
                      "(check with `git rev-parse HEAD:auditor`).")
+    commands = meta.get("commands", COMMANDS)
     lines += [
         "",
-        "Each repository was fetched at the pinned commit and copied twice without `.git`, "
-        "as `before` and `work`. These four steps ran on the copies:",
+        "Each repository was fetched at the pinned commit and copied three times without `.git`. `before` "
+        "stays as it is; `adapter` and `work` are migrated in the two ways that the tool offers.",
+        "",
+        "## With the adapter",
+        "",
+        "The code keeps using the API of bittensor 10. Its import lines are pointed at files that the tool adds "
+        "to the repository, which carry that API over to bittensor 11.",
         "",
         "```",
-        *meta.get("commands", COMMANDS),
+        *commands["adapter"],
+        "```",
+        "",
+        "| Repository | Findings | Gone | Files changed | Lines changed | Files added | Introduced / broken "
+        "| Tasks left | Seconds |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in rows:
+        if not row.get("error"):
+            lines.append(_adapter_line(f"[{row['repo'].removeprefix('https://github.com/')}]({row['repo']})",
+                                       row["findings"], row["adapter"]))
+    lines += [
+        _adapter_line("**Total**", totals["findings"], totals["adapter"]),
+        "",
+        "## To the API of bittensor 11",
+        "",
+        "```",
+        *commands["work"],
         "```",
         "",
         "| Repository | Commit | Findings | Rewritten automatically | Network-layer files "
@@ -257,6 +329,11 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
         "What the columns mean:",
         "",
         "- **Findings**: places `migrate scan` flags as needing a change for Bittensor 11.",
+        "- **Gone**: findings that are no longer there after `migrate apply --adapter --write --force`.",
+        "- **Files changed**, **Lines changed**: in files that the repository had before: import lines, and the "
+        "requirements.",
+        "- **Files added**: the adapter, one file or two (the second is for Axon, Dendrite and Synapse), in each "
+        "place that the code is known to import from.",
         "- **Rewritten automatically**: findings `migrate apply --write --force` rewrote by itself.",
         "- **Network-layer files**: files `--scaffold` generated to replace Synapse/Axon/Dendrite "
         "(models, server router, client).",
@@ -264,10 +341,10 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
         "added; broken counts Python files it changed or added that do not compile (changed files "
         "only if they compiled before). Both must be 0.",
         "- **Tasks left**: the worklist from `migrate tasks`, for a person or an AI assistant.",
-        "- **Seconds**: wall time of the four steps on this machine.",
+        "- **Seconds**: wall time of the commands on this machine, up to four of them at the same time.",
         "",
         "Limits: these are this tool's own static counts. Nothing from these repositories was "
-        "installed, imported or run, so the table does not show that the migrated code runs "
+        "installed, imported or run, so the tables do not show that the migrated code runs "
         "on chain. Timings hold only for the machine above.",
     ]
     if notes:
@@ -312,6 +389,33 @@ def _prepare(workdir: Path) -> None:
     (workdir / MARKER).write_text("Made by examples/real-subnets/measure.py; safe to delete.\n", encoding="utf-8")
 
 
+def _measure(entry: dict, workdir: Path) -> dict:
+    """Fetch one repository, unless it is there already, and measure it."""
+    run_dir = workdir / entry["name"]
+    src = run_dir / "src"
+    print(f"{entry['name']}: {entry['commit'][:7]} ...", file=sys.stderr, flush=True)
+    try:
+        head = _head(src)
+        if head != entry["commit"]:
+            head = fetch(entry["repo"], entry["commit"], src)
+        if head != entry["commit"]:
+            raise RuntimeError(f"checked out {str(head)[:7]}, expected {entry['commit'][:7]}")
+    except RuntimeError as exc:
+        row = _empty_row()
+        row["error"] = f"fetch: {sanitize(str(exc), [workdir])}"
+    else:
+        for old in (run_dir / name for name in ("before", *COMMANDS)):
+            if old.is_dir() and not old.is_symlink():
+                shutil.rmtree(old)
+        row = measure_tree(src, run_dir)
+    status = row["error"] or (
+        f"{row['findings']} findings; with the adapter {row['adapter']['findings']} left, "
+        f"introduced {row['adapter']['introduced']}, broken {row['adapter']['broken']}; without it "
+        f"{row['rewritten']} rewritten, introduced {row['introduced']}, broken {row['broken']}")
+    print(f"{entry['name']}: {status}", file=sys.stderr, flush=True)
+    return {"name": entry["name"], "repo": entry["repo"], "commit": entry["commit"], "note": entry["note"], **row}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="measure.py",
@@ -347,31 +451,8 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 3
-    rows = []
-    for entry in subnets:
-        run_dir = workdir / entry["name"]
-        src = run_dir / "src"
-        print(f"{entry['name']}: {entry['commit'][:7]} ...", file=sys.stderr, flush=True)
-        try:
-            head = _head(src)
-            if head != entry["commit"]:
-                head = fetch(entry["repo"], entry["commit"], src)
-            if head != entry["commit"]:
-                raise RuntimeError(f"checked out {str(head)[:7]}, expected {entry['commit'][:7]}")
-        except RuntimeError as exc:
-            row = _empty_row()
-            row["error"] = f"fetch: {sanitize(str(exc), [workdir])}"
-        else:
-            for old in (run_dir / "before", run_dir / "work"):
-                if old.is_dir() and not old.is_symlink():
-                    shutil.rmtree(old)
-            row = measure_tree(src, run_dir)
-        rows.append({"name": entry["name"], "repo": entry["repo"], "commit": entry["commit"],
-                     "note": entry["note"], **row})
-        status = row["error"] or (f"{row['findings']} findings, {row['rewritten']} rewritten, "
-                                  f"introduced {row['introduced']}, broken {row['broken']}, "
-                                  f"{row['seconds']['total']} s")
-        print(f"{entry['name']}: {status}", file=sys.stderr, flush=True)
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        rows = list(pool.map(lambda entry: _measure(entry, workdir), subnets))
     meta = {
         "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "python": platform.python_version(),

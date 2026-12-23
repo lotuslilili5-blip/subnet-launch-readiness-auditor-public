@@ -4,7 +4,7 @@ Everything happens in a copy of the target. For each selected task the model get
 the task, the file it is in and up to three generated scaffold files to read, and
 answers with exact text edits to that one file. An answer is kept only if every
 edit matches exactly once, no statement is removed with nothing in its place and
-the task's 11.1.0 name stays (outside the retire phase), ``migrate verify`` finds
+the task's 11.3 name stays (outside the retire phase), ``migrate verify`` finds
 nothing new, the task is gone from its line and no task was added; otherwise the
 file goes back as it was and the model is told why. These checks catch the plain
 ways of deleting or stubbing out code, not every wrong change: the diff is for a
@@ -46,7 +46,7 @@ _GENERATED = frozenset({"server", "client"})  # scaffold files migrate ai never 
 _OWN_LINE_GOES = frozenset({"B-DEP-SUPERSEDED"})  # tasks done by deleting the line they point at
 
 SYSTEM_PROMPT = """\
-You migrate a Bittensor subnet's Python code from bittensor 10 to bittensor 11.1.0, one task at a time. \
+You migrate a Bittensor subnet's Python code from bittensor 10 to bittensor 11.3, one task at a time. \
 Each message gives one task, the file it is in, and sometimes generated files to read.
 
 Answer with one JSON object and nothing else:
@@ -463,7 +463,7 @@ def _removed(task: Task, path: str, before: str, after: str) -> list[str]:
                          and not (task.kind in _OWN_LINE_GOES and number == task.line)), None)
         if line is not None:
             reasons.append(f"{path}:{line} is removed and nothing takes its place (keep-functionality): port what it "
-                           "did to bittensor 11.1.0 instead of deleting it")
+                           "did to bittensor 11.3 instead of deleting it")
     return reasons
 
 
@@ -491,7 +491,7 @@ def _statement_spans(text: str) -> list[tuple[int, int]] | None:
 
 
 def _stubbed(task: Task, before: str, after: str) -> list[str]:
-    """Why the change drops the bittensor 11.1.0 name the task is to use (a constant or stub in its place)."""
+    """Why the change drops the bittensor 11.3 name the task is to use (a constant or stub in its place)."""
     parts = (task.target or "").split(".")
     while parts and parts[-1].startswith("__"):
         parts.pop()
@@ -662,7 +662,7 @@ def build_prompt(
         lines.append(f"Code: {task.snippet}")
     lines.append(f"Do: {task.action}")
     if task.target:
-        lines.append(f"bittensor 11.1.0 target: {task.target}"
+        lines.append(f"bittensor 11.3 target: {task.target}"
                      + (f"; signature: {task.signature}" if task.signature else ""))
     lines.append(f"What changes: {task.change}")
     parts = ["\n".join(lines)]

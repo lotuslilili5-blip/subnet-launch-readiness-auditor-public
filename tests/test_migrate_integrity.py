@@ -18,17 +18,26 @@ SERVER, CLIENT = (generated.text for generated in _OUT["template/protocol.py"])
 VERIFY_BLOCK = (
     "        try:\n"
     "            caller = bittensor.http_auth.verify(\n"
-    "                request.headers,\n"
+    "                headers,\n"
     "                raw,\n"
     '                method="POST",\n'
     '                path="/dummy",\n'
     "                self_hotkey_ss58=hotkey_ss58,\n"
+    "                expected_crypto_type=schemes.get(\n"
+    '                    headers.get("x-bittensor-hotkey", ""), bittensor.CRYPTO_SR25519\n'
+    "                ),\n"
     "                nonce_store=store,\n"
     "            )\n"
     "        except bittensor.http_auth.AuthError as error:\n"
     '            return JSONResponse({"error": str(error)}, status_code=401)\n'
 )
 RAW = "        raw = await request.body()\n"
+HEADERS = "        headers = {name.lower(): value for name, value in request.headers.items()}\n"
+SCHEME = (
+    "                expected_crypto_type=schemes.get(\n"
+    '                    headers.get("x-bittensor-hotkey", ""), bittensor.CRYPTO_SR25519\n'
+    "                ),\n"
+)
 REJECT = '            return JSONResponse({"error": str(error)}, status_code=401)\n'
 BOM = b"\xef\xbb\xbf"
 SIGN = 'bittensor.http_auth.sign(wallet, method="POST", path="/dummy", body=body, receiver_ss58=neuron.hotkey)'
@@ -94,8 +103,8 @@ class IntegrityTests(unittest.TestCase):
         self.fails(text, "route /dummy")
 
     def test_verify_over_another_variable_fails(self):
-        text = changed(SERVER, "                request.headers,\n                raw,\n",
-                       '                request.headers,\n                b"{}",\n')
+        text = changed(SERVER, "                headers,\n                raw,\n",
+                       '                headers,\n                b"{}",\n')
         self.fails(text, "raw")
 
     def test_finally_fails(self):
@@ -156,12 +165,12 @@ class IntegrityTests(unittest.TestCase):
 
     def test_marker_kind_cannot_hide_a_route_or_a_send(self):
         hollow = changed(SERVER, REJECT, "            pass\n")
-        as_models = changed(hollow, "# slra-scaffold/1 server from", "# slra-scaffold/1 models from")
+        as_models = changed(hollow, "# slra-scaffold/2 server from", "# slra-scaffold/2 models from")
         self.fails(as_models, "route /dummy")
-        as_client = changed(hollow, "# slra-scaffold/1 server from", "# slra-scaffold/1 client from")
+        as_client = changed(hollow, "# slra-scaffold/2 server from", "# slra-scaffold/2 client from")
         self.fails(as_client, "route /dummy")
         unsigned = changed(CLIENT, "content=body, headers=headers", "json=body, headers=headers")
-        self.fails(changed(unsigned, "# slra-scaffold/1 client from", "# slra-scaffold/1 models from"), "json=")
+        self.fails(changed(unsigned, "# slra-scaffold/2 client from", "# slra-scaffold/2 models from"), "json=")
 
     def test_unmarked_file_with_a_scaffold_name_is_checked(self):
         hollow = changed(SERVER, REJECT, "            pass\n").split("\n", 1)[1]
@@ -176,15 +185,15 @@ class IntegrityTests(unittest.TestCase):
 
     def test_marker_detection_and_empty_files(self):
         self.assertIsNone(scaffold_kind("import os\n"))
-        self.assertIsNone(scaffold_kind("\n\n\n# slra-scaffold/1 server from p.py\n"))
-        self.assertEqual(scaffold_kind("#!/usr/bin/env python\n# slra-scaffold/1 models from p.py\n"), "models")
+        self.assertIsNone(scaffold_kind("\n\n\n# slra-scaffold/2 server from p.py\n"))
+        self.assertEqual(scaffold_kind("#!/usr/bin/env python\n# slra-scaffold/2 models from p.py\n"), "models")
         self.assertEqual(self.problems("import os\n"), [])
-        self.assertEqual(self.problems("# slra-scaffold/1 models from p.py\nx = (\n"), [])
-        [server] = self.problems("# slra-scaffold/1 server from p.py\nimport bittensor\n")
+        self.assertEqual(self.problems("# slra-scaffold/2 models from p.py\nx = (\n"), [])
+        [server] = self.problems("# slra-scaffold/2 server from p.py\nimport bittensor\n")
         self.assertIn("has no create_router", server.message)
-        [client] = self.problems("# slra-scaffold/1 client from p.py\nimport httpx\n")
+        [client] = self.problems("# slra-scaffold/2 client from p.py\nimport httpx\n")
         self.assertIn("sends nothing", client.message)
-        [broken] = self.problems("# slra-scaffold/1 server from p.py\ndef f(:\n")
+        [broken] = self.problems("# slra-scaffold/2 server from p.py\ndef f(:\n")
         self.assertEqual(broken.line, 2)
         self.assertEqual(broken.path, "x.py")
 
@@ -245,6 +254,17 @@ def hollowed():
     yield "S20 create_app wraps the app", changed(SERVER, "    return app\n", "    return Trusting(app)\n")
     yield "S18 nonce store that accepts replays", changed(SERVER, "                nonce_store=store,\n",
                                                          "                nonce_store=AcceptAll(),\n")
+    yield "S29 scheme left out", changed(SERVER, SCHEME, "")
+    yield "S29b scheme from the request", changed(SERVER, SCHEME, (
+        '                expected_crypto_type=parse_crypto_type(headers.get("x-bittensor-crypto", "sr25519")),\n'))
+    yield "S29c another default scheme", changed(SERVER, "bittensor.CRYPTO_SR25519", "bittensor.CRYPTO_ED25519")
+    yield "S29d scheme of another copy of the hotkey header", changed(
+        SERVER, 'headers.get("x-bittensor-hotkey", "")', 'request.headers.get("x-bittensor-hotkey", "")')
+    yield "S29e verify reads other headers than the lookup", changed(
+        SERVER, "                headers,\n                raw,\n", "                request.headers,\n                raw,\n")
+    yield "S29f headers changed first", changed(SERVER, HEADERS, HEADERS + "        headers.update(request.query_params)\n")
+    yield "S29g schemes from the caller", changed(
+        SERVER, "    schemes = sender_crypto_types if sender_crypto_types is not None else {}\n", "    schemes = AnyScheme()\n")
     yield "S26 parses a header", changed(SERVER, "            payload = DummyRequest.model_validate_json(raw)\n",
                                         '            payload = DummyRequest.model_validate_json(request.headers["x-payload"])\n')
     yield "S26b raw rebound after verify", changed(SERVER, "        refusal = check_caller(",
@@ -265,6 +285,18 @@ def hollowed():
 
 
 class PinnedServerTests(unittest.TestCase):
+    def test_a_server_generated_for_11_1_is_told_apart(self):
+        # slra-scaffold/1 routes name no signature scheme, so bittensor 11.3 refuses every request they check
+        old = changed(changed(changed(SERVER, SCHEME, ""), HEADERS, ""), "slra-scaffold/2 server", "slra-scaffold/1 server")
+        old = changed(old, "                headers,\n                raw,\n", "                request.headers,\n                raw,\n")
+        self.assertEqual(scaffold_kind(old), "server")
+        [problem] = check_scaffold("template/protocol_v11_server.py", old)
+        self.assertEqual(problem.line, 1)
+        self.assertIn("bittensor 11.1", problem.message)
+        self.assertIn("--scaffold", problem.message)
+        # what 11.3 did not change stays accepted: the models and the client are the same
+        self.assertEqual(check_scaffold("x.py", CLIENT.replace("slra-scaffold/2", "slra-scaffold/1")), [])
+
     def test_every_hollowing_edit_is_caught(self):
         for label, text in hollowed():
             with self.subTest(label):
@@ -292,15 +324,17 @@ class PinnedServerTests(unittest.TestCase):
         text = text.replace('    """A FastAPI app serving ``create_router(**kwargs)``."""\n', "    # one app, one router\n")
         text = changed(text, (
             "            caller = bittensor.http_auth.verify(\n"
-            "                request.headers,\n"
+            "                headers,\n"
             "                raw,\n"
             '                method="POST",\n'
             '                path="/dummy",\n'
             "                self_hotkey_ss58=hotkey_ss58,\n"
+            + SCHEME +
             "                nonce_store=store,\n"
             "            )\n"),
-            '            caller = bittensor.http_auth.verify(request.headers, raw, method="POST", path="/dummy", '
-            "self_hotkey_ss58=hotkey_ss58, nonce_store=store)\n")
+            '            caller = bittensor.http_auth.verify(headers, raw, method="POST", path="/dummy", '
+            'self_hotkey_ss58=hotkey_ss58, expected_crypto_type=schemes.get(headers.get("x-bittensor-hotkey", ""), '
+            "bittensor.CRYPTO_SR25519), nonce_store=store)\n")
         self.assertEqual(check_scaffold("template/protocol_v11_server.py", text), [])
 
     def test_files_are_read_as_python_reads_them(self):
@@ -336,7 +370,7 @@ class FileRuleTests(unittest.TestCase):
             "exec('import os')\n",
             "patch = getattr(bittensor.http_auth, '__setattr__')\n",
         ]
-        models = "# slra-scaffold/1 models from template/protocol.py\nimport bittensor\nimport pydantic\n"
+        models = "# slra-scaffold/2 models from template/protocol.py\nimport bittensor\nimport pydantic\n"
         for kind, text in (("server", SERVER), ("client", CLIENT), ("models", models)):
             for patch in patches:
                 with self.subTest(kind=kind, patch=patch):
@@ -344,7 +378,7 @@ class FileRuleTests(unittest.TestCase):
 
     def test_methods_may_set_their_own_attributes(self):
         models = (
-            "# slra-scaffold/1 models from template/protocol.py\n"
+            "# slra-scaffold/2 models from template/protocol.py\n"
             "import enum\n\n\nclass Box:\n    def __init__(self, size):\n        self.size = size\n\n"
             "    @classmethod\n    def reset(cls):\n        cls.size = 0\n"
         )

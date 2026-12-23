@@ -24,7 +24,7 @@ from auditor.files import SKIP_DIRS, Repo, read_text
 from auditor.secrets import safe_snippet
 
 V10 = "10.5.0"
-V11 = "11.1.0"
+V11 = "11.3.16"
 
 _NAME = "bittensor"
 _REQUIREMENT_RE = re.compile(
@@ -35,6 +35,7 @@ LOCK_MAX_BYTES = 16_000_000  # lock files of large projects pass the 1 MB source
 _LOCK_TOOLS = {"uv.lock": "uv lock", "poetry.lock": "poetry lock", "pdm.lock": "pdm lock", "pipfile.lock": "pipenv lock"}
 _PYLOCK = re.compile(r"^pylock(?:\.[^.]+)?\.toml$")  # PEP 751
 _PYLOCK_AGAIN = "export it again with the tool that wrote it"
+_PROJECT = re.compile(r"^\s*\[(?:project|dependency-groups|tool\.poetry|options)\b", re.M)
 _NAME_LINE = re.compile(r"""^\s*name\s*=\s*["']([^"']+)["']\s*$""")
 
 
@@ -80,6 +81,14 @@ def admits(spec: str, version: str) -> bool | None:
     return None if None in outcomes else False
 
 
+def generation(spec: str) -> int | None:
+    """11 for a specifier that admits only 11 or newer, 10 for one that admits only older versions, else ``None``."""
+    named = re.findall(r"\d+(?:\.\d+)*", spec)
+    versions = ["0", "10.999999", "11", "11.999999", "999999", *named, *(f"{version}.1" for version in named)]
+    sides = {_compare(_release(version) or (), (11,)) >= 0 for version in versions if admits(spec, version) is not False}
+    return (11 if sides.pop() else 10) if len(sides) == 1 else None
+
+
 def find_pins(repo: Repo, name: str = _NAME) -> tuple[DependencyPin, ...]:
     """Every requirement on the distribution ``name`` (bittensor by default)."""
     pins: list[DependencyPin] = []
@@ -92,6 +101,33 @@ def find_pins(repo: Repo, name: str = _NAME) -> tuple[DependencyPin, ...]:
         pins.extend(read_pins(rel, text.lstrip("\ufeff"), name))
     return tuple(sorted(pins, key=lambda pin: (pin.path, pin.line)))
 
+
+
+class Services:
+    """Whose dependency files are whose: a file belongs with the nearest ones in the folders above it.
+
+    One repository often holds several programs, each installed from its own requirements.
+    """
+
+    def __init__(self, repo: Repo) -> None:
+        self._folders: dict[PurePath, tuple[str, ...]] = {}
+        for rel in repo.files:
+            kind = pin_file_kind(rel)
+            if kind is None or (kind in ("pyproject", "setup.cfg") and not _PROJECT.search(repo.text(rel) or "")):
+                continue  # a pyproject.toml may only configure tools
+            folder = _folder(rel)
+            self._folders[folder] = (*self._folders.get(folder, ()), rel.as_posix())
+
+    def of(self, path: str) -> tuple[str, ...]:
+        """The dependency files of the program or package the file ``path`` is part of; none when there are none."""
+        folder = _folder(PurePath(path))
+        return next((self._folders[one] for one in (folder, *folder.parents) if one in self._folders), ())
+
+
+def _folder(rel: PurePath) -> PurePath:
+    """The folder a file is about: requirements/base.txt is about the folder above."""
+    inside = pin_file_kind(rel) == "requirements" and rel.parent.name.lower().startswith("requirements")
+    return rel.parent.parent if inside else rel.parent
 
 
 def find_locks(repo: Repo, name: str = _NAME) -> tuple[LockedVersion, ...]:
@@ -315,11 +351,12 @@ def _from_setup_py(path: str, text: str, name: str) -> list[DependencyPin]:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return []
+    listed = {item for node in ast.walk(tree) if isinstance(node, ast.List) for item in node.elts}
     pins = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             spec = requirement_spec(node.value, name)
-            if spec is not None:
+            if spec or (spec == "" and node in listed):  # elsewhere a bare name is just a word
                 pins.append(_pin(path, node.lineno, node.value, spec, name))
     return pins
 

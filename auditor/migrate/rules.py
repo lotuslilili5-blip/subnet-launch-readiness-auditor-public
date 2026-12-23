@@ -1,6 +1,6 @@
 """The Bittensor 10 → 11 rule catalogue.
 
-Every dotted reference here is checked against the pinned 10.5.0 and 11.1.0
+Every dotted reference here is checked against the pinned 10.5.0 and 11.3.16
 indexes by ``tests/test_migrate_rules.py``. Tiers: ``A`` automatic rewrite,
 ``B`` a task with an exact v11 target, ``C`` structural work (scaffold and
 tasks), ``U`` uncertain (dynamic access, check by hand).
@@ -19,7 +19,7 @@ class Rule:
     title: str
     suggestion: str
     v10_ref: str | None
-    v11_ref: str | None  # a dotted 11.1.0 path, or "removed:<name>"
+    v11_ref: str | None  # a dotted 11.3 path, or "removed:<name>"
 
 
 @dataclass(frozen=True)
@@ -63,7 +63,7 @@ RULES: dict[str, Rule] = {
         ),
         Rule(
             "A-DEP-PIN", "A", "dependency pin that excludes bittensor 11",
-            "Pin bittensor>=11.1,<11.2 once the code findings are migrated.",
+            "Pin bittensor>=11.3.16,<11.4 once the code findings are migrated.",
             "bittensor.__version__", "bittensor.__version__",
         ),
         Rule(
@@ -94,48 +94,48 @@ RULES: dict[str, Rule] = {
             "bittensor.AsyncSubtensor", "removed:AsyncSubtensor",
         ),
         Rule(
-            "B-SUBTENSOR", "B", "Subtensor method or attribute that 11.1.0 does not have",
-            "Use the 11.1.0 call named in the finding; reads moved to namespaces such as "
+            "B-SUBTENSOR", "B", "Subtensor method or attribute that 11.3 does not have",
+            "Use the 11.3 call named in the finding; reads moved to namespaces such as "
             "subtensor.subnets, subtensor.neurons and subtensor.staking.",
             "bittensor.core.subtensor.Subtensor", "bittensor.Subtensor",
         ),
         Rule(
-            "B-METAGRAPH", "B", "Metagraph constructor or attribute that 11.1.0 does not have",
+            "B-METAGRAPH", "B", "Metagraph constructor or attribute that 11.3 does not have",
             "Fetch metagraphs with subtensor.subnets.metagraph(netuid) and read per-neuron "
             "fields from metagraph.neurons.",
             "bittensor.Metagraph", "bittensor.Subtensor.subnets.metagraph",
         ),
         Rule(
-            "B-MOVED", "B", "name that moved to a new 11.1.0 location",
-            "Import it from the 11.1.0 location named in the finding.",
+            "B-MOVED", "B", "name that moved to a new 11.3 location",
+            "Import it from the 11.3 location named in the finding.",
             "bittensor.core", None,
         ),
         Rule(
             "B-WALLET", "B", "bittensor_wallet name that bittensor 11 replaces",
-            "bittensor 11.1.0 has its own wallet code: use bittensor.Wallet, bittensor.wallets, "
+            "bittensor 11.3 has its own wallet code: use bittensor.Wallet, bittensor.wallets, "
             "bittensor.keyfiles and bittensor.sp_core instead of the bittensor_wallet package.",
             "bittensor.Wallet", "bittensor.Wallet",
         ),
         Rule(
-            "B-MODULE", "B", "bittensor.core or bittensor.utils module with no 11.1.0 home",
-            "11.1.0 has no bittensor.core or bittensor.utils packages: use the 11.1.0 API "
+            "B-MODULE", "B", "bittensor.core or bittensor.utils module with no 11.3 home",
+            "11.3 has no bittensor.core or bittensor.utils packages: use the 11.3 API "
             "for this job or keep a copy of the helper in your own code.",
             "bittensor.utils", None,
         ),
         Rule(
-            "B-UNKNOWN", "B", "bittensor name that 11.1.0 does not define",
-            "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
+            "B-UNKNOWN", "B", "bittensor name that 11.3 does not define",
+            "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
             None, None,
         ),
         Rule(
-            "B-SIGNATURE", "B", "call that 11.1.0 would reject",
-            "Pass only the arguments the 11.1.0 signature accepts (listed in the finding).",
+            "B-SIGNATURE", "B", "call that 11.3 would reject",
+            "Pass only the arguments the 11.3 signature accepts (listed in the finding).",
             None, None,
         ),
         Rule(
             "B-DEP-OPEN", "B", "dependency range that already admits bittensor 11",
             "This range lets an install pick 11.x while the code still uses 10-only API: cap "
-            "it below 11 until the migration lands, then pin bittensor>=11.1,<11.2.",
+            "it below 11 until the migration lands, then pin bittensor>=11.3.16,<11.4.",
             "bittensor.__version__", "bittensor.__version__",
         ),
         Rule(
@@ -145,28 +145,28 @@ RULES: dict[str, Rule] = {
             "bittensor.__version__", "bittensor.__version__",
         ),
         Rule(
-            "B-DEP-LOCK", "B", "lock file that locks bittensor outside the 11.1 range",
-            "Regenerate the lock file once the bittensor pin admits 11.1: uv lock, poetry lock, "
+            "B-DEP-LOCK", "B", "lock file that locks bittensor outside the 11.3 range",
+            "Regenerate the lock file once the bittensor pin admits 11.3: uv lock, poetry lock, "
             "pdm lock or pipenv lock. Installs that use the lock keep the old version, or stop, "
             "until it is regenerated.",
             "bittensor.__version__", "bittensor.__version__",
         ),
         Rule(
             "C-NEURON", "C", "axon, dendrite or Synapse networking stack",
-            "11.1.0 has no miner/validator networking stack: serve your own HTTP endpoint, "
+            "11.3 has no miner/validator networking stack: serve your own HTTP endpoint, "
             "publish it with the ServeAxon intent and authenticate requests with "
             "bittensor.http_auth (sign on the caller, verify on the server).",
             "bittensor.core.axon.Axon", "removed:axon",
         ),
         Rule(
             "C-CONFIG", "C", "bittensor argparse configuration",
-            "11.1.0 does not parse command-line arguments: use argparse (or your own "
+            "11.3 does not parse command-line arguments: use argparse (or your own "
             "settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
             "bittensor.Config", "removed:Config",
         ),
         Rule(
             "C-MOCK", "C", "MockSubtensor",
-            "11.1.0 has no mock chain: test against a local node instead.",
+            "11.3 has no mock chain: test against a local node instead.",
             "bittensor.MockSubtensor", "removed:MockSubtensor",
         ),
         Rule(
@@ -199,7 +199,7 @@ NEURON_TARGETS: dict[str, str | None] = {
     "Tensor": None,
 }
 
-# What each name in bittensor 11.1.0's _REMOVED_V10_HINTS becomes. Logging
+# What each name in bittensor 11.3's _REMOVED_V10_HINTS becomes. Logging
 # calls are classified by their shape; "logging" here is the fallback for
 # any other use of the object.
 REMOVED_RULES: dict[str, str] = {
@@ -231,6 +231,8 @@ METAGRAPH_CTORS = frozenset(
 )
 
 _V10_SUBTENSOR = "bittensor.core.subtensor.Subtensor."
+# The account of private key zero. The chain stores it as the owner of a hotkey nobody owns.
+ZERO_ACCOUNT = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM"
 
 _KEYPAIR_NOTE = (
     "The class now comes from the bittensor-core package: verify() takes bytes only, the "
@@ -252,7 +254,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     "metagraph": MethodMap(
         "{obj}.subnets.metagraph({args})", "bittensor.Subtensor.subnets.metagraph",
         _V10_SUBTENSOR + "metagraph",
-        "Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and "
+        "Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and "
         "`mechid` are gone and S, I, uids, axons become per-neuron fields.",
     ),
     "get_current_block": MethodMap(
@@ -278,11 +280,11 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     "get_commitment": MethodMap(
         None, "bittensor.Subtensor.identity.commitment", _V10_SUBTENSOR + "get_commitment",
         "Takes the hotkey instead of the uid (metagraph.hotkeys[uid]) and returns a "
-        "Commitment or None.",
+        "Commitment or None, where 10.x returned the text or an empty string.",
     ),
     "set_commitment": MethodMap(
         None, "bittensor.calls.Commitments.set_commitment", _V10_SUBTENSOR + "set_commitment",
-        "11.1.0 has no one-call wrapper: build bittensor.calls.Commitments.set_commitment"
+        "11.3 has no one-call wrapper: build bittensor.calls.Commitments.set_commitment"
         "(netuid, info) and send it with subtensor.submit_call(call, wallet).",
     ),
     "query_subtensor": MethodMap(
@@ -304,7 +306,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     "get_metagraph_info": MethodMap(
         "{obj}.subnets.metagraph({args})", "bittensor.Subtensor.subnets.metagraph",
         _V10_SUBTENSOR + "get_metagraph_info",
-        "11.1.0 returns a Metagraph; mechid and selected_indices have no equivalent.",
+        "11.3 returns a Metagraph; mechid and selected_indices have no equivalent.",
     ),
     "sign_and_send_extrinsic": MethodMap(
         None, "bittensor.Subtensor.submit_call", _V10_SUBTENSOR + "sign_and_send_extrinsic",
@@ -314,7 +316,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     ),
     "substrate": MethodMap(
         None, None, _V10_SUBTENSOR + "substrate",
-        "11.1.0 does not expose the substrate interface: read storage with "
+        "11.3 does not expose the substrate interface: read storage with "
         "subtensor.query(...) or subtensor.query_map(...) and constants with "
         "subtensor.constant(...), and send calls built from bittensor.calls with "
         "subtensor.submit_call(call, wallet).",
@@ -325,17 +327,45 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     ),
     "get_hotkey_owner": MethodMap(
         "{obj}.neurons.hotkey_owner({args})", "bittensor.Subtensor.neurons.hotkey_owner",
-        _V10_SUBTENSOR + "get_hotkey_owner", "block is keyword-only.",
+        _V10_SUBTENSOR + "get_hotkey_owner",
+        f"For a hotkey nobody owns it returns the all-zero account {ZERO_ACCOUNT}, where 10.x "
+        "returned None: compare with that address. block is keyword-only.",
+    ),
+    "does_hotkey_exist": MethodMap(
+        "{obj}.neurons.hotkey_owner({args}) != \"" + ZERO_ACCOUNT + "\"",
+        "bittensor.Subtensor.neurons.hotkey_owner", _V10_SUBTENSOR + "does_hotkey_exist",
+        "10.x compared the owner with the all-zero account the chain stores for a hotkey nobody "
+        "owns; hotkey_owner returns that account, not None. block is keyword-only.",
+    ),
+    "get_delegate_take": MethodMap(
+        "{obj}.delegation.delegate_take({args})[\"take\"]",
+        "bittensor.Subtensor.delegation.delegate_take", _V10_SUBTENSOR + "get_delegate_take",
+        "Returns a dict with the take, its raw value and the allowed range; take is the fraction "
+        "10.x returned. block is keyword-only.",
+    ),
+    "get_mechanism_emission_split": MethodMap(
+        None, "bittensor.Subtensor.subnets.mechanism_emission_split",
+        _V10_SUBTENSOR + "get_mechanism_emission_split",
+        "11.3 returns the chain's raw shares, and an empty list when no split is set; 10.x "
+        "returned whole percentages, or None: split = "
+        "subtensor.subnets.mechanism_emission_split(netuid), then "
+        "[round(share / sum(split) * 100) for share in split] or None.",
+    ),
+    "get_all_commitments": MethodMap(
+        "{hotkey: c.data for hotkey, c in {obj}.subnets.commitments({args}).items()}",
+        "bittensor.Subtensor.subnets.commitments", _V10_SUBTENSOR + "get_all_commitments",
+        "Returns a record per hotkey whose data is the text 10.x returned. It also lists timelocked "
+        "commitments and ones the chain already revealed (see .status), which 10.x did not return.",
     ),
     "get_balance": MethodMap(
         "{obj}.balances.get({args})", "bittensor.Subtensor.balances.get",
-        _V10_SUBTENSOR + "get_balance", "Returns the free balance as an 11.1.0 Balance.",
+        _V10_SUBTENSOR + "get_balance", "Returns the free balance as an 11.3 Balance.",
     ),
     "get_stake": MethodMap(
         "{obj}.staking.get({args})", "bittensor.Subtensor.staking.get",
         _V10_SUBTENSOR + "get_stake", "Same argument order: coldkey, hotkey, netuid.",
     ),
-    # the guide's read table (11.1.0 return types checked against the source)
+    # the guide's read table (11.3 return types checked against the source)
     "get_subnet_price": MethodMap(
         "{obj}.prices.alpha_price({args})", "bittensor.Subtensor.prices.alpha_price",
         _V10_SUBTENSOR + "get_subnet_price",
@@ -349,7 +379,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     ),
     "subnet_exists": MethodMap(
         None, "bittensor.Subtensor.query", _V10_SUBTENSOR + "subnet_exists",
-        "10.x read the NetworksAdded storage item; in 11.1.0 that is "
+        "10.x read the NetworksAdded storage item; in 11.3 that is "
         "bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). "
         "subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron "
         "count without looking at NetworksAdded.",
@@ -393,17 +423,17 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     "get_all_subnets_info": MethodMap(
         "{obj}.subnets.all({args})", "bittensor.Subtensor.subnets.all",
         _V10_SUBTENSOR + "get_all_subnets_info",
-        "The 11.1.0 SubnetInfo has only netuid, tempo, burn and neuron_count.",
+        "The 11.3 SubnetInfo has only netuid, tempo, burn and neuron_count.",
     ),
     "get_total_subnets": MethodMap(
         "len({obj}.subnets.all({args}))", "bittensor.Subtensor.subnets.all",
         _V10_SUBTENSOR + "get_total_subnets",
-        "11.1.0 has no count read: count the subnets that subnets.all() lists.",
+        "11.3 has no count read: count the subnets that subnets.all() lists.",
     ),
     "get_all_subnets_netuid": MethodMap(
         "[s.netuid for s in {obj}.subnets.all({args})]", "bittensor.Subtensor.subnets.all",
         _V10_SUBTENSOR + "get_all_subnets_netuid",
-        "11.1.0 has no netuid list read: take the netuids of the subnets that "
+        "11.3 has no netuid list read: take the netuids of the subnets that "
         "subnets.all() lists.",
     ),
     "get_children": MethodMap(
@@ -416,7 +446,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     "get_delegates": MethodMap(
         "{obj}.delegation.delegates({args})", "bittensor.Subtensor.delegation.delegates",
         _V10_SUBTENSOR + "get_delegates",
-        "Returns 11.1.0 DelegateInfo records. block is keyword-only.",
+        "Returns 11.3 DelegateInfo records. block is keyword-only.",
     ),
     "get_block_info": MethodMap(
         "{obj}.block_info({args})", "bittensor.Subtensor.block_info",
@@ -437,7 +467,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
         "{obj}.hyperparameters.max_weight_limit({args}) / 65535",
         "bittensor.Subtensor.hyperparameters.max_weight_limit",
         _V10_SUBTENSOR + "max_weight_limit",
-        "11.1.0 returns the raw u16 limit (0 to 65535); dividing by 65535 gives the "
+        "11.3 returns the raw u16 limit (0 to 65535); dividing by 65535 gives the "
         "fraction 10.x returned. block is keyword-only.",
     ),
     "tempo": MethodMap(
@@ -458,21 +488,21 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
     "get_neuron_for_pubkey_and_subnet": MethodMap(
         None, "bittensor.Subtensor.neurons.uid",
         _V10_SUBTENSOR + "get_neuron_for_pubkey_and_subnet",
-        "11.1.0 has no single call: uid = subtensor.neurons.uid(hotkey_ss58, netuid) (None "
+        "11.3 has no single call: uid = subtensor.neurons.uid(hotkey_ss58, netuid) (None "
         "when the hotkey is not registered), then "
         "subtensor.subnets.metagraph(netuid).neuron(uid).",
     ),
     "get_stake_availability_for_coldkeys": MethodMap(
         None, "bittensor.Subtensor.staking.stake_availability_for_coldkey",
         _V10_SUBTENSOR + "get_stake_availability_for_coldkeys",
-        "11.1.0 reads one coldkey per call: "
+        "11.3 reads one coldkey per call: "
         "subtensor.staking.stake_availability_for_coldkey(coldkey_ss58, netuids) returns a "
         "list of {netuid, total, locked, available} dicts. Pass the netuids: an empty list "
         "returns no rows.",
     ),
     "initialize": MethodMap(
         None, "bittensor.Subtensor", "bittensor.core.async_subtensor.AsyncSubtensor.initialize",
-        "11.1.0 connects without it: async with bittensor.Subtensor(network) as client:, or "
+        "11.3 connects without it: async with bittensor.Subtensor(network) as client:, or "
         "client = await bittensor.Subtensor(network).",
     ),
     # the guide's transaction table: each call becomes an intent run on the same client
@@ -553,7 +583,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
         "{obj}.neurons.uid({args}) is not None", "bittensor.Subtensor.neurons.uid",
         _V10_SUBTENSOR + "is_hotkey_registered_on_subnet",
         "10.x returned get_uid_for_hotkey_on_subnet(...) is not None; neurons.uid is that "
-        "read in 11.1.0. block is keyword-only.",
+        "read in 11.3. block is keyword-only.",
     ),
     "is_hotkey_registered_any": MethodMap(
         "bool({obj}.neurons.netuids_for_hotkey({args}))",
@@ -575,7 +605,7 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
         "{obj}.balances.existential_deposit({args})",
         "bittensor.Subtensor.balances.existential_deposit",
         _V10_SUBTENSOR + "get_existential_deposit",
-        "Returns a Balance; 11.1.0 takes no block argument.",
+        "Returns a Balance; 11.3 takes no block argument.",
     ),
     "get_timestamp": MethodMap(
         "{obj}.timestamp({args})", "bittensor.Subtensor.timestamp",
@@ -606,7 +636,7 @@ def _guide_row(ref: str | None, says: str) -> tuple[str | None, str]:
 
 
 _S = "bittensor.Subtensor."
-# The guide's other table rows, repeated as the guide gives them: each 11.1.0 target is
+# The guide's other table rows, repeated as the guide gives them: each 11.3 target is
 # checked to exist, but its arguments and result were not compared with 10.x.
 _GUIDE_ROWS: dict[str, tuple[str | None, str]] = {
     "get_balances": _guide_row(_S + "balances.get_many", "subtensor.balances.get_many([...])"),
@@ -670,20 +700,15 @@ _GUIDE_ROWS: dict[str, tuple[str | None, str]] = {
         "subtensor.epochs.epoch_status(netuid=...) or subtensor.subnets.subnet_start_schedule(netuid=...)",
     ),
     "get_mechanism_count": _guide_row(_S + "subnets.mechanism_count", "subtensor.subnets.mechanism_count(...)"),
-    "get_mechanism_emission_split": _guide_row(
-        _S + "subnets.mechanism_emission_split", "subtensor.subnets.mechanism_emission_split(...)"
-    ),
     "get_timelocked_weight_commits": _guide_row(
         _S + "weights.timelocked_weight_commits",
         "subtensor.weights.timelocked_weight_commits(netuid=..., mechid=0)",
     ),
-    "does_hotkey_exist": _guide_row(_S + "neurons.hotkey_owner", "subtensor.neurons.hotkey_owner(hotkey_ss58=...)"),
     **{
         name: _guide_row(_S + f"delegation.{target}", f"subtensor.delegation.{target}(...)")
         for name, target in (
             ("get_delegate_by_hotkey", "delegate"),
             ("is_hotkey_delegate", "is_delegate"),
-            ("get_delegate_take", "delegate_take"),
             ("get_delegated", "delegated"),
             ("get_children_pending", "pending_children"),
             ("get_parents", "parents"),
@@ -696,7 +721,6 @@ _GUIDE_ROWS: dict[str, tuple[str | None, str]] = {
     "get_commitment_metadata": _guide_row(
         _S + "identity.commitment", "subtensor.identity.commitment(netuid=..., hotkey_ss58=...)"
     ),
-    "get_all_commitments": _guide_row(_S + "subnets.commitments", "subtensor.subnets.commitments(netuid)"),
     **{
         name: _guide_row(
             _S + "identity.revealed_commitment",
@@ -784,6 +808,11 @@ _GUIDE_ROWS: dict[str, tuple[str | None, str]] = {
         "bittensor.SetSubnetIdentity(netuid=..., subnet_name=..., ...) with flattened fields, "
         "run with subtensor.execute",
     ),
+    "announce_coldkey_swap": _guide_row(
+        "bittensor.SwapColdkey",
+        "bittensor.SwapColdkey(new_coldkey_ss58=...) run with subtensor.execute, which swaps "
+        "at once: the chain no longer takes new announcements",
+    ),
     "claim_root": _guide_row(
         "bittensor.ClaimRootWithHotkey",
         "bittensor.ClaimRootWithHotkey(hotkey_ss58=...) run with subtensor.execute; "
@@ -803,7 +832,6 @@ _GUIDE_ROWS: dict[str, tuple[str | None, str]] = {
             ("remove_proxies", "RemoveProxies"),
             ("create_pure_proxy", "CreatePureProxy"),
             ("kill_pure_proxy", "KillPureProxy"),
-            ("announce_coldkey_swap", "AnnounceColdkeySwap"),
             ("swap_coldkey_announced", "SwapColdkeyAnnounced"),
             ("dispute_coldkey_swap", "DisputeColdkeySwap"),
             ("clear_coldkey_swap_announcement", "ClearColdkeySwapAnnouncement"),
@@ -829,10 +857,10 @@ SUBTENSOR_METHODS.update(
 )
 
 
-# Members that 10.5.0 and 11.1.0 both have, with another meaning in 11.1.0. Only a call
-# written for 10.x is reported: a call of a member that 11.1.0 makes a namespace, a call
-# whose arguments do not bind to the 11.1.0 signature, or a string as the first argument
-# where 11.1.0 takes a storage item.
+# Members that 10.5.0 and 11.3 both have, with another meaning in 11.3. Only a call
+# written for 10.x is reported: a call of a member that 11.3 makes a namespace, a call
+# whose arguments do not bind to the 11.3 signature, or a string as the first argument
+# where 11.3 takes a storage item.
 CHANGED_MEMBERS: dict[str, MethodMap] = {
     "neurons": MethodMap(
         "{obj}.neurons.all({args}, lite=False)", "bittensor.Subtensor.neurons.all",
@@ -863,7 +891,7 @@ def _per_neuron(field: str) -> str:
     return f"[n.{field} for n in {{obj}}.neurons]"
 
 
-_NO_PERSISTENCE = "no 11.1.0 equivalent: store the fields you need yourself"
+_NO_PERSISTENCE = "no 11.3 equivalent: store the fields you need yourself"
 
 METAGRAPH_ATTRS: dict[str, str] = {
     **{name: _per_neuron("total_stake") for name in ("S", "stake", "total_stake")},
@@ -874,7 +902,8 @@ METAGRAPH_ATTRS: dict[str, str] = {
     **{name: _per_neuron("consensus") for name in ("C", "consensus")},
     **{name: _per_neuron("dividends") for name in ("D", "dividends")},
     **{
-        name: "no 11.1.0 field: validator trust is not published per neuron"
+        name: "[v / 65535 for v in subtensor.query(bittensor.storage.SubtensorModule.ValidatorTrust, "
+        "[{obj}.netuid], block={obj}.block)] (the 11.3 metagraph leaves it out)"
         for name in ("Tv", "validator_trust")
     },
     "ranks": _per_neuron("rank"),
@@ -898,7 +927,7 @@ METAGRAPH_ATTRS: dict[str, str] = {
 
 _NEURON_FIELD = re.compile(r"\[n\.(\w+) for n in \{obj\}\.neurons\]")
 
-# The 11.1.0 name each METAGRAPH_ATTRS replacement reads.
+# The 11.3 name each METAGRAPH_ATTRS replacement reads.
 METAGRAPH_REFS: dict[str, str] = {
     **{
         name: f"bittensor.MetagraphNeuron.{match.group(1)}"
@@ -908,6 +937,7 @@ METAGRAPH_REFS: dict[str, str] = {
     "n": "bittensor.Metagraph.num_uids",
     **{name: "bittensor.Subtensor.weights.weights" for name in ("W", "weights")},
     **{name: "bittensor.Subtensor.weights.bonds" for name in ("B", "bonds")},
+    **{name: "bittensor.storage.SubtensorModule.ValidatorTrust" for name in ("Tv", "validator_trust")},
     "sync": "bittensor.Subtensor.subnets.metagraph",
     "network": "bittensor.Subtensor.network",
     "subtensor": "bittensor.Subtensor",
@@ -920,7 +950,7 @@ MOVED_SYMBOLS: dict[str, tuple[str, str]] = {
     ),
     "bittensor.core.metagraph.Metagraph": (
         "bittensor.Metagraph",
-        "An 11.1.0 Metagraph is a snapshot from subtensor.subnets.metagraph(netuid).",
+        "An 11.3 Metagraph is a snapshot from subtensor.subnets.metagraph(netuid).",
     ),
     "bittensor.utils.balance.Balance": (
         "bittensor.Balance",
@@ -937,7 +967,7 @@ MOVED_SYMBOLS: dict[str, tuple[str, str]] = {
     "bittensor.core.errors.ChainError": ("bittensor.ChainError", ""),
     "bittensor.core.errors.BalanceUnitMismatchError": (
         "bittensor.UnitMismatchError",
-        "It subclasses TypeError, which 11.1.0 raises where 10.x raised BalanceTypeError.",
+        "It subclasses TypeError, which 11.3 raises where 10.x raised BalanceTypeError.",
     ),
     "bittensor.core.types.ExtrinsicResponse": (
         "bittensor.ExtrinsicResult",
@@ -955,16 +985,16 @@ MOVED_SYMBOLS: dict[str, tuple[str, str]] = {
     "bittensor.Keyfile": ("bittensor.keyfiles.Keyfile", ""),
 }
 
-# What to do instead of a bittensor 10 module that has no 11.1.0 home, where the
-# migration guide or the 11.1.0 source says; other modules get B-MODULE's advice.
+# What to do instead of a bittensor 10 module that has no 11.3 home, where the
+# migration guide or the 11.3 source says; other modules get B-MODULE's advice.
 MODULE_ADVICE: dict[str, str] = {
     "bittensor.utils.weight_utils": (
-        "Not needed in 11.1.0: bittensor.SetWeights takes float weights on any scale, or a "
+        "Not needed in 11.3: bittensor.SetWeights takes float weights on any scale, or a "
         "{uid: weight} mapping, and clips, normalizes and quantizes them itself "
         "(bittensor.intents.normalize is the canonical implementation)."
     ),
     "bittensor.core.extrinsics": (
-        "11.1.0 replaces the extrinsic functions with intents run by "
+        "11.3 replaces the extrinsic functions with intents run by "
         "subtensor.execute(intent, wallet), or calls from bittensor.calls sent with "
         "subtensor.submit_call(call, wallet)."
     ),
@@ -975,7 +1005,7 @@ MODULE_ADVICE: dict[str, str] = {
         "derive from bittensor.BittensorError."
     ),
     "bittensor.core.chain_data.metagraph_info": (
-        "11.1.0 has no field selection: subtensor.subnets.metagraph(netuid) returns the whole "
+        "11.3 has no field selection: subtensor.subnets.metagraph(netuid) returns the whole "
         "snapshot, so drop SelectiveMetagraphIndex and read the fields you need."
     ),
 }
@@ -991,8 +1021,8 @@ def module_advice(module: str) -> str | None:
     return None
 
 
-# The bittensor-wallet package, which bittensor 11.1.0 replaces with its own wallet
-# code and no longer installs. Each name maps to its 11.1.0 path, or to None when no
+# The bittensor-wallet package, which bittensor 11.3 replaces with its own wallet
+# code and no longer installs. Each name maps to its 11.3 path, or to None when no
 # single path replaces it; the note says what changed.
 WALLET_PACKAGE = "bittensor_wallet"
 
@@ -1004,11 +1034,11 @@ _WALLET_NOTE = (
     "overwrite existing keyfiles unless overwrite=True."
 )
 _ERRORS_NOTE = (
-    "11.1.0 raises bittensor.sp_core.WrongPasswordError for a wrong password (a subclass of "
+    "11.3 raises bittensor.sp_core.WrongPasswordError for a wrong password (a subclass of "
     "KeyfileError, so catch it first) and FileNotFoundError or PermissionError for a missing "
     "or unreadable keyfile."
 )
-_CONFIG_NOTE = "11.1.0 has no wallet Config: pass name, hotkey and path to bittensor.Wallet."
+_CONFIG_NOTE = "11.3 has no wallet Config: pass name, hotkey and path to bittensor.Wallet."
 
 WALLET_SYMBOLS: dict[str, tuple[str | None, str]] = {
     "bittensor_wallet.Wallet": ("bittensor.Wallet", _WALLET_NOTE),
@@ -1027,32 +1057,32 @@ WALLET_SYMBOLS: dict[str, tuple[str | None, str]] = {
     "bittensor_wallet.errors": (
         None,
         "KeyFileError becomes bittensor.sp_core.KeyfileError and PasswordError becomes "
-        "bittensor.sp_core.WrongPasswordError; 11.1.0 has no ConfigurationError or "
+        "bittensor.sp_core.WrongPasswordError; 11.3 has no ConfigurationError or "
         f"WalletError. {_ERRORS_NOTE}",
     ),
     "bittensor_wallet.Config": (None, _CONFIG_NOTE),
     "bittensor_wallet.config": (None, _CONFIG_NOTE),
     "bittensor_wallet.wallet": (
         None,
-        "Import the names you use (from bittensor import Wallet). In 11.1.0 the name "
+        "Import the names you use (from bittensor import Wallet). In 11.3 the name "
         "bittensor.wallet binds the Wallet class, so `import bittensor.wallet as m` and "
         "`from bittensor import wallet` give the class, not the module.",
     ),
     "bittensor_wallet.keypair": (None, "Import Keypair from bittensor.sp_core."),
     "bittensor_wallet.keyfile": (
         None,
-        "11.1.0 has bittensor.keyfiles.Keyfile, and keyfile-data helpers of the same names "
+        "11.3 has bittensor.keyfiles.Keyfile, and keyfile-data helpers of the same names "
         "in bittensor.sp_core (bittensor-core functions: check their arguments).",
     ),
     "bittensor_wallet.utils": (
         None,
-        "11.1.0 checks an address in Bittensor's ss58 format with "
+        "11.3 checks an address in Bittensor's ss58 format with "
         "bittensor.wallets.is_bittensor_address(address) and decodes one with "
         "bittensor.sp_core.ss58_decode.",
     ),
     "bittensor_wallet.mock": (
         None,
-        "11.1.0 has no mock wallet. Where it expects a wallet it accepts any object with "
+        "11.3 has no mock wallet. Where it expects a wallet it accepts any object with "
         "coldkey, coldkeypub and hotkey keypairs, for example development keys built with "
         "bittensor.sp_core.Keypair.create_from_uri.",
     ),
@@ -1071,11 +1101,11 @@ def wallet_entry(parts: list[str]) -> tuple[str, int] | None:
 # Requirements that bittensor 11 supersedes, and why (from the migration guide).
 SUPERSEDED_PACKAGES: dict[str, str] = {
     "bittensor-wallet": (
-        "bittensor 11.1.0 replaces it with its own bittensor.wallet and no longer installs it; "
+        "bittensor 11.3 replaces it with its own bittensor.wallet and no longer installs it; "
         "remove it once no code imports bittensor_wallet."
     ),
     "bittensor-cli": (
-        "bittensor 11.1.0 includes the btcli command, and bittensor-cli 9.x installs a btcli "
-        "of its own; check scripts that call btcli against the 11.1.0 commands."
+        "bittensor 11.3 includes the btcli command, and bittensor-cli 9.x installs a btcli "
+        "of its own; check scripts that call btcli against the 11.3 commands."
     ),
 }

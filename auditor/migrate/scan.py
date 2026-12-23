@@ -4,7 +4,10 @@ Target files are parsed with ``ast``; nothing in them is imported or run. Any
 Python file can be listed as unparseable, but only files that import bittensor
 (or the bittensor_wallet package it replaces) are analysed. Inside them the
 scanner resolves bittensor aliases, tracks Subtensor and Metagraph objects, and
-checks each reference against the pinned 11.1.0 index.
+checks each reference against the pinned 11.3.16 index.
+
+A file can take bittensor 10's names from the adapter instead (``adapted``). Then what the
+adapter carries is no finding, and the rest is reported as it would be without it.
 """
 
 from __future__ import annotations
@@ -13,13 +16,35 @@ import ast
 import re
 import warnings
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
+from types import ModuleType
 
 from ..files import Repo, load_repo, posix
 from ..model import Evidence, evidence
 from ..secrets import safe_snippet
-from .deps import V10, V11, DependencyPin, LockedVersion, admits, find_locks, find_pins
+from . import adapter
+from .adapted import ADAPTER, UNKNOWN, AdapterUse, Copies, Load
+from .deps import V10, V11, DependencyPin, LockedVersion, Services, admits, find_locks, find_pins
+from .notes import (
+    REPLACED,
+    REPLACED_MESSAGE,
+    STAND_IN,
+    STAND_IN_MESSAGE,
+    VERSION_KEY,
+    VERSION_KEY_MESSAGE,
+    ZERO_OWNER,
+    ZERO_OWNER_MESSAGE,
+    Note,
+    catches_import,
+    needed_imports,
+    ordered as ordered_notes,
+    stands_in,
+    type_checking,
+    undeclared_packages,
+)
+from .programs import Programs
 from .rules import (
     CHANGED_MEMBERS,
     LOG_LEVEL_MERGE,
@@ -38,10 +63,11 @@ from .rules import (
     SUPERSEDED_PACKAGES,
     WALLET_PACKAGE,
     WALLET_SYMBOLS,
+    ZERO_ACCOUNT,
     module_advice,
     wallet_entry,
 )
-from .sdkindex import Param, SdkIndex, Symbol
+from .sdkindex import Param, SdkIndex, Symbol, class_of, unpacked
 
 PACKAGE = "bittensor"
 
@@ -50,7 +76,12 @@ _TEST_DIRS = frozenset({"tests", "test", "testing"})
 _OLD_PACKAGES = frozenset({"core", "utils"})
 _ASYNC_CTORS = frozenset(path for path in SUBTENSOR_CTORS if "async" in path.lower())
 _OBJECT_NAMES = frozenset({"subtensor", "metagraph"})
-# bittensor's argparse integration on classes that still exist in 11.1.0
+# what the namespaces of 11.3's client share with those of SubtensorApi, bittensor 10's grouped client
+GROUPED = frozenset(
+    {"chain.is_fast_blocks", "chain.tx_rate_limit", "neurons.neurons", "subnets.commit_reveal_enabled",
+     "subnets.subnet"}
+)
+# bittensor's argparse integration on classes that still exist in 11.3
 _CONFIG_MEMBERS = frozenset({"add_args", "add_defaults", "check_config", "config", "help"})
 # a `subtensor` or `metagraph` reached through one of these is a settings namespace
 _CONFIG_NAMES = frozenset(
@@ -59,25 +90,37 @@ _CONFIG_NAMES = frozenset(
 )
 _DYNAMIC_ATTRS = frozenset({"getattr", "hasattr", "setattr", "delattr"})
 _DYNAMIC_IMPORTS = frozenset({"import_module", "__import__"})
+_REPLACERS = frozenset({"patch", "setattr", "delattr"})  # patch("bittensor.X"), monkeypatch.setattr("bittensor.X", y)
 _SIGNATURE_KINDS = frozenset({"class", "function"})
 _MEMBER_CALL_KINDS = frozenset({"class", "function", "method"})
+# calls that take a version_key, with its position among the arguments (-1: keyword only)
+_VERSION_KEY_POSITION = {
+    "bittensor.intents.weights.SetWeights": 4,
+    "bittensor.intents.weights.CommitWeights": 4,
+    "bittensor._subtensor.set_weights": -1,
+}
+# a test that asks one of these first tells a property from a method by itself
+_TYPE_TESTS = frozenset({"callable", "hasattr", "isinstance", "iscoroutine", "isawaitable", "iscoroutinefunction"})
+# what Python gives every module, class or dataclass itself: no SDK can lack it
+_PYTHONS_OWN = frozenset(
+    (*dir(type), *dir(ModuleType("m")), "__dict__", "__file__", "__path__", "__dataclass_fields__", "__match_args__")
+)
 _LOG_IMPORT = "import logging; logger = logging.getLogger(__name__)"
-# 11.1 only: bittensor 11.3 changed http_auth.verify, which then refuses every request
-# the generated 11.1 server checks unless the server configures each sender's scheme.
-DEP_SPEC = ">=11.1,<11.2"
+# From the release the index and the generated code were checked with up to the next minor release.
+DEP_SPEC = ">=11.3.16,<11.4"
 DEP_TARGET = f"bittensor{DEP_SPEC}"
 
 
 @dataclass(frozen=True)
 class Finding:
-    """One place in the target to change for bittensor 11.1.0.
+    """One place in the target to change for bittensor 11.3.
 
     ``line``/``end_line`` are 1-based and ``col``/``end_col`` are the UTF-8 byte
     offsets ``ast`` reports. The span is the whole call when the reference is
     called, the imported name for an import, the requirement line for a
     dependency pin, and the reference itself otherwise. ``code`` is the redacted
-    source line where the span starts. ``v11_ref`` is the dotted 11.1.0 name the
-    change points at (it resolves in the 11.1.0 index), when there is one.
+    source line where the span starts. ``v11_ref`` is the dotted 11.3 name the
+    change points at (it resolves in the 11.3 index), when there is one.
     """
 
     rule: str
@@ -107,6 +150,10 @@ class ScanResult:
     dependencies: tuple[DependencyPin, ...]
     # references that resolve into a native extension, whose members cannot be checked
     unchecked: tuple[Evidence, ...] = ()
+    # code that runs under 11.3 and may do something else than under 10.x; never a finding
+    notes: tuple[Note, ...] = ()
+    adapter: AdapterUse | None = None  # None when the repository neither has nor imports it
+    for_11: bool = False  # what the findings are in is code that was moved to bittensor 11 before
 
     def count(self, tier: str) -> int:
         return sum(1 for finding in self.findings if finding.tier == tier)
@@ -116,48 +163,84 @@ class ScanResult:
 
     @property
     def exit_code(self) -> int:
-        return 1 if self.findings else 0
+        return 1 if self.findings or (self.adapter is not None and self.adapter.problems) else 0
+
+    @property
+    def wants_adapter(self) -> bool:
+        """Whether something breaks here that the adapter may settle: it is for code written for bittensor 10."""
+        breaks = any(finding.tier != "U" and "-DEP-" not in finding.rule for finding in self.findings)
+        return breaks and self.adapter is None and not self.for_11
 
 
 @dataclass(frozen=True)
 class SourceScan:
     """One file's findings, why it could not be analysed, whether it imports bittensor,
-    and its references into native code that cannot be checked."""
+    its references into native code that cannot be checked, its notes, the packages it
+    needs (with the line), how it uses the adapter: the names it takes from it (with
+    the line; None when it does not import it) and why that fails, and the names it uses
+    that bittensor 11 has and 10 had not (with the line)."""
 
     findings: tuple[Finding, ...]
     problem: Evidence | None
     imports_sdk: bool
     unchecked: tuple[Evidence, ...] = ()
+    notes: tuple[Note, ...] = ()
+    packages: dict[str, int] = field(default_factory=dict)
+    adapter: dict[str, int] | None = None
+    problems: tuple[Evidence, ...] = ()
+    newer: dict[str, int] = field(default_factory=dict)
 
 
 def load_sdk(v10: SdkIndex | None = None, v11: SdkIndex | None = None) -> Sdk:
     return Sdk(v10 or SdkIndex.load(V10), v11 or SdkIndex.load(V11))
 
 
-def scan_source(sdk: Sdk, rel: str, text: str) -> SourceScan:
-    """Scan one file's text; findings are deduplicated by position and sorted."""
-    found, problem, imports, native = _scan_file(sdk, rel, text)
+def scan_source(sdk: Sdk, rel: str, text: str, copies: Copies = UNKNOWN) -> SourceScan:
+    """Scan one file's text; findings are deduplicated by position and sorted.
+
+    ``copies`` says where the repository has the adapter, to tell which imports find it.
+    """
+    raw = _scan_file(sdk, rel, text, copies)
     unique: dict[tuple[str, int, int], Finding] = {}
-    for finding in found:
+    for finding in raw.findings:
         unique.setdefault((finding.rule, finding.line, finding.col), finding)
-    ordered = sorted(unique.values(), key=lambda f: (f.line, f.col, f.rule))
-    unchecked = sorted(set(native), key=lambda item: (item.line, item.message))
-    return SourceScan(tuple(ordered), problem, imports, tuple(unchecked))
+    return replace(
+        raw,
+        findings=tuple(sorted(unique.values(), key=lambda f: (f.line, f.col, f.rule))),
+        unchecked=tuple(sorted(set(raw.unchecked), key=lambda item: (item.line, item.message))),
+        notes=ordered_notes(raw.notes),
+    )
 
 
 def scan_repo(
     path: Path, *, v10: SdkIndex | None = None, v11: SdkIndex | None = None
 ) -> ScanResult:
-    sdk = load_sdk(v10, v11)
-    loaded = load_repo(path)
+    return scan_loaded(load_sdk(v10, v11), load_repo(path), str(path))
+
+
+def scan_loaded(
+    sdk: Sdk, loaded: Repo, target: str, known: dict[str, SourceScan] | None = None
+) -> ScanResult:
+    """Scan a repository as ``loaded`` holds it, which may differ from what is on disk.
+
+    ``known`` has the scans of files that need no other look, by path; those made here are added.
+    """
+    known = {} if known is None else known
     vendored = _vendored_copies(loaded)
-    repo = Repo(
-        root=loaded.root,
-        files=tuple(rel for rel in loaded.files if not any(d in rel.parents for d in vendored)),
+    everything = Repo(
+        loaded.root,
+        tuple(rel for rel in loaded.files if not any(d in rel.parents for d in vendored)),
+        loaded._cache,
     )
+    copies = Copies.of(everything)
+    repo = replace(everything, files=tuple(rel for rel in everything.files if posix(rel) not in copies.files))
     findings: list[Finding] = []
     unparseable: list[Evidence] = []
     unchecked: list[Evidence] = []
+    notes: list[Note] = []
+    packages: list[tuple[str, dict[str, int]]] = []
+    taken: dict[str, dict[str, int]] = {}  # what each file takes from the adapter
+    problems = copies.problems(repo)
     scanned = 0
     imports_sdk = False
     for rel in repo.py_files():
@@ -166,26 +249,42 @@ def scan_repo(
             unparseable.append(evidence(posix(rel), 0, "not read: over 1 MB, binary or unreadable"))
             continue
         scanned += 1
-        scanned_file = scan_source(sdk, posix(rel), text)
+        if posix(rel) not in known:
+            known[posix(rel)] = scan_source(sdk, posix(rel), text, copies)
+        scanned_file = known[posix(rel)]
         findings.extend(scanned_file.findings)
+        problems.extend(scanned_file.problems)
+        if scanned_file.adapter is not None:
+            taken[posix(rel)] = scanned_file.adapter
         unchecked.extend(scanned_file.unchecked)
+        notes.extend(scanned_file.notes)
+        if not _in_tests(posix(rel)):
+            packages.append((posix(rel), scanned_file.packages))
         imports_sdk = imports_sdk or scanned_file.imports_sdk
         if scanned_file.problem is not None:
             unparseable.append(scanned_file.problem)
     pins = find_pins(repo)
     uses_sdk = imports_sdk or bool(pins)
-    if not uses_sdk:  # bittensor-wallet without bittensor: nothing moves to 11
-        findings = [finding for finding in findings if finding.rule != "B-WALLET"]
+    services = Services(repo)
+    alone = wallet_services(repo, services, pins)
+    findings = [  # bittensor-wallet without bittensor: nothing moves to 11
+        finding for finding in findings
+        if finding.rule != "B-WALLET"
+        or (uses_sdk and (known[finding.path].imports_sdk or not alone.intersection(services.of(finding.path))))
+    ]
     findings.extend(_dependency_findings(repo, pins, code_findings=bool(findings)))
     if uses_sdk:
-        findings.extend(_superseded_findings(repo))
+        findings.extend(_superseded_findings(repo, alone))
         findings.extend(_lock_findings(repo, vendored))
+    if pins:  # otherwise what the project declares, and where, is unknown
+        notes.extend(undeclared_packages(repo, packages))
     unique: dict[tuple[str, str, int, int], Finding] = {}
     for finding in findings:
         unique.setdefault((finding.rule, finding.path, finding.line, finding.col), finding)
     ordered = sorted(unique.values(), key=lambda f: (f.path, f.line, f.col, f.rule))
+    in_code = {finding.path for finding in ordered if "-DEP-" not in finding.rule}
     return ScanResult(
-        target=str(path),
+        target=target,
         sdk_from=sdk.v10.version,
         sdk_to=sdk.v11.version,
         files_scanned=scanned,
@@ -194,12 +293,26 @@ def scan_repo(
         skipped=tuple(posix(directory) for directory in vendored),
         dependencies=pins,
         unchecked=tuple(unchecked),
+        notes=ordered_notes(notes),
+        adapter=_adapter_use(copies, taken, problems),
+        for_11=bool(in_code) and Programs(known, services, pins).all_for_11(in_code),
     )
 
 
 # --------------------------------------------------------------------------
 # repository level
 # --------------------------------------------------------------------------
+
+
+def _adapter_use(copies: Copies, taken: dict[str, dict[str, int]], problems: list[Evidence]) -> AdapterUse | None:
+    if not copies.files and not taken:
+        return None
+    return AdapterUse(
+        files=copies.files,
+        importers=tuple(sorted(taken)),
+        loggers=tuple(sorted(path for path, names in taken.items() if "logging" in names)),
+        problems=tuple(sorted(problems, key=lambda item: (item.path, item.line, item.message))),
+    )
 
 
 def _vendored_copies(repo: Repo) -> tuple[Path, ...]:
@@ -263,13 +376,27 @@ def _lock_findings(repo: Repo, skipped: tuple[Path, ...]) -> list[Finding]:
         )
     return found
 
-def _superseded_findings(repo: Repo) -> list[Finding]:
+
+def wallet_services(repo: Repo, services: Services, pins: tuple[DependencyPin, ...]) -> frozenset[str]:
+    """The dependency files of programs that install a package of bittensor's, but not bittensor."""
+    with_sdk = {pin.path for pin in pins}
+    return frozenset(
+        path
+        for package in SUPERSEDED_PACKAGES
+        for pin in find_pins(repo, name=package)
+        for path in (pin.path, *services.of(pin.path))
+        if not with_sdk.intersection(services.of(pin.path))
+    )
+
+
+def _superseded_findings(repo: Repo, alone: frozenset[str]) -> list[Finding]:
     """Requirements on packages that bittensor 11 supersedes (bittensor-wallet, bittensor-cli)."""
     rule = "B-DEP-SUPERSEDED"
     return [
         _requirement_finding(repo, pin, rule, f"{pin.raw} is superseded: {why}", RULES[rule].suggestion)
         for package, why in SUPERSEDED_PACKAGES.items()
         for pin in find_pins(repo, name=package)
+        if pin.path not in alone
     ]
 
 
@@ -294,11 +421,8 @@ def _requirement_finding(
     )
 
 
-def _scan_file(
-    sdk: Sdk, rel: str, text: str
-) -> tuple[list[Finding], Evidence | None, bool, list[Evidence]]:
-    """The file's findings, why it could not be analysed, whether it imports bittensor,
-    and its unchecked native references."""
+def _scan_file(sdk: Sdk, rel: str, text: str, copies: Copies) -> SourceScan:
+    """The scan as the walk finds it: not sorted, and a place may be reported twice."""
     if text.startswith("\ufeff"):
         text = text[1:]
     try:
@@ -307,14 +431,20 @@ def _scan_file(
             warnings.simplefilter("ignore")
             tree = ast.parse(text, filename=rel)
     except SyntaxError as exc:
-        return [], evidence(rel, exc.lineno or 0, f"cannot parse: {safe_snippet(str(exc.msg))}"), False, []
+        problem = evidence(rel, exc.lineno or 0, f"cannot parse: {safe_snippet(str(exc.msg))}")
+        return SourceScan((), problem, False)
     except (ValueError, RecursionError, MemoryError) as exc:
-        return [], evidence(rel, 0, f"cannot parse: {type(exc).__name__}"), False, []
-    scan = _FileScan(sdk, rel, text, tree)
+        return SourceScan((), evidence(rel, 0, f"cannot parse: {type(exc).__name__}"), False)
+    scan = _FileScan(sdk, rel, text, tree, copies)
     try:
-        return scan.run(), None, scan.imports_bittensor, scan.unchecked
+        findings = tuple(scan.run())
     except RecursionError:
-        return [], evidence(rel, 0, "too deeply nested to analyse"), scan.imports_bittensor, []
+        return SourceScan((), evidence(rel, 0, "too deeply nested to analyse"), scan.imports_bittensor)
+    return SourceScan(
+        findings, None, scan.imports_bittensor, tuple(scan.unchecked), tuple(scan.notes),
+        {**scan.adapter_packages(), **needed_imports(tree)},
+        scan.taken if scan.loads else None, tuple(scan.problems), scan.newer,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -344,6 +474,27 @@ class Sdk:
 
     def r11(self, dotted: str) -> Symbol | None:
         return self._resolve(11, dotted)
+
+    def external_constant(self, dotted: str) -> bool:
+        """An ALL_CAPS name the 11.3 package takes from another one (bittensor.CRYPTO_SR25519):
+        it exists, and a constant read whole has nothing else to check."""
+        parent, _, name = dotted.rpartition(".")
+        owner = self.r11(parent) if parent else None
+        return name.isupper() and owner is not None and owner.kind != "external"
+
+    @cached_property
+    def namespaced(self) -> frozenset[str]:
+        """``subnets.metagraph`` and so on: what the namespaces of 11.3's client have, and 10's clients had not.
+
+        A dictionary has ``get`` as well, so that says nothing.
+        """
+        client = self.v11.members(class_of(self.r11(f"{PACKAGE}.Client")) or "")
+        found = {
+            f"{space}.{name}"
+            for space, symbol in client.items() if _is_container(symbol)
+            for name in self.v11.members(class_of(symbol) or "") if name != "get"
+        }
+        return frozenset(found) - GROUPED
 
     def _resolve(self, version: int, dotted: str) -> Symbol | None:
         key = (version, dotted)
@@ -377,13 +528,37 @@ class Sdk:
                 return self._moved_ids[_identity(symbol)], size
         return None
 
-    def failure_point(self, parts: list[str]) -> tuple[Symbol | None, str, str] | None:
-        """For a path 11.1.0 lacks: the deepest symbol it has, its path, the missing part."""
+    def failure_point(self, parts: list[str], version: int = 11) -> tuple[Symbol, str, str] | None:
+        """For a path 11.3 (or 10.5.0) lacks: the deepest symbol it has, its path, the missing part.
+
+        ``None`` where the index cannot tell: a private name, what hangs below a value, and what
+        Python itself or a base class from another package may give.
+        """
+        index = self.v11 if version == 11 else self.v10
         for size in range(2, len(parts) + 1):
-            if self.r11(".".join(parts[:size])) is None:
-                parent = ".".join(parts[: size - 1])
-                return self.r11(parent), parent, parts[size - 1]
+            if self._resolve(version, ".".join(parts[:size])) is None:
+                path, missing = ".".join(parts[: size - 1]), parts[size - 1]
+                parent = self._resolve(version, path)
+                if (
+                    parent is None
+                    or not _is_container(parent)
+                    or index.inherits_unknown(class_of(parent) or "")
+                    or not _public(missing)
+                    or missing in _PYTHONS_OWN
+                ):
+                    return None
+                return parent, path, missing
         return None
+
+    def missing(self, name: str, parts: list[str]) -> str:
+        """The message for the name where the path ``parts`` ends in 11.3; 10.5.0 may lack the path as well."""
+        point = self.failure_point(parts, 10)
+        if point is None:
+            return f"{name} is not in bittensor {V11}."
+        before = f"{point[1]}.{point[2]}"
+        if f"{name}.".startswith(f"{before}."):
+            return f"{name} is not in bittensor {V11}, and not in {V10} either."
+        return f"{name} is not in bittensor {V11}, and {V10} has no {before}."
 
     def v10_is_module(self, dotted: str) -> bool:
         symbol = self.r10(dotted)
@@ -413,6 +588,7 @@ class _Obj:
     kind: str  # "subtensor" or "metagraph"
     confidence: str  # "certain" or "name"
     is_async: bool = False
+    adapted: bool = False  # the adapter's, which works as in bittensor 10
 
 
 @dataclass
@@ -438,18 +614,26 @@ class _Scope:
 
 
 class _FileScan:
-    def __init__(self, sdk: Sdk, rel: str, text: str, tree: ast.Module) -> None:
+    def __init__(self, sdk: Sdk, rel: str, text: str, tree: ast.Module, copies: Copies) -> None:
         self.sdk = sdk
         self.rel = rel
+        self.copies = copies
+        self.loads: dict[ast.alias, Load] = {}  # the imports of the adapter
+        self.loaded_as: dict[str, list[str]] = {}  # `import pkg.bittensor_v10`: pkg -> [bittensor_v10]
+        self.taken: dict[str, int] = {}  # what the file takes from it -> the first line
+        self.newer: dict[str, int] = {}  # what it uses that only bittensor 11 has -> the first line
+        self.problems: list[Evidence] = []
         self.tree = tree
         self.lines = _LINE_BREAK.split(text)
         self.in_tests = _in_tests(rel)
         self.findings: list[Finding] = []
         self.unchecked: list[Evidence] = []
+        self.notes: list[Note] = []
+        self.knows_zero_account = ZERO_ACCOUNT in text
         self.parents: dict[ast.AST, ast.AST] = {}
         self.scopes: dict[ast.AST, _Scope] = {}
         self.classes: dict[ast.AST, _Class] = {}
-        # name -> {line: bittensor path, or None for a non-bittensor import}
+        # name -> {line: bittensor or bittensor_v10 path, or None for another import}
         self.bindings: dict[str, dict[int, str | None]] = {}
         # the same for bittensor_wallet paths; kept apart so they never pass for bittensor
         self.wallet_bindings: dict[str, dict[int, str | None]] = {}
@@ -480,6 +664,8 @@ class _FileScan:
                     self._check_chain(node)
                 if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
                     self._check_member(node)
+        self._check_network_file()
+        self._check_stand_in()
         return self.findings
 
     # -- indexing -----------------------------------------------------------
@@ -520,29 +706,65 @@ class _FileScan:
         return scope
 
     def _record_import(self, node: ast.Import | ast.ImportFrom) -> None:
+        self._record_loads(node)
         if isinstance(node, ast.Import):
             for alias in node.names:
+                if alias in self.loads:
+                    continue
                 self.imports_bittensor = self.imports_bittensor or _is_bittensor(alias.name)
                 self.imports_wallet = self.imports_wallet or _is_wallet(alias.name)
                 if alias.asname:
-                    self._bind(alias.asname, node.lineno, alias.name)
+                    self._bind_import(alias.asname, node.lineno, alias.name)
                 else:
                     top = alias.name.split(".")[0]
-                    self._bind(top, node.lineno, top)
+                    self._bind_import(top, node.lineno, top)
             return
         module = node.module if node.level == 0 else None
         if module is not None:
             self.imports_bittensor = self.imports_bittensor or _is_bittensor(module)
             self.imports_wallet = self.imports_wallet or _is_wallet(module)
         for alias in node.names:
-            if alias.name == "*":
+            if alias.name == "*" or alias in self.loads:
                 continue
             path = f"{module}.{alias.name}" if module is not None else None
-            self._bind(alias.asname or alias.name, node.lineno, path)
+            self._bind_import(alias.asname or alias.name, node.lineno, path)
+
+    def _record_loads(self, node: ast.Import | ast.ImportFrom) -> None:
+        """Each name the statement takes from the adapter, and why that fails if it does."""
+        for alias in node.names:
+            load = self.copies.load(self.rel, node, alias)
+            if load is None:
+                continue
+            self.loads[alias] = load
+            self.imports_bittensor = True  # the file is written for the SDK
+            root, *rest = alias.name.split(".")
+            if isinstance(node, ast.Import) and not alias.asname and rest:
+                self.loaded_as[root] = rest
+                self._bind(root, node.lineno, None)
+            elif alias.name != "*":
+                self._bind(alias.asname or alias.name, node.lineno, load.path)
+            if load.problem and not self._may_fail(node):
+                self.problems.append(evidence(self.rel, node.lineno, load.problem))
+
+    def _may_fail(self, node: ast.AST) -> bool:
+        """Whether an import sits in a ``try`` that catches its failure, or is for the type checker only."""
+        child, parent = node, self.parents.get(node)
+        while parent is not None:
+            if isinstance(parent, (ast.Try, ast.TryStar)) and child in parent.body:
+                if any(map(catches_import, parent.handlers)):
+                    return True
+            elif isinstance(parent, ast.If) and child in parent.body and type_checking(parent.test):
+                return True
+            child, parent = parent, self.parents.get(parent)
+        return False
+
+    def _bind_import(self, name: str, line: int, path: str | None) -> None:
+        """The same for an import that is not in ``loads``: a module named bittensor_v10 is then not the adapter."""
+        self._bind(name, line, None if path and _is_adapter(path) else path)
 
     def _bind(self, name: str, line: int, path: str | None) -> None:
-        """Record what ``name`` names from ``line`` on: a bittensor or bittensor_wallet path, or neither."""
-        self.bindings.setdefault(name, {})[line] = path if path and _is_bittensor(path) else None
+        """Record what ``name`` names from ``line`` on: a path of the SDK, the adapter or bittensor_wallet, or none."""
+        self.bindings.setdefault(name, {})[line] = path if path and (_is_bittensor(path) or _is_adapter(path)) else None
         self.wallet_bindings.setdefault(name, {})[line] = path if path and _is_wallet(path) else None
 
     def _collect_aliases(self) -> None:
@@ -607,10 +829,11 @@ class _FileScan:
         if not isinstance(node, ast.Name) or node.id not in bindings or self._shadowed(node):
             return None
         base = _at_line(bindings[node.id], node.lineno)
-        if base is None:
-            return None
         rest.reverse()
-        return base, rest
+        inner = self.loaded_as.get(node.id)
+        if base is None and inner and bindings is self.bindings and rest[: len(inner)] == inner:
+            return ADAPTER, rest[len(inner) :]  # pkg.bittensor_v10.Subtensor
+        return None if base is None else (base, rest)
 
     def _shadowed(self, name: ast.Name) -> bool:
         """A parameter or local variable of an enclosing function hides the file's import."""
@@ -688,11 +911,15 @@ class _FileScan:
             found = scope.lookup(node.id, node.lineno)
             if found is not None:
                 return found
-            return _Obj(node.id, "name") if node.id in _OBJECT_NAMES else None
+            return self._by_name(node.id) if node.id in _OBJECT_NAMES else None
         if isinstance(node, ast.Attribute):
             if self._chain(node) is not None:
                 return None  # an SDK reference such as bt.subtensor, not an object
             base = node.value
+            if node.attr == "v11":  # the adapter's way to bittensor 11's own client
+                client = self._object(base, scope)
+                if client is not None and client.kind == "subtensor" and client.adapted:
+                    return replace(client, adapted=False)
             if isinstance(base, ast.Name) and scope.cls is not None and base.id == scope.self_name:
                 found = scope.cls.attrs.get(node.attr)
                 if found is not None:
@@ -702,23 +929,37 @@ class _FileScan:
                 and _settings_free(base)
                 and self._object(base, scope) is None
             ):
-                return _Obj(node.attr, "name")
+                return self._by_name(node.attr)
         return None
 
-    def _object_from_call(self, call: ast.Call, scope: _Scope) -> _Obj | None:
-        path = self._chain_path(call.func)
+    def _by_name(self, name: str) -> _Obj:
+        """In a file that imports the adapter, an object whose origin is unknown is most likely the adapter's."""
+        return _Obj(name, "name", adapted=bool(self.loads))
+
+    def _built(self, path: str | None) -> _Obj | None:
+        """The object that a call of ``path`` gives, or that an annotation with it describes."""
+        adapted = False
+        if path is not None and _is_adapter(path):
+            carried = adapter.resolve(path.split(".")[1:])
+            adapted = carried is not None and carried.kind != "module"  # what it lacks is the SDK's own
+            path = _in_sdk(path)
         if path in SUBTENSOR_CTORS:
-            return _Obj("subtensor", "certain", path in _ASYNC_CTORS)
-        if path in METAGRAPH_CTORS:
-            return _Obj("metagraph", "certain")
+            return _Obj("subtensor", "certain", path in _ASYNC_CTORS, adapted)
+        return _Obj("metagraph", "certain", adapted=adapted) if path in METAGRAPH_CTORS else None
+
+    def _object_from_call(self, call: ast.Call, scope: _Scope) -> _Obj | None:
+        built = self._built(self._chain_path(call.func))
+        if built is not None:
+            return built
         func = call.func
         if isinstance(func, ast.Attribute) and func.attr == "metagraph":
             owner = func.value
-            if isinstance(owner, ast.Attribute) and owner.attr == "subnets":
+            namespace = isinstance(owner, ast.Attribute) and owner.attr == "subnets"  # as in 11.3
+            if namespace:
                 owner = owner.value
             client = self._object(owner, scope)
             if client is not None and client.kind == "subtensor":
-                return _Obj("metagraph", client.confidence)
+                return _Obj("metagraph", client.confidence, adapted=client.adapted and not namespace)
         return None
 
     def _annotation_object(self, node: ast.AST) -> _Obj | None:
@@ -732,12 +973,122 @@ class _FileScan:
                 if found is not None:
                     return found
             return None
-        path = self._chain_path(node)
-        if path in SUBTENSOR_CTORS:
-            return _Obj("subtensor", "certain", path in _ASYNC_CTORS)
-        if path in METAGRAPH_CTORS:
-            return _Obj("metagraph", "certain")
-        return None
+        return self._built(self._chain_path(node))
+
+    # -- the adapter --------------------------------------------------------
+
+    def _adapter_has(self, parts: list[str], node: ast.AST, *, called: bool = False) -> bool:
+        """Whether the adapter carries ``bittensor_v10.<parts>``, which is then noted as used.
+
+        A module of bittensor 10 cannot be called, there or here: ``bt.subtensor(...)`` is no use of it.
+        """
+        found = adapter.resolve(parts)
+        if found is None or (called and found.kind == "module"):
+            return False
+        if parts:
+            names = [adapter.old_names().get(parts[0], parts[0]), *parts[1:]]
+            self._note_use(next((name for name in names if name in adapter.name_table()), names[0]), node)
+        return True
+
+    def _adapter_class_lacks(self, parts: list[str]) -> str | None:
+        """The message for a member that a class of the adapter has not, where 11.3 has no such class at all."""
+        size = next((size for size in range(len(parts) - 1, 0, -1) if adapter.resolve(parts[:size]) is not None), 0)
+        if not size or adapter.resolve(parts[:size]).kind == "module":
+            return None
+        path = ".".join(parts[:size])
+        if self.sdk.r11(f"{PACKAGE}.{path}") is not None:
+            return None
+        message = f"{ADAPTER}.{path} has no {parts[size]}"
+        if self.sdk.failure_point([PACKAGE, *parts[: size + 1]], 10) is None:
+            return f"{message}."
+        return f"{message}, and bittensor {V10}'s has none either."
+
+    def _adapter_answers(self, call: ast.Call, base: str, rest: list[str]) -> bool:
+        """The same for ``getattr(bt.logging, name)``: any name on a value it carries, or a constant one it has."""
+        parts = [*base.split(".")[1:], *rest]
+        name = call.args[1] if len(call.args) > 1 else None
+        if isinstance(name, ast.Constant) and isinstance(name.value, str):
+            return self._adapter_has([*parts, name.value], call)
+        return self._adapter_has(parts, call, called=True)
+
+    def _adapted_member(self, node: ast.Attribute, found: _Obj) -> bool:
+        """Whether nothing is left to check about a member of the adapter's client or metagraph.
+
+        It has the member, or only bittensor 11's own object has it, which is reported here.
+        What the adapter left out is reported as it would be without the adapter.
+        """
+        blocking, awaiting = (kind.format(found.kind.capitalize()) for kind in ("{}", "Async{}"))
+        owners = (awaiting,) if found.is_async else (blocking,)
+        if found.confidence == "name" or found.kind == "metagraph":
+            owners = (blocking, awaiting)
+        for owner in owners:
+            carried = adapter.surface().resolve(f"{ADAPTER}.{owner}.{node.attr}")
+            if carried is not None:
+                self._note_use(f"{blocking}.{node.attr}", node)
+                call = self._call_of(node)
+                if call is not None and carried.kind == "property":
+                    self._called_property(node, call, found, f"{ADAPTER}.{owner}.{node.attr}")
+                return True
+        own = "Client" if found.is_async else blocking
+        if found.confidence == "name" or self.sdk.r11(f"{PACKAGE}.{own}.{node.attr}") is None:
+            return False
+        call = self._call_of(node)
+        client = f"{self._source(node.value)}.v11" if found.kind == "subtensor" else ""
+        self._emit(
+            f"B-{found.kind.upper()}", call if call is not None else node,
+            f"{blocking}.{node.attr} is bittensor 11's own, and this {found.kind} is bittensor 10's, from the "
+            f"adapter. Its client gives bittensor 11's client as .v11.",
+            f"{client}.{node.attr}" if client else "subtensor.v11.subnets.metagraph(netuid)",
+            v11_ref=f"{PACKAGE}.{own}.{node.attr}",
+        )
+        return True
+
+    def _note_use(self, name: str, node: ast.AST) -> None:
+        self.taken[name] = min(node.lineno, self.taken.get(name, node.lineno))  # type: ignore[attr-defined]
+
+    def _note_newer(self, node: ast.AST, parts: list[str]) -> None:
+        """Record a path bittensor 11 has when 10 lacks it: the file is, at least in part, written for 11."""
+        for size in range(2, len(parts) + 1):
+            symbol = self.sdk.r10(".".join(parts[:size]))
+            if symbol is None:
+                if len(parts) > 2 or parts[1] not in adapter.old_names():  # bt.wallet(...) is older than 10
+                    self.newer.setdefault(".".join(parts[1:]), node.lineno)  # type: ignore[attr-defined]
+                return
+            if symbol.kind in ("external", "dynamic"):
+                return  # what hangs below it is not known
+
+    def _note_namespace(self, node: ast.Attribute) -> None:
+        """The same for ``anything.subnets.metagraph``: a client is handed around under many names."""
+        space = node.value
+        if isinstance(space, ast.Attribute) and f"{space.attr}.{node.attr}" in self.sdk.namespaced:
+            if self._chain(node) is None:  # bt.x.y is checked as a path of the SDK
+                self.newer.setdefault(f"{space.attr}.{node.attr}", node.lineno)
+
+    def _check_network_file(self) -> None:
+        """The network classes are in a second file, which must be next to the one that is imported."""
+        lines = [(line, name) for name, line in self.taken.items() if name in adapter.net_names()]
+        copies = [path for load in self.loads.values() for path in load.copies]
+        if lines and copies and not self.copies.has_net(copies):
+            line, name = min(lines)
+            where = " or ".join(dict.fromkeys(copies))
+            self.problems.append(evidence(
+                self.rel, line,
+                f"{name} is in {adapter.NET}, which is not next to {where}. "
+                "`migrate apply --adapter --write` puts it there.",
+            ))
+
+    def adapter_packages(self) -> dict[str, int]:
+        """The packages the adapter needs for what this file takes from it, with the line."""
+        if not self.loads:
+            return {}
+        first = min(alias.lineno for alias in self.loads)
+        needed = dict.fromkeys(adapter.REQUIRES[adapter.CORE], first)
+        for name, line in sorted(self.taken.items(), key=lambda item: item[1]):
+            wanted = [*adapter.REQUIRES_LATER.get(name.rpartition(".")[2], ())]
+            wanted += adapter.REQUIRES[adapter.NET] if name in adapter.net_names() else ()
+            for package in wanted:
+                needed.setdefault(package, line)
+        return needed
 
     # -- checks -------------------------------------------------------------
 
@@ -748,6 +1099,9 @@ class _FileScan:
         return not (isinstance(parent, ast.Attribute) and parent.value is node)
 
     def _check_import(self, node: ast.Import | ast.ImportFrom) -> None:
+        for alias in node.names:
+            if alias in self.loads:
+                self._check_load(alias, self.loads[alias])
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if _is_bittensor(alias.name):
@@ -760,13 +1114,26 @@ class _FileScan:
                 # the local name, so a renamed target is imported under the name the file uses
                 self._import_reference(alias, f"{node.module}.{alias.name}", alias.asname or alias.name)
             elif node.module == PACKAGE:
-                self._emit(
-                    "U-DYNAMIC", alias,
-                    "A star import hides which bittensor names this file uses.",
-                    "Import the names you use explicitly so they can be checked.",
-                )
+                self._star_import(alias)
             else:
                 self._import_reference(alias, node.module, None, star=True)
+
+    def _star_import(self, alias: ast.alias) -> None:
+        self._emit(
+            "U-DYNAMIC", alias,
+            "A star import hides which bittensor names this file uses.",
+            "Import the names you use explicitly so they can be checked.",
+        )
+
+    def _check_load(self, alias: ast.alias, load: Load) -> None:
+        """A name imported from the adapter: one it lacks comes from the installed SDK, so it is checked as that."""
+        parts = load.path.split(".")[1:]
+        if load.problem or not parts:
+            return
+        if parts[-1] == "*":
+            self._star_import(alias)
+        elif not self._adapter_has(parts, alias):
+            self._import_reference(alias, _in_sdk(load.path), alias.asname or alias.name)
 
     def _import_reference(
         self, alias: ast.alias, path: str, asname: str | None, *, star: bool = False
@@ -801,7 +1168,9 @@ class _FileScan:
         symbol = self.sdk.r11(path)
         if symbol is None:
             self._unknown(alias, parts)
-        elif symbol.kind == "external":
+            return
+        self._note_newer(alias, parts)
+        if symbol.kind == "external" and not self.sdk.external_constant(path):
             self._unchecked(alias, path)
 
     def _check_chain(self, node: ast.Name | ast.Attribute) -> None:
@@ -809,10 +1178,37 @@ class _FileScan:
         if chain is None:
             return
         base, rest = chain
+        call = self._call_of(node)
+        own = next((index for index, name in enumerate(rest) if name in _PYTHONS_OWN), None)
+        if own is not None:  # Subtensor.__name__: only Subtensor is the SDK's
+            rest, call = rest[:own], None
+            if not rest and "." in base:
+                return  # a name that was imported is checked at its import
+        if not _is_adapter(base):
+            self._check_reference(node, call, base, rest)
+            return
+        parts = [*base.split(".")[1:], *rest]
+        if self._adapter_has(parts, node, called=call is not None):
+            return
+        message = self._adapter_class_lacks(parts)
+        if message is not None:
+            self._emit("B-UNKNOWN", call if call is not None else node, message, RULES["B-UNKNOWN"].suggestion)
+            return
+        count = len(self.findings)
+        self._check_reference(node, call, _in_sdk(base), rest)
+        if len(self.findings) == count and adapter.resolve(parts[:1]) is not None:
+            name, member, there = parts[0], ".".join(parts[1:]) or "call", f"{PACKAGE}.{'.'.join(parts)}"
+            if self.sdk.r11(there) is not None:  # but the adapter's own name hides that
+                message = f"{ADAPTER}.{name} is bittensor 10's, which has no {member}."
+                suggestion = f"import {PACKAGE}, and use {there}"
+            else:  # a private name: neither release is asked for those
+                message, suggestion = f"{ADAPTER}.{name} has no {member}.", RULES["B-UNKNOWN"].suggestion
+            self._emit("B-UNKNOWN", call if call is not None else node, message, suggestion)
+
+    def _check_reference(self, node: ast.AST, call: ast.Call | None, base: str, rest: list[str]) -> None:
         base_len = len(base.split("."))
         parts = [*base.split("."), *rest]
         path = ".".join(parts)
-        call = self._call_of(node)
         span: ast.AST = call if call is not None else node
         removed = self.sdk.removed_head(parts)
         if removed is not None:
@@ -841,10 +1237,13 @@ class _FileScan:
                 self._module_use(span, parts)
             return
         symbol = self.sdk.r11(path)
+        if symbol is not None:
+            self._note_newer(node, parts)
         if symbol is None:
             self._unknown(span, parts)
         elif symbol.kind == "external":
-            self._unchecked(span, path)
+            if call is not None or not self.sdk.external_constant(path):
+                self._unchecked(span, path)
         elif call is not None:
             self._check_call(call, symbol, path)
 
@@ -890,9 +1289,9 @@ class _FileScan:
         target = f"subtensor.subnets.metagraph({self._source(netuid) if netuid is not None else 'netuid'})"
         symbol = self.sdk.r11(path)
         if symbol is not None and symbol.kind == "module":
-            message = f"{path} is a module in 11.1.0, not a metagraph constructor."
+            message = f"{path} is a module in 11.3, not a metagraph constructor."
         else:
-            message = f"In 11.1.0 metagraphs are not built with {path}(...)."
+            message = f"In 11.3 metagraphs are not built with {path}(...)."
         self._emit(
             "B-METAGRAPH", call,
             f"{message} Fetch one with subtensor.subnets.metagraph(netuid).", target,
@@ -903,7 +1302,7 @@ class _FileScan:
         module = self.sdk.v10_module(parts)
         self._emit(
             "B-MODULE", span,
-            f"{module} does not exist in 11.1.0, which has no bittensor.core or bittensor.utils "
+            f"{module} does not exist in 11.3, which has no bittensor.core or bittensor.utils "
             "packages.",
             module_advice(module) or RULES["B-MODULE"].suggestion,
         )
@@ -913,19 +1312,15 @@ class _FileScan:
         if failure is None:
             return
         parent, parent_path, missing = failure
-        if parent is None or not _is_container(parent) or not _public(missing):
-            return
         if missing in _CONFIG_MEMBERS and parent.kind == "class":
             self._emit(
                 "C-CONFIG", span,
-                f"{parent_path}.{missing} is bittensor's argparse integration, which 11.1.0 removed.",
+                f"{parent_path}.{missing} is bittensor's argparse integration, which 11.3 removed.",
                 RULES["C-CONFIG"].suggestion,
             )
             return
-        self._emit(
-            "B-UNKNOWN", span, f"{parent_path}.{missing} is not in bittensor 11.1.0.",
-            RULES["B-UNKNOWN"].suggestion,
-        )
+        message = self.sdk.missing(f"{parent_path}.{missing}", parts)
+        self._emit("B-UNKNOWN", span, message, RULES["B-UNKNOWN"].suggestion)
 
     def _check_call(self, call: ast.Call, symbol: Symbol, path: str) -> None:
         if symbol.kind == "module":
@@ -933,16 +1328,19 @@ class _FileScan:
                 hint = self.sdk.removed.get("Config", "")
                 self._emit(
                     "C-CONFIG", call,
-                    f"bittensor.config is a module in 11.1.0 and cannot build an argparse config; "
+                    f"bittensor.config is a module in 11.3 and cannot build an argparse config; "
                     f'the SDK says of Config: "{hint}".',
                     RULES["C-CONFIG"].suggestion,
                 )
             else:
                 self._emit(
-                    "B-SIGNATURE", call, f"{path} is a module in 11.1.0 and cannot be called.",
+                    "B-SIGNATURE", call, f"{path} is a module in 11.3 and cannot be called.",
                     RULES["B-SIGNATURE"].suggestion,
                 )
             return
+        position = _VERSION_KEY_POSITION.get(symbol.qualname)
+        if position is not None and not _passes(call, position, "version_key"):
+            self.notes.append(Note(VERSION_KEY, self.rel, call.lineno, VERSION_KEY_MESSAGE))
         if symbol.kind not in _SIGNATURE_KINDS or symbol.params is None:
             return
         self._signature(call, symbol.params, path, _signature_problem(symbol.params, call))
@@ -958,14 +1356,15 @@ class _FileScan:
         if problem is not None:
             signature = f"{path}({_signature_text(params)})"
             self._emit(
-                "B-SIGNATURE", call, f"In 11.1.0 {signature} {problem}.", signature, confidence, v11_ref=path,
+                "B-SIGNATURE", call, f"In 11.3 {signature} {problem}.", signature, confidence, v11_ref=path,
             )
 
     def _check_member(self, node: ast.Attribute) -> None:
         if node.attr.startswith("_"):
             return
+        self._note_namespace(node)
         found = self._object(node.value, self.scopes.get(node, self.module))
-        if found is None:
+        if found is None or (found.adapted and self._adapted_member(node, found)):
             return
         if found.kind == "subtensor":
             self._subtensor_member(node, found)
@@ -977,6 +1376,9 @@ class _FileScan:
         v11_class = "bittensor.Client" if client.is_async else "bittensor.Subtensor"
         current = self.sdk.r11(f"{v11_class}.{member}")
         if current is not None:
+            v10_client = "AsyncSubtensor" if client.is_async else "Subtensor"
+            if client.confidence != "name" and self.sdk.r10(f"{PACKAGE}.{v10_client}.{member}") is None:
+                self.newer.setdefault(f"{v10_client}.{member}", node.lineno)
             if not self._changed_member(node, client, current):
                 self._v11_member(node, client, current, f"{v11_class}.{member}")
             return
@@ -986,24 +1388,24 @@ class _FileScan:
             return  # an object we know only by its name, and a member 10.x did not have either
         call = self._call_of(node)
         awaited = client.is_async or (call is not None and isinstance(self.parents.get(call), ast.Await))
-        owner = self._source(node.value)
+        owner = self._source(node.value) + (".v11" if client.adapted else "")
         if member == "get_current_block" and call is not None and not call.args and not call.keywords:
             if awaited:
                 self._emit(
                     "B-SUBTENSOR", call,
-                    "get_current_block() is not in 11.1.0; on the async client the current block "
+                    "get_current_block() is not in 11.3; on the async client the current block "
                     "comes from await client.block().",
                     f"{owner}.block()", client.confidence, v11_ref="bittensor.Client.block",
                 )
             else:
                 self._emit(
                     "A-BLOCK", call,
-                    "Subtensor.get_current_block() is not in 11.1.0; the current block is the "
+                    "Subtensor.get_current_block() is not in 11.3; the current block is the "
                     "property Subtensor.block.",
                     f"{owner}.block", client.confidence, v11_ref="bittensor.Subtensor.block",
                 )
             return
-        message = f"Subtensor.{member} is not in bittensor 11.1.0."
+        message = f"Subtensor.{member} is not in bittensor 11.3."
         span: ast.AST = call if call is not None else node
         if mapped is None:
             self._emit("B-SUBTENSOR", span, message, RULES["B-SUBTENSOR"].suggestion, client.confidence)
@@ -1015,7 +1417,7 @@ class _FileScan:
         )
 
     def _changed_member(self, node: ast.Attribute, client: _Obj, current: Symbol) -> bool:
-        """A member 11.1.0 still has under the same name, reported where the call is
+        """A member 11.3 still has under the same name, reported where the call is
         written for its 10.x meaning. Whether it was reported."""
         mapped = CHANGED_MEMBERS.get(node.attr)
         call = self._call_of(node)
@@ -1025,16 +1427,19 @@ class _FileScan:
         suggestion, why = self._method_suggestion(mapped, call, self._source(node.value), awaited)
         self._emit(
             "B-SUBTENSOR", call,
-            f"Subtensor.{node.attr} changed in bittensor 11.1.0: {mapped.note}{why}",
+            f"Subtensor.{node.attr} changed in bittensor 11.3: {mapped.note}{why}",
             suggestion, client.confidence, v11_ref=mapped.v11_ref,
         )
         return True
 
     def _v11_member(self, node: ast.Attribute, client: _Obj, current: Symbol, path: str) -> None:
-        """A client member 11.1.0 has, used as 11.1.0 code: a call is checked against its
+        """A client member 11.3 has, used as 11.3 code: a call is checked against its
         signature, and a namespace (``subnets``) one level further, so an invented or
         misspelt method is reported."""
         call = self._call_of(node)
+        if call is not None and current.kind == "property":
+            self._called_property(node, call, client, path)
+            return
         if call is not None:
             self._member_call(call, current, path, client.confidence)
             return
@@ -1050,14 +1455,41 @@ class _FileScan:
         deeper = self.sdk.r11(deeper_path)
         outer_call = self._call_of(outer)
         if deeper is None:
-            if _public(outer.attr):
+            parts = deeper_path.split(".")
+            if self.sdk.failure_point(parts) is not None:
                 self._emit(
                     "B-UNKNOWN", outer_call if outer_call is not None else outer,
-                    f"{deeper_path} is not in bittensor 11.1.0.", RULES["B-UNKNOWN"].suggestion,
-                    client.confidence,
+                    self.sdk.missing(deeper_path, parts), RULES["B-UNKNOWN"].suggestion, client.confidence,
                 )
         elif outer_call is not None:
             self._member_call(outer_call, deeper, deeper_path, client.confidence)
+            if deeper_path.endswith(".neurons.hotkey_owner") and not self.knows_zero_account:
+                self.notes.append(Note(ZERO_OWNER, self.rel, outer_call.lineno, ZERO_OWNER_MESSAGE))
+
+    def _called_property(self, node: ast.Attribute, call: ast.Call, client: _Obj, path: str) -> None:
+        """``subtensor.block()`` on a blocking client: the property gives an int, and calling it fails.
+
+        On the async client ``block`` is a method, so in async code the call may be right for
+        a client known only by its name. Code that asks which of the two it has is left alone.
+        """
+        function: ast.AST = self.tree
+        above = self.parents.get(call)
+        while above is not None:
+            if isinstance(above, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                function = above
+                break
+            above = self.parents.get(above)
+        doubtful = client.confidence == "name" and (
+            isinstance(function, ast.AsyncFunctionDef) or self.sdk.r10(f"bittensor.Subtensor.{node.attr}") is None
+        )
+        if doubtful or isinstance(self.parents.get(call), ast.Await) or _asks_kind(function, node.attr):
+            return
+        there, ref = ("", _in_sdk(path)) if client.adapted else (" in 11.3", path)
+        self._emit(
+            "B-SIGNATURE", call,
+            f"{path} is a property{there}: reading it gives the value, and calling that value fails.",
+            self._source(node), client.confidence, v11_ref=ref if self.sdk.r11(ref) is not None else None,
+        )
 
     def _member_call(self, call: ast.Call, symbol: Symbol, path: str, confidence: str) -> None:
         """A call of a client method (bound, so its parameters are the ones to fill)."""
@@ -1082,7 +1514,7 @@ class _FileScan:
         return RULES["B-SUBTENSOR"].suggestion, why  # no single replacement: the note names the calls
 
     def _template_problem(self, mapped: MethodMap, call: ast.Call | None) -> str | None:
-        """None when the call's own arguments, copied into the template, call the 11.1.0
+        """None when the call's own arguments, copied into the template, call the 11.3
         target correctly (the template passes {args} to mapped.v11_ref); otherwise why not,
         or "" when the reference alone is no call."""
         if "{args}" not in mapped.v11:
@@ -1095,7 +1527,7 @@ class _FileScan:
         problem = _fit_problem(target.params, call)
         if problem is None:
             return None
-        return f"In 11.1.0 {mapped.v11_ref}({_signature_text(target.params)}) {problem}."
+        return f"In 11.3 {mapped.v11_ref}({_signature_text(target.params)}) {problem}."
 
     def _metagraph_member(self, node: ast.Attribute, graph: _Obj) -> None:
         member = node.attr
@@ -1106,7 +1538,7 @@ class _FileScan:
                 if call is not None:
                     self._emit(
                         "B-METAGRAPH", call,
-                        "Metagraph.block is a plain int in 11.1.0, so .item() fails.",
+                        "Metagraph.block is a plain int in 11.3, so .item() fails.",
                         self._source(node), graph.confidence, v11_ref="bittensor.Metagraph.block",
                     )
             return
@@ -1121,7 +1553,7 @@ class _FileScan:
         )
         self._emit(
             "B-METAGRAPH", call if call is not None else node,
-            f"Metagraph.{member} is not in bittensor 11.1.0.", suggestion, graph.confidence,
+            f"Metagraph.{member} is not in bittensor 11.3.", suggestion, graph.confidence,
             v11_ref=METAGRAPH_REFS.get(member),
         )
 
@@ -1151,7 +1583,7 @@ class _FileScan:
     def _wallet_import(self, alias: ast.alias, path: str, local: str | None) -> None:
         parts = path.split(".")
         message = _wallet_import_message(path)
-        if len(parts) == 1:  # the package itself; each use names its own 11.1.0 path
+        if len(parts) == 1:  # the package itself; each use names its own 11.3 path
             self._emit("B-WALLET", alias, message, f"import {PACKAGE}")
             return
         entry = wallet_entry(parts)
@@ -1195,7 +1627,13 @@ class _FileScan:
         func = call.func
         first = call.args[0]
         if isinstance(func, ast.Name) and func.id in _DYNAMIC_ATTRS:
-            if self._chain(first) is not None:
+            chain = self._chain(first)
+            name = call.args[1].value if len(call.args) > 1 and isinstance(call.args[1], ast.Constant) else None
+            if chain is not None and isinstance(name, str) and not _is_adapter(chain[0]):
+                parts = [*chain[0].split("."), *chain[1], name]
+                if self.sdk.r11(".".join(parts)) is not None:
+                    self._note_newer(call, parts)
+            if chain is not None and not (_is_adapter(chain[0]) and self._adapter_answers(call, *chain)):
                 self._emit(
                     "U-DYNAMIC", call, f"{func.id}() on bittensor: the name is chosen at run time.",
                     RULES["U-DYNAMIC"].suggestion,
@@ -1212,6 +1650,41 @@ class _FileScan:
                 "U-DYNAMIC", call, f"{name}({first.value!r}) imports bittensor at run time.",
                 RULES["U-DYNAMIC"].suggestion,
             )
+        elif name in _REPLACERS and isinstance(first, ast.Constant) and isinstance(first.value, str):
+            self._check_replaced(call, name, first.value)
+
+    def _check_replaced(self, call: ast.Call, func: str, path: str) -> None:
+        """A name that a test replaces by its path: 11.3 may not have it, and the adapter has its own."""
+        parts = path.split(".")
+        if len(parts) < 2 or parts[0] not in (PACKAGE, WALLET_PACKAGE):
+            return
+        in_sdk = parts[0] == PACKAGE
+        where = self._adapter_file()
+        if adapter.resolve(parts[1:] if in_sdk else parts[-1:]) is None:
+            where = ""  # it is not the adapter's either
+        lenient = any(keyword.arg in ("raising", "create") for keyword in call.keywords)
+        failure = self.sdk.failure_point(parts) if in_sdk and not lenient else None
+        if failure is not None:
+            _parent, parent_path, missing = failure
+            self._emit(
+                "B-UNKNOWN", call, f"{func}({path!r}) raises an error with 11.3: {parent_path} has no {missing}.",
+                f"Replace it in {where}, where the code takes it from." if where
+                else "Replace the name that the migrated code uses.",
+            )
+        elif where:
+            message = REPLACED_MESSAGE.format(name=".".join(parts[1:] if in_sdk else parts[-1:]), where=where)
+            self.notes.append(Note(REPLACED, self.rel, call.lineno, message))
+
+    def _check_stand_in(self) -> None:
+        """The first place where the file puts something else in the place of bittensor, which the adapter may miss."""
+        where = self._adapter_file()
+        lines = [node.lineno for node in ast.walk(self.tree) if stands_in(node)] if where else []  # type: ignore[attr-defined]
+        if lines:
+            self.notes.append(Note(STAND_IN, self.rel, min(lines), STAND_IN_MESSAGE.format(where=where)))
+
+    def _adapter_file(self) -> str:
+        """The adapter's file in the repository, or its files; "" when there is none."""
+        return " or ".join(path for path in self.copies.files if path.endswith(adapter.CORE))
 
     # -- output -------------------------------------------------------------
 
@@ -1219,11 +1692,11 @@ class _FileScan:
         self.unchecked.append(evidence(self.rel, node.lineno, _redact(path)))  # type: ignore[attr-defined]
 
     def _removed_message(self, written: str, name: str) -> str:
-        return f'{written} is not in 11.1.0; the SDK says: "{self.sdk.removed[name]}".'
+        return f'{written} is not in 11.3; the SDK says: "{self.sdk.removed[name]}".'
 
     def _moved_message(self, written: str, key: str) -> str:
         target, note = MOVED_SYMBOLS[key]
-        return f"{written} moved to {target} in 11.1.0." + (f" {note}" if note else "")
+        return f"{written} moved to {target} in 11.3." + (f" {note}" if note else "")
 
     def _emit(
         self, rule: str, node: ast.AST, message: str, suggestion: str, confidence: str = "certain",
@@ -1279,10 +1752,13 @@ class _FileScan:
 
 
 def _assigned(node: ast.AST) -> Iterator[tuple[ast.AST, ast.AST | None, ast.AST | None]]:
-    """``(target, value, annotation)`` for each name an assignment-like node binds."""
+    """``(target, value, annotation)`` for each name an assignment-like node binds.
+
+    ``a, b = x, y`` binds two. What the parts of any other value are is not known.
+    """
     if isinstance(node, ast.Assign):
-        for target in node.targets:
-            yield target, node.value, None
+        for whole in node.targets:
+            yield from ((target, value, None) for target, value in unpacked(whole, node.value) if value is not None)
     elif isinstance(node, ast.AnnAssign):
         yield node.target, node.value, node.annotation
     elif isinstance(node, ast.NamedExpr):
@@ -1305,11 +1781,9 @@ def _at_line(entries: dict[int, object], line: int):  # type: ignore[no-untyped-
 
 
 def _entered_async(found: _Obj) -> _Obj:
-    """What ``await client`` and ``async with client as c`` give: in 11.1.0 the async
+    """What ``await client`` and ``async with client as c`` give: in 11.3 the async
     ``Client`` (``Subtensor.__await__`` and ``__aenter__`` return one)."""
-    if found.kind != "subtensor" or found.is_async:
-        return found
-    return _Obj(found.kind, found.confidence, True)
+    return replace(found, is_async=True) if found.kind == "subtensor" else found
 
 
 def _settings_free(node: ast.AST) -> bool:
@@ -1344,6 +1818,15 @@ def _is_bittensor(name: str) -> bool:
     return name == PACKAGE or name.startswith(f"{PACKAGE}.")
 
 
+def _is_adapter(name: str) -> bool:
+    return name == ADAPTER or name.startswith(f"{ADAPTER}.")
+
+
+def _in_sdk(path: str) -> str:
+    """The same path in the SDK: bittensor_v10.MockSubtensor -> bittensor.MockSubtensor."""
+    return PACKAGE + path[len(ADAPTER) :]
+
+
 def _is_wallet(name: str) -> bool:
     return name == WALLET_PACKAGE or name.startswith(f"{WALLET_PACKAGE}.")
 
@@ -1351,19 +1834,19 @@ def _is_wallet(name: str) -> bool:
 def _wallet_import_message(path: str) -> str:
     if path == WALLET_PACKAGE:
         replaced = (
-            "bittensor 11.1.0 replaces the bittensor_wallet package (bittensor-wallet) with "
+            "bittensor 11.3 replaces the bittensor_wallet package (bittensor-wallet) with "
             "bittensor.wallet and no longer installs it"
         )
     else:
         replaced = (
-            f"{path} comes from bittensor-wallet, which bittensor 11.1.0 replaces with "
+            f"{path} comes from bittensor-wallet, which bittensor 11.3 replaces with "
             "bittensor.wallet and no longer installs"
         )
     return f"{replaced}, so this import fails unless the project installs bittensor-wallet itself."
 
 
 def _wallet_use_message(path: str, note: str) -> str:
-    return f"{path} comes from bittensor-wallet, which bittensor 11.1.0 replaces. {note}".strip()
+    return f"{path} comes from bittensor-wallet, which bittensor 11.3 replaces. {note}".strip()
 
 
 def _in_tests(rel: str) -> bool:
@@ -1379,6 +1862,27 @@ def _simple_log_call(call: ast.Call) -> bool:
         len(call.args) == 1
         and not isinstance(call.args[0], ast.Starred)
         and all(keyword.arg in LOG_STD_KWARGS for keyword in call.keywords)
+    )
+
+
+def _passes(call: ast.Call, position: int, name: str) -> bool:
+    """Whether the call fills the parameter; ``*args`` or ``**options`` might, so they count."""
+    if any(isinstance(arg, ast.Starred) for arg in call.args):
+        return True
+    return 0 <= position < len(call.args) or any(word.arg in (name, None) for word in call.keywords)
+
+
+def _asks_kind(function: ast.AST, member: str) -> bool:
+    """Whether the code calls ``callable``, ``isinstance`` or the like on ``member``."""
+    return any(
+        isinstance(part, ast.Call)
+        and (part.func.id if isinstance(part.func, ast.Name) else getattr(part.func, "attr", "")) in _TYPE_TESTS
+        and any(
+            (isinstance(inner, ast.Attribute) and inner.attr == member)
+            or (isinstance(inner, ast.Constant) and inner.value == member)
+            for inner in ast.walk(part)
+        )
+        for part in ast.walk(function)
     )
 
 
@@ -1407,9 +1911,9 @@ def _signature_problem(params: tuple[Param, ...], call: ast.Call) -> str | None:
 
 
 def _called_as_in_10(current: Symbol, call: ast.Call) -> bool:
-    """Whether a call of a member 11.1.0 kept by name is written for 10.x: the member is
-    no longer callable (a namespace), the arguments do not bind to its 11.1.0 signature,
-    or a string comes first where 11.1.0 takes a storage item."""
+    """Whether a call of a member 11.3 kept by name is written for 10.x: the member is
+    no longer callable (a namespace), the arguments do not bind to its 11.3 signature,
+    or a string comes first where 11.3 takes a storage item."""
     if current.kind not in ("class", "function", "method") or current.params is None:
         return True
     if not _binds(current.params, call):
@@ -1447,7 +1951,7 @@ def _binds(params: tuple[Param, ...], call: ast.Call) -> bool:
 
 
 def _removed_ref(name: str) -> str | None:
-    """The 11.1.0 name a removed 10.x name's finding points at, if any."""
+    """The 11.3 name a removed 10.x name's finding points at, if any."""
     rule = REMOVED_RULES[name]
     if rule == "B-ASYNC":
         return "bittensor.Subtensor"

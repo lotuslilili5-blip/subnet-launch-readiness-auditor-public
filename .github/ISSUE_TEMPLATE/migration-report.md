@@ -10,10 +10,13 @@ line or two. Please leave out keys, wallet files and anything private.
 
 **Repository** (optional: a link and commit, if it is public):
 
-**Commands you ran** (for example `migrate scan`, `migrate apply --write --scaffold`,
-`migrate tasks`, `migrate verify`, or the GitHub Action):
+**Commands you ran** (for example `migrate scan`, `migrate apply --adapter --write`,
+`migrate verify`, `migrate prove --netuid N`, `migrate tasks`, or the GitHub Action):
 
-**Numbers from `scan` and `apply`** (findings, rewritten automatically, tasks left):
+**Numbers from `scan` and `apply`** (findings before and after, tasks left):
+
+**What `prove` said** (its "Result" line, and anything it lists as different or not
+compared):
 
 **What was wrong or missing** (a wrong rewrite, a finding that should not be there,
 a task that was unclear, a crash):

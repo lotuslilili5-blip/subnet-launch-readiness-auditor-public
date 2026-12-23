@@ -3,6 +3,7 @@
   "baseline": "before",
   "before": [],
   "exit_code": 1,
+  "instead": "",
   "prohibitions": [
     {
       "id": "keep-functionality",
@@ -18,7 +19,7 @@
     },
     {
       "id": "only-v11-names",
-      "text": "Use only names bittensor 11.1.0 has: the targets below come from its index, and `migrate verify` rejects names and keyword arguments it lacks."
+      "text": "Use only names bittensor 11.3 has: the targets below come from its index, and `migrate verify` rejects names and keyword arguments it lacks."
     },
     {
       "id": "keep-scaffold",
@@ -27,7 +28,7 @@
   ],
   "schema": "slra-migrate-tasks/1",
   "sdk_from": "10.5.0",
-  "sdk_to": "11.1.0",
+  "sdk_to": "11.3.16",
   "summary": {
     "by_phase": {
       "chain": 62,
@@ -47,7 +48,7 @@
   "tasks": [
     {
       "action": "Dummy.deserialize was not copied: query_dummy() returns DummyResponse objects; port deserialize() as a function over them.",
-      "change": "bittensor 11.1.0 has no Synapse: Dummy becomes DummyRequest (what the validator sends) and DummyResponse (what the miner returns), plain pydantic models.",
+      "change": "bittensor 11.3 has no Synapse: Dummy becomes DummyRequest (what the validator sends) and DummyResponse (what the miner returns), plain pydantic models.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T1",
       "in_tests": false,
@@ -69,7 +70,7 @@
     },
     {
       "action": "Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
-      "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.axon is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T2",
       "in_tests": false,
@@ -84,14 +85,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
+      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True, sender_crypto_types: Optional[Mapping[str, int]]=None) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
       "snippet": "bt.axon.check_config(config)",
       "target": "template/protocol_v11_server.py:create_app",
       "tier": "C"
     },
     {
       "action": "Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
-      "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.axon is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T3",
       "in_tests": false,
@@ -106,14 +107,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
+      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True, sender_crypto_types: Optional[Mapping[str, int]]=None) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
       "snippet": "bt.axon.add_args(parser)",
       "target": "template/protocol_v11_server.py:create_app",
       "tier": "C"
     },
     {
       "action": "No server was generated for StreamPrompting: serve each request from your own HTTP route (for example FastAPI) that reads the raw body and calls bittensor.http_auth.verify on it before anything else, run the app with an ASGI server such as uvicorn, and publish ip:port on chain with `await client.execute(bittensor.ServeAxon(netuid=..., ip=..., port=...), wallet)` (replaces axon.serve).",
-      "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.axon is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T4",
       "in_tests": false,
@@ -134,8 +135,8 @@
       "tier": "C"
     },
     {
-      "action": "StreamPrompting is a StreamingSynapse and was not scaffolded. bittensor 11.1.0 has no streaming axon: serve it from your own HTTP route (for example a FastAPI StreamingResponse) that reads the raw body and calls bittensor.http_auth.verify on it before anything else, like the generated routes do.",
-      "change": "bittensor 11.1.0 has no StreamingSynapse and no streaming axon.",
+      "action": "StreamPrompting is a StreamingSynapse and was not scaffolded. bittensor 11.3 has no streaming axon: serve it from your own HTTP route (for example a FastAPI StreamingResponse) that reads the raw body and calls bittensor.http_auth.verify on it before anything else, like the generated routes do.",
+      "change": "bittensor 11.3 has no StreamingSynapse and no streaming axon.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T5",
       "in_tests": false,
@@ -150,14 +151,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
+      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, expected_crypto_type, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
       "snippet": "class StreamPrompting(bt.StreamingSynapse):",
       "target": "bittensor.http_auth.verify",
       "tier": null
     },
     {
       "action": "Port forward into Handlers.dummy (template/protocol_v11_server.py): it receives a DummyRequest and the verified caller, and returns a DummyResponse.",
-      "change": "bittensor 11.1.0 has no axon: the generated server calls Handlers.dummy with a verified DummyRequest and the caller, and sends back the DummyResponse it returns.",
+      "change": "bittensor 11.3 has no axon: the generated server calls Handlers.dummy with a verified DummyRequest and the caller, and sends back the DummyResponse it returns.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T6",
       "in_tests": false,
@@ -179,7 +180,7 @@
     },
     {
       "action": "Port blacklist into check_caller (template/protocol_v11_server.py). check_caller already refuses unregistered hotkeys and, unless require_validator_permit=False, hotkeys without a validator permit; add any other rule it had (a minimum stake, an allow list).",
-      "change": "bittensor 11.1.0 has no blacklist_fn: each generated route asks check_caller whether the verified caller may call.",
+      "change": "bittensor 11.3 has no blacklist_fn: each generated route asks check_caller whether the verified caller may call.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T7",
       "in_tests": false,
@@ -200,8 +201,8 @@
       "tier": null
     },
     {
-      "action": "priority has no replacement: bittensor 11.1.0 has no request priority queue. If it ranked callers by stake, limit concurrent requests in your server instead.",
-      "change": "bittensor 11.1.0 has no priority_fn: the generated server does not rank requests.",
+      "action": "priority has no replacement: bittensor 11.3 has no request priority queue. If it ranked callers by stake, limit concurrent requests in your server instead.",
+      "change": "bittensor 11.3 has no priority_fn: the generated server does not rank requests.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T8",
       "in_tests": false,
@@ -223,7 +224,7 @@
     },
     {
       "action": "Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
-      "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.axon is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T9",
       "in_tests": false,
@@ -238,14 +239,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
+      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True, sender_crypto_types: Optional[Mapping[str, int]]=None) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
       "snippet": "self.axon = bt.axon(",
       "target": "template/protocol_v11_server.py:create_app",
       "tier": "C"
     },
     {
       "action": "Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
-      "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.axon is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T10",
       "in_tests": false,
@@ -260,14 +261,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
+      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True, sender_crypto_types: Optional[Mapping[str, int]]=None) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
       "snippet": "self.axon = bt.axon(wallet=self.wallet, config=self.config)",
       "target": "template/protocol_v11_server.py:create_app",
       "tier": "C"
     },
     {
       "action": "Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
-      "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.axon is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T11",
       "in_tests": false,
@@ -282,14 +283,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
+      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True, sender_crypto_types: Optional[Mapping[str, int]]=None) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
       "snippet": "axons: List[bt.axon],",
       "target": "template/protocol_v11_server.py:create_app",
       "tier": "C"
     },
     {
       "action": "Replace the axon (its construction and its attach, serve, start and add_args calls) with the generated server in template/protocol_v11_server.py: build the app with create_app(...), which passes its keyword arguments to create_router: your hotkey, a function that returns the synced metagraph and your Handlers implementation; run it with an ASGI server such as uvicorn (`await uvicorn.Server(uvicorn.Config(app, host=..., port=...)).serve()` inside your event loop); and publish ip:port on chain with publish_endpoint(...), which replaces axon.serve.",
-      "change": "bittensor.axon is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.axon is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T12",
       "in_tests": false,
@@ -304,14 +305,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
+      "signature": "def create_app(**kwargs) -> FastAPI\ndef create_router(*, hotkey_ss58: str, get_metagraph: Callable[[], Optional[bittensor.Metagraph]], handlers: Handlers, nonce_store: Optional[bittensor.http_auth.NonceStore]=None, require_validator_permit: bool=True, sender_crypto_types: Optional[Mapping[str, int]]=None) -> APIRouter\nasync def publish_endpoint(wallet: bittensor.Wallet, *, network: str, netuid: int, ip: str, port: int) -> None",
       "snippet": "bt.axon.add_args(parser)",
       "target": "template/protocol_v11_server.py:create_app",
       "tier": "C"
     },
     {
       "action": "No client was generated for StreamPrompting: sign each JSON request body with bittensor.http_auth.sign (receiver_ss58 = the receiving miner's hotkey) and POST it to the endpoint the miner published (MetagraphNeuron.axon); treat a failed or invalid answer as no answer.",
-      "change": "bittensor.dendrite is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.dendrite is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T13",
       "in_tests": false,
@@ -333,7 +334,7 @@
     },
     {
       "action": "Drop the dendrite: send each request with the query_* functions in template/protocol_v11_client.py. Each signs the body for its receiving miner with bittensor.http_auth.sign and posts it to the endpoint the miner published; pass them the wallet the dendrite was built with.",
-      "change": "bittensor.dendrite is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.dendrite is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T14",
       "in_tests": false,
@@ -355,7 +356,7 @@
     },
     {
       "action": "Drop the dendrite: send each request with the query_* functions in template/protocol_v11_client.py. Each signs the body for its receiving miner with bittensor.http_auth.sign and posts it to the endpoint the miner published; pass them the wallet the dendrite was built with.",
-      "change": "bittensor.dendrite is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.dendrite is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T15",
       "in_tests": false,
@@ -377,7 +378,7 @@
     },
     {
       "action": "Drop the dendrite: send each request with the query_* functions in template/protocol_v11_client.py. Each signs the body for its receiving miner with bittensor.http_auth.sign and posts it to the endpoint the miner published; pass them the wallet the dendrite was built with.",
-      "change": "bittensor.dendrite is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "change": "bittensor.dendrite is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T16",
       "in_tests": false,
@@ -399,7 +400,7 @@
     },
     {
       "action": "Replace this dendrite call with `await query_dummy(wallet, neurons, DummyRequest(...), timeout=12.0)` from template/protocol_v11_client.py; it returns one DummyResponse or None per neuron. The call passed deserialize=True: apply your port of Dummy.deserialize to each response.",
-      "change": "bittensor 11.1.0 has no dendrite: query_dummy signs the request body for each receiving miner and posts it.",
+      "change": "bittensor 11.3 has no dendrite: query_dummy signs the request body for each receiving miner and posts it.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T17",
       "in_tests": false,
@@ -421,7 +422,7 @@
     },
     {
       "action": "Change the flagged code (lines 32-34) to `subtensor.subnets.metagraph(netuid)`.",
-      "change": "bittensor.metagraph is a module in 11.1.0, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).",
+      "change": "bittensor.metagraph is a module in 11.3, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T18",
       "in_tests": false,
@@ -436,14 +437,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "metagraph = bt.metagraph(",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
       "action": "Replace `metagraph.axons` with `[n.axon for n in metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T19",
       "in_tests": false,
@@ -464,8 +465,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.defaults is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.defaults is not in bittensor 11.3.16, and not in 10.5.0 either.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T20",
       "in_tests": false,
@@ -486,8 +487,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.defaults is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.defaults is not in bittensor 11.3.16, and not in 10.5.0 either.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T21",
       "in_tests": false,
@@ -508,8 +509,8 @@
       "tier": "B"
     },
     {
-      "action": "Pass only the arguments the 11.1.0 signature accepts (listed in the finding).",
-      "change": "In 11.1.0 bittensor.wallet(name, hotkey, path) does not accept config=.",
+      "action": "Pass only the arguments the 11.3 signature accepts (listed in the finding).",
+      "change": "In 11.3 bittensor.wallet(name, hotkey, path) does not accept config=.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T22",
       "in_tests": false,
@@ -530,8 +531,8 @@
       "tier": "B"
     },
     {
-      "action": "Pass only the arguments the 11.1.0 signature accepts (listed in the finding).",
-      "change": "In 11.1.0 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.",
+      "action": "Pass only the arguments the 11.3 signature accepts (listed in the finding).",
+      "change": "In 11.3 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T23",
       "in_tests": false,
@@ -553,7 +554,7 @@
     },
     {
       "action": "Replace `self.subtensor.chain_endpoint` with `self.subtensor.endpoint`.",
-      "change": "Subtensor.chain_endpoint is not in bittensor 11.1.0. The URL the client connects to is now endpoint; network still names the network.",
+      "change": "Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T24",
       "in_tests": false,
@@ -575,7 +576,7 @@
     },
     {
       "action": "Replace `self.subtensor.metagraph(self.config.netuid)` with `self.subtensor.subnets.metagraph(self.config.netuid)`.",
-      "change": "Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.",
+      "change": "Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T25",
       "in_tests": false,
@@ -590,14 +591,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "self.metagraph = self.subtensor.metagraph(self.config.netuid)",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
       "action": "self.subtensor.neurons.uid(netuid=self.config.netuid, \u2026 hotkey_ss58=self.wallet.hotkey.ss58_address,) is not None",
-      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.1.0. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
+      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T26",
       "in_tests": false,
@@ -619,7 +620,7 @@
     },
     {
       "action": "By hand: `python3 -m auditor migrate apply work --write` leaves this one (the object is known only by its name; check that it is a blocking Subtensor, then read .block). Then replace `self.subtensor.get_current_block()` with `self.subtensor.block`.",
-      "change": "Subtensor.get_current_block() is not in 11.1.0; the current block is the property Subtensor.block.",
+      "change": "Subtensor.get_current_block() is not in 11.3; the current block is the property Subtensor.block.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T27",
       "in_tests": false,
@@ -641,7 +642,7 @@
     },
     {
       "action": "By hand: `python3 -m auditor migrate apply work --write` leaves this one (the object is known only by its name; check that it is a blocking Subtensor, then read .block). Then replace `self.subtensor.get_current_block()` with `self.subtensor.block`.",
-      "change": "Subtensor.get_current_block() is not in 11.1.0; the current block is the property Subtensor.block.",
+      "change": "Subtensor.get_current_block() is not in 11.3; the current block is the property Subtensor.block.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T28",
       "in_tests": false,
@@ -663,7 +664,7 @@
     },
     {
       "action": "By hand: `python3 -m auditor migrate apply work --write` leaves this one (the object is known only by its name; check that it is a blocking Subtensor, then read .block). Then replace `self.subtensor.get_current_block()` with `self.subtensor.block`.",
-      "change": "Subtensor.get_current_block() is not in 11.1.0; the current block is the property Subtensor.block.",
+      "change": "Subtensor.get_current_block() is not in 11.3; the current block is the property Subtensor.block.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T29",
       "in_tests": false,
@@ -685,7 +686,7 @@
     },
     {
       "action": "By hand: `python3 -m auditor migrate apply work --write` leaves this one (the object is known only by its name; check that it is a blocking Subtensor, then read .block). Then replace `self.subtensor.get_current_block()` with `self.subtensor.block`.",
-      "change": "Subtensor.get_current_block() is not in 11.1.0; the current block is the property Subtensor.block.",
+      "change": "Subtensor.get_current_block() is not in 11.3; the current block is the property Subtensor.block.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T30",
       "in_tests": false,
@@ -707,7 +708,7 @@
     },
     {
       "action": "use bittensor.Subtensor.subnets.metagraph",
-      "change": "Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields. In 11.1.0 bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments) does not accept lite=.",
+      "change": "Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields. In 11.3 bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding) does not accept lite=.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T31",
       "in_tests": false,
@@ -722,14 +723,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "metagraph = self.subtensor.metagraph(",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
       "action": "Replace `metagraph.block.item()` with `metagraph.block`.",
-      "change": "Metagraph.block is a plain int in 11.1.0, so .item() fails.",
+      "change": "Metagraph.block is a plain int in 11.3, so .item() fails.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T32",
       "in_tests": false,
@@ -751,7 +752,7 @@
     },
     {
       "action": "Replace `metagraph.S` with `[n.total_stake for n in metagraph.neurons]`.",
-      "change": "Metagraph.S is not in bittensor 11.1.0.",
+      "change": "Metagraph.S is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T33",
       "in_tests": false,
@@ -773,7 +774,7 @@
     },
     {
       "action": "Replace `metagraph.C` with `[n.consensus for n in metagraph.neurons]`.",
-      "change": "Metagraph.C is not in bittensor 11.1.0.",
+      "change": "Metagraph.C is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T34",
       "in_tests": false,
@@ -795,7 +796,7 @@
     },
     {
       "action": "Replace `metagraph.I` with `[n.incentive for n in metagraph.neurons]`.",
-      "change": "Metagraph.I is not in bittensor 11.1.0.",
+      "change": "Metagraph.I is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T35",
       "in_tests": false,
@@ -817,7 +818,7 @@
     },
     {
       "action": "Replace `metagraph.E` with `[n.emission for n in metagraph.neurons]`.",
-      "change": "Metagraph.E is not in bittensor 11.1.0.",
+      "change": "Metagraph.E is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T36",
       "in_tests": false,
@@ -839,7 +840,7 @@
     },
     {
       "action": "Replace `self.metagraph.validator_permit` with `[n.validator_permit for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.validator_permit is not in bittensor 11.1.0.",
+      "change": "Metagraph.validator_permit is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T37",
       "in_tests": false,
@@ -861,7 +862,7 @@
     },
     {
       "action": "Replace `self.metagraph.S` with `[n.total_stake for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.S is not in bittensor 11.1.0.",
+      "change": "Metagraph.S is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T38",
       "in_tests": false,
@@ -882,8 +883,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.subnets is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.subnets is not in bittensor 11.3.16, and not in 10.5.0 either.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T39",
       "in_tests": false,
@@ -904,8 +905,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.subnets is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.subnets is not in bittensor 11.3.16, and not in 10.5.0 either.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T40",
       "in_tests": false,
@@ -927,7 +928,7 @@
     },
     {
       "action": "Replace `metagraph.axons` with `[n.axon for n in metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T41",
       "in_tests": false,
@@ -949,7 +950,7 @@
     },
     {
       "action": "Replace `metagraph.uids` with `[n.uid for n in metagraph.neurons]`.",
-      "change": "Metagraph.uids is not in bittensor 11.1.0.",
+      "change": "Metagraph.uids is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T42",
       "in_tests": false,
@@ -970,8 +971,8 @@
       "tier": "B"
     },
     {
-      "action": "no 11.1.0 field: validator trust is not published per neuron",
-      "change": "Metagraph.validator_trust is not in bittensor 11.1.0.",
+      "action": "[v / 65535 for v in subtensor.query(bittensor.storage.SubtensorModule.ValidatorTrust, [metagraph.netuid], block=metagraph.block)] (the 11.3 metagraph leaves it out)",
+      "change": "Metagraph.validator_trust is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T43",
       "in_tests": false,
@@ -986,14 +987,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": null,
+      "signature": "bittensor.storage.SubtensorModule.ValidatorTrust (attribute)",
       "snippet": "if metagraph.validator_trust[uid] > 0",
-      "target": null,
+      "target": "bittensor.storage.SubtensorModule.ValidatorTrust",
       "tier": "B"
     },
     {
       "action": "Replace `metagraph.S` with `[n.total_stake for n in metagraph.neurons]`.",
-      "change": "Metagraph.S is not in bittensor 11.1.0.",
+      "change": "Metagraph.S is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T44",
       "in_tests": false,
@@ -1015,7 +1016,7 @@
     },
     {
       "action": "Replace `metagraph.S` with `[n.total_stake for n in metagraph.neurons]`.",
-      "change": "Metagraph.S is not in bittensor 11.1.0.",
+      "change": "Metagraph.S is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T45",
       "in_tests": false,
@@ -1037,7 +1038,7 @@
     },
     {
       "action": "Replace `bt.metagraph(netuid=21)` with `subtensor.subnets.metagraph(21)`, where `subtensor` is your bittensor 11 client (a bittensor.Subtensor).",
-      "change": "bittensor.metagraph is a module in 11.1.0, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).",
+      "change": "bittensor.metagraph is a module in 11.3, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T46",
       "in_tests": false,
@@ -1052,14 +1053,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "metagraph = bt.metagraph(netuid=21)",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
       "action": "Replace `metagraph.axons` with `[n.axon for n in metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T47",
       "in_tests": false,
@@ -1081,7 +1082,7 @@
     },
     {
       "action": "Replace `self.metagraph.last_update` with `[n.last_update for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.last_update is not in bittensor 11.1.0.",
+      "change": "Metagraph.last_update is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T48",
       "in_tests": false,
@@ -1103,7 +1104,7 @@
     },
     {
       "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.",
-      "change": "Metagraph.sync is not in bittensor 11.1.0.",
+      "change": "Metagraph.sync is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T49",
       "in_tests": false,
@@ -1118,14 +1119,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "self.metagraph.sync(subtensor=self.subtensor)",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.MockWallet is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.MockWallet is not in bittensor 11.3.16, and not in 10.5.0 either.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T50",
       "in_tests": false,
@@ -1146,8 +1147,8 @@
       "tier": "B"
     },
     {
-      "action": "Pass only the arguments the 11.1.0 signature accepts (listed in the finding).",
-      "change": "In 11.1.0 bittensor.wallet(name, hotkey, path) does not accept config=.",
+      "action": "Pass only the arguments the 11.3 signature accepts (listed in the finding).",
+      "change": "In 11.3 bittensor.wallet(name, hotkey, path) does not accept config=.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T51",
       "in_tests": false,
@@ -1168,8 +1169,8 @@
       "tier": "B"
     },
     {
-      "action": "Pass only the arguments the 11.1.0 signature accepts (listed in the finding).",
-      "change": "In 11.1.0 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.",
+      "action": "Pass only the arguments the 11.3 signature accepts (listed in the finding).",
+      "change": "In 11.3 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T52",
       "in_tests": false,
@@ -1191,7 +1192,7 @@
     },
     {
       "action": "Replace `self.subtensor.metagraph(self.config.netuid)` with `self.subtensor.subnets.metagraph(self.config.netuid)`.",
-      "change": "Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.",
+      "change": "Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T53",
       "in_tests": false,
@@ -1206,14 +1207,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "self.metagraph = self.subtensor.metagraph(self.config.netuid)",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
       "action": "Replace `self.subtensor.chain_endpoint` with `self.subtensor.endpoint`.",
-      "change": "Subtensor.chain_endpoint is not in bittensor 11.1.0. The URL the client connects to is now endpoint; network still names the network.",
+      "change": "Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T54",
       "in_tests": false,
@@ -1235,7 +1236,7 @@
     },
     {
       "action": "self.subtensor.neurons.uid(netuid=self.config.netuid, \u2026 hotkey_ss58=self.wallet.hotkey.ss58_address,) is not None",
-      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.1.0. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
+      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T55",
       "in_tests": false,
@@ -1257,7 +1258,7 @@
     },
     {
       "action": "Replace `self.metagraph.last_update` with `[n.last_update for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.last_update is not in bittensor 11.1.0.",
+      "change": "Metagraph.last_update is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T56",
       "in_tests": false,
@@ -1279,7 +1280,7 @@
     },
     {
       "action": "Replace `self.metagraph.last_update` with `[n.last_update for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.last_update is not in bittensor 11.1.0.",
+      "change": "Metagraph.last_update is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T57",
       "in_tests": false,
@@ -1301,7 +1302,7 @@
     },
     {
       "action": "Replace `subtensor.metagraph(netuid)` with `subtensor.subnets.metagraph(netuid)`.",
-      "change": "Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.",
+      "change": "Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T58",
       "in_tests": false,
@@ -1316,14 +1317,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "metagraph = subtensor.metagraph(netuid)",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
       "action": "Replace `subtensor.min_allowed_weights(netuid=netuid)` with `subtensor.hyperparameters.min_allowed_weights(netuid=netuid)`.",
-      "change": "Subtensor.min_allowed_weights is not in bittensor 11.1.0. Same value; block is keyword-only.",
+      "change": "Subtensor.min_allowed_weights is not in bittensor 11.3. Same value; block is keyword-only.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T59",
       "in_tests": false,
@@ -1345,7 +1346,7 @@
     },
     {
       "action": "Replace `subtensor.max_weight_limit(netuid=netuid)` with `subtensor.hyperparameters.max_weight_limit(netuid=netuid) / 65535`.",
-      "change": "Subtensor.max_weight_limit is not in bittensor 11.1.0. 11.1.0 returns the raw u16 limit (0 to 65535); dividing by 65535 gives the fraction 10.x returned. block is keyword-only.",
+      "change": "Subtensor.max_weight_limit is not in bittensor 11.3. 11.3 returns the raw u16 limit (0 to 65535); dividing by 65535 gives the fraction 10.x returned. block is keyword-only.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T60",
       "in_tests": false,
@@ -1367,7 +1368,7 @@
     },
     {
       "action": "Replace `metagraph.n` with `metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T61",
       "in_tests": false,
@@ -1389,7 +1390,7 @@
     },
     {
       "action": "Replace `metagraph.n` with `metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T62",
       "in_tests": false,
@@ -1411,7 +1412,7 @@
     },
     {
       "action": "Replace `metagraph.n` with `metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T63",
       "in_tests": false,
@@ -1433,7 +1434,7 @@
     },
     {
       "action": "Replace `metagraph.n` with `metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T64",
       "in_tests": false,
@@ -1455,7 +1456,7 @@
     },
     {
       "action": "Replace `self.metagraph.n` with `self.metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T65",
       "in_tests": false,
@@ -1477,7 +1478,7 @@
     },
     {
       "action": "use bittensor.ServeAxon",
-      "change": "Subtensor.serve_axon is not in bittensor 11.1.0. subtensor.execute(bittensor.ServeAxon(netuid=netuid, ip=ip, port=port), wallet) with the axon's external ip and port: there is no Axon argument, and a TLS certificate goes through bittensor.ServeAxonTls. execute() returns an ExtrinsicResult where 10.x returned an ExtrinsicResponse, and wait_for_inclusion, wait_for_finalization and period move to execute().",
+      "change": "Subtensor.serve_axon is not in bittensor 11.3. subtensor.execute(bittensor.ServeAxon(netuid=netuid, ip=ip, port=port), wallet) with the axon's external ip and port: there is no Axon argument, and a TLS certificate goes through bittensor.ServeAxonTls. execute() returns an ExtrinsicResult where 10.x returned an ExtrinsicResponse, and wait_for_inclusion, wait_for_finalization and period move to execute().",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T66",
       "in_tests": false,
@@ -1499,7 +1500,7 @@
     },
     {
       "action": "Replace `self.metagraph.uids` with `[n.uid for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.uids is not in bittensor 11.1.0.",
+      "change": "Metagraph.uids is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T67",
       "in_tests": false,
@@ -1521,7 +1522,7 @@
     },
     {
       "action": "Replace `self.metagraph.uids` with `[n.uid for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.uids is not in bittensor 11.1.0.",
+      "change": "Metagraph.uids is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T68",
       "in_tests": false,
@@ -1543,7 +1544,7 @@
     },
     {
       "action": "use bittensor.SetWeights",
-      "change": "Subtensor.set_weights is not in bittensor 11.1.0. Run the intent on this client: subtensor.execute(bittensor.SetWeights(netuid=netuid, uids=uids, weights=weights, mechid=mechid), wallet), or pass weights as a {uid: weight} mapping. wait_for_inclusion, wait_for_finalization and period move to execute(); it returns an ExtrinsicResult (check .success or call .raise_for_failure()) instead of (success, message). version_key now defaults to 0, not the SDK version: pass the subnet's key if it enforces one. bittensor.set_weights(...) is no drop-in: it connects to its own network argument (finney by default), not to this client.",
+      "change": "Subtensor.set_weights is not in bittensor 11.3. Run the intent on this client: subtensor.execute(bittensor.SetWeights(netuid=netuid, uids=uids, weights=weights, mechid=mechid), wallet), or pass weights as a {uid: weight} mapping. wait_for_inclusion, wait_for_finalization and period move to execute(); it returns an ExtrinsicResult (check .success or call .raise_for_failure()) instead of (success, message). version_key now defaults to 0, not the SDK version: pass the subnet's key if it enforces one. bittensor.set_weights(...) is no drop-in: it connects to its own network argument (finney by default), not to this client.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T69",
       "in_tests": false,
@@ -1565,7 +1566,7 @@
     },
     {
       "action": "Replace `self.metagraph.sync(subtensor=self.subtensor)` with `self.metagraph = self.subtensor.subnets.metagraph(self.metagraph.netuid)`.",
-      "change": "Metagraph.sync is not in bittensor 11.1.0.",
+      "change": "Metagraph.sync is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T70",
       "in_tests": false,
@@ -1580,14 +1581,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)",
+      "signature": "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)",
       "snippet": "self.metagraph.sync(subtensor=self.subtensor)",
       "target": "bittensor.Subtensor.subnets.metagraph",
       "tier": "B"
     },
     {
       "action": "Replace `self.metagraph.axons` with `[n.axon for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T71",
       "in_tests": false,
@@ -1609,7 +1610,7 @@
     },
     {
       "action": "Replace `self.metagraph.n` with `self.metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T72",
       "in_tests": false,
@@ -1631,7 +1632,7 @@
     },
     {
       "action": "Replace `self.metagraph.n` with `self.metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T73",
       "in_tests": false,
@@ -1653,7 +1654,7 @@
     },
     {
       "action": "Replace `self.metagraph.n` with `self.metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T74",
       "in_tests": false,
@@ -1675,7 +1676,7 @@
     },
     {
       "action": "Replace `metagraph.axons` with `[n.axon for n in metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T75",
       "in_tests": false,
@@ -1697,7 +1698,7 @@
     },
     {
       "action": "Replace `metagraph.validator_permit` with `[n.validator_permit for n in metagraph.neurons]`.",
-      "change": "Metagraph.validator_permit is not in bittensor 11.1.0.",
+      "change": "Metagraph.validator_permit is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T76",
       "in_tests": false,
@@ -1719,7 +1720,7 @@
     },
     {
       "action": "Replace `metagraph.S` with `[n.total_stake for n in metagraph.neurons]`.",
-      "change": "Metagraph.S is not in bittensor 11.1.0.",
+      "change": "Metagraph.S is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T77",
       "in_tests": false,
@@ -1741,7 +1742,7 @@
     },
     {
       "action": "Replace `self.metagraph.n` with `self.metagraph.num_uids`.",
-      "change": "Metagraph.n is not in bittensor 11.1.0.",
+      "change": "Metagraph.n is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T78",
       "in_tests": false,
@@ -1763,7 +1764,7 @@
     },
     {
       "action": "Replace `self.metagraph.axons` with `[n.axon for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T79",
       "in_tests": false,
@@ -1784,8 +1785,8 @@
       "tier": "B"
     },
     {
-      "action": "11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
-      "change": "bittensor.subtensor.add_args is bittensor's argparse integration, which 11.1.0 removed.",
+      "action": "11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
+      "change": "bittensor.subtensor.add_args is bittensor's argparse integration, which 11.3 removed.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T80",
       "in_tests": false,
@@ -1806,8 +1807,8 @@
       "tier": "C"
     },
     {
-      "action": "11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
-      "change": "bittensor.wallet.add_args is bittensor's argparse integration, which 11.1.0 removed.",
+      "action": "11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
+      "change": "bittensor.wallet.add_args is bittensor's argparse integration, which 11.3 removed.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T81",
       "in_tests": false,
@@ -1828,8 +1829,8 @@
       "tier": "C"
     },
     {
-      "action": "11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
-      "change": "bittensor.config is a module in 11.1.0 and cannot build an argparse config; the SDK says of Config: \"removed \u2014 the SDK no longer parses CLI args; pass arguments directly\".",
+      "action": "11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
+      "change": "bittensor.config is a module in 11.3 and cannot build an argparse config; the SDK says of Config: \"removed \u2014 the SDK no longer parses CLI args; pass arguments directly\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T82",
       "in_tests": false,
@@ -1850,8 +1851,8 @@
       "tier": "C"
     },
     {
-      "action": "11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
-      "change": "bittensor.config is a module in 11.1.0 and cannot build an argparse config; the SDK says of Config: \"removed \u2014 the SDK no longer parses CLI args; pass arguments directly\".",
+      "action": "11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
+      "change": "bittensor.config is a module in 11.3 and cannot build an argparse config; the SDK says of Config: \"removed \u2014 the SDK no longer parses CLI args; pass arguments directly\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T83",
       "in_tests": false,
@@ -1872,8 +1873,8 @@
       "tier": "C"
     },
     {
-      "action": "11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
-      "change": "bittensor.wallet.add_args is bittensor's argparse integration, which 11.1.0 removed.",
+      "action": "11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
+      "change": "bittensor.wallet.add_args is bittensor's argparse integration, which 11.3 removed.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T84",
       "in_tests": false,
@@ -1894,8 +1895,8 @@
       "tier": "C"
     },
     {
-      "action": "11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
-      "change": "bittensor.subtensor.add_args is bittensor's argparse integration, which 11.1.0 removed.",
+      "action": "11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
+      "change": "bittensor.subtensor.add_args is bittensor's argparse integration, which 11.3 removed.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T85",
       "in_tests": false,
@@ -1916,8 +1917,8 @@
       "tier": "C"
     },
     {
-      "action": "11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
-      "change": "bittensor.config is a module in 11.1.0 and cannot build an argparse config; the SDK says of Config: \"removed \u2014 the SDK no longer parses CLI args; pass arguments directly\".",
+      "action": "11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.",
+      "change": "bittensor.config is a module in 11.3 and cannot build an argparse config; the SDK says of Config: \"removed \u2014 the SDK no longer parses CLI args; pass arguments directly\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T86",
       "in_tests": false,
@@ -1939,7 +1940,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T87",
       "in_tests": false,
@@ -1961,7 +1962,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T88",
       "in_tests": false,
@@ -1983,7 +1984,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T89",
       "in_tests": false,
@@ -2049,7 +2050,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T92",
       "in_tests": false,
@@ -2071,7 +2072,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T93",
       "in_tests": false,
@@ -2093,7 +2094,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T94",
       "in_tests": false,
@@ -2115,7 +2116,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T95",
       "in_tests": false,
@@ -2137,7 +2138,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T96",
       "in_tests": false,
@@ -2159,7 +2160,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T97",
       "in_tests": false,
@@ -2181,7 +2182,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T98",
       "in_tests": false,
@@ -2203,7 +2204,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T99",
       "in_tests": false,
@@ -2225,7 +2226,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T100",
       "in_tests": false,
@@ -2247,7 +2248,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T101",
       "in_tests": false,
@@ -2269,7 +2270,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T102",
       "in_tests": false,
@@ -2291,7 +2292,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T103",
       "in_tests": false,
@@ -2313,7 +2314,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T104",
       "in_tests": false,
@@ -2335,7 +2336,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T105",
       "in_tests": false,
@@ -2357,7 +2358,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T106",
       "in_tests": false,
@@ -2379,7 +2380,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T107",
       "in_tests": false,
@@ -2401,7 +2402,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T108",
       "in_tests": false,
@@ -2423,7 +2424,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T109",
       "in_tests": false,
@@ -2445,7 +2446,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T110",
       "in_tests": false,
@@ -2467,7 +2468,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T111",
       "in_tests": false,
@@ -2489,7 +2490,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T112",
       "in_tests": false,
@@ -2511,7 +2512,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T113",
       "in_tests": false,
@@ -2533,7 +2534,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T114",
       "in_tests": false,
@@ -2555,7 +2556,7 @@
     },
     {
       "action": "bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f\"{prefix} - {message}\").",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T115",
       "in_tests": false,
@@ -2577,7 +2578,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T116",
       "in_tests": false,
@@ -2599,7 +2600,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T117",
       "in_tests": false,
@@ -2621,7 +2622,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T118",
       "in_tests": false,
@@ -2643,7 +2644,7 @@
     },
     {
       "action": "Stop loading protocol here. Its Synapses have no generated replacement: port what this file uses from them by hand. Move anything else this file takes from docs/stream_tutorial/protocol.py into a module that stays.",
-      "change": "bittensor 11.1.0 has no Synapse, so docs/stream_tutorial/protocol.py (which defines StreamPrompting) fails when it is imported; this file loads it (line 5).",
+      "change": "bittensor 11.3 has no Synapse, so docs/stream_tutorial/protocol.py (which defines StreamPrompting) fails when it is imported; this file loads it (line 5).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T119",
       "in_tests": false,
@@ -2665,7 +2666,7 @@
     },
     {
       "action": "Stop loading protocol here. Its Synapses have no generated replacement: port what this file uses from them by hand. Move anything else this file takes from docs/stream_tutorial/protocol.py into a module that stays.",
-      "change": "bittensor 11.1.0 has no Synapse, so docs/stream_tutorial/protocol.py (which defines StreamPrompting) fails when it is imported; this file loads it (line 15).",
+      "change": "bittensor 11.3 has no Synapse, so docs/stream_tutorial/protocol.py (which defines StreamPrompting) fails when it is imported; this file loads it (line 15).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T120",
       "in_tests": false,
@@ -2687,7 +2688,7 @@
     },
     {
       "action": "Delete class StreamPrompting once your own streaming route replaces it (its streaming task) and nothing imports it any more.",
-      "change": "bittensor 11.1.0 has no Synapse: class StreamPrompting fails as soon as its module is imported.",
+      "change": "bittensor 11.3 has no Synapse: class StreamPrompting fails as soon as its module is imported.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T121",
       "in_tests": false,
@@ -2709,7 +2710,7 @@
     },
     {
       "action": "Stop loading template.protocol here. Use the generated replacements: the DummyRequest/DummyResponse models from template/protocol_v11.py, query_dummy from template/protocol_v11_client.py, and Handlers and check_caller from template/protocol_v11_server.py. Move anything else this file takes from template/protocol.py into a module that stays.",
-      "change": "bittensor 11.1.0 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (lines 49, 50, 69, 132).",
+      "change": "bittensor 11.3 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (lines 49, 50, 69, 132).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T122",
       "in_tests": false,
@@ -2731,7 +2732,7 @@
     },
     {
       "action": "Remove this import of .protocol: Python runs template/__init__.py before any module of the package, template/protocol_v11.py, template/protocol_v11_server.py, template/protocol_v11_client.py included, so while it imports template/protocol.py nothing in the package imports under bittensor 11. Where other code reads the Synapse classes from the package, import the generated models there instead.",
-      "change": "bittensor 11.1.0 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this package imports it (line 31).",
+      "change": "bittensor 11.3 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this package imports it (line 31).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T123",
       "in_tests": false,
@@ -2753,7 +2754,7 @@
     },
     {
       "action": "Stop loading template.protocol here. Use the generated replacements: the DummyRequest/DummyResponse models from template/protocol_v11.py, query_dummy from template/protocol_v11_client.py, and Handlers and check_caller from template/protocol_v11_server.py. Move anything else this file takes from template/protocol.py into a module that stays.",
-      "change": "bittensor 11.1.0 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 22).",
+      "change": "bittensor 11.3 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 22).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T124",
       "in_tests": false,
@@ -2774,8 +2775,8 @@
       "tier": null
     },
     {
-      "action": "11.1.0 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
-      "change": "bittensor.Synapse is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "action": "11.3 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
+      "change": "bittensor.Synapse is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T125",
       "in_tests": false,
@@ -2790,14 +2791,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
+      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, expected_crypto_type, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
       "snippet": "bt.Synapse(),  # TODO: potentially get the synapses available back?",
       "target": "bittensor.http_auth.verify",
       "tier": "C"
     },
     {
-      "action": "11.1.0 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
-      "change": "bittensor.Synapse is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "action": "11.3 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
+      "change": "bittensor.Synapse is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T126",
       "in_tests": false,
@@ -2812,14 +2813,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
+      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, expected_crypto_type, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
       "snippet": "async def forward(self, synapse: bt.Synapse) -> bt.Synapse:",
       "target": "bittensor.http_auth.verify",
       "tier": "C"
     },
     {
-      "action": "11.1.0 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
-      "change": "bittensor.Synapse is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "action": "11.3 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
+      "change": "bittensor.Synapse is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T127",
       "in_tests": false,
@@ -2834,14 +2835,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
+      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, expected_crypto_type, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
       "snippet": "async def forward(self, synapse: bt.Synapse) -> bt.Synapse:",
       "target": "bittensor.http_auth.verify",
       "tier": "C"
     },
     {
-      "action": "11.1.0 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
-      "change": "bittensor.Synapse is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "action": "11.3 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
+      "change": "bittensor.Synapse is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T128",
       "in_tests": false,
@@ -2856,14 +2857,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
+      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, expected_crypto_type, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
       "snippet": "synapse: bt.Synapse = bt.Synapse(),",
       "target": "bittensor.http_auth.verify",
       "tier": "C"
     },
     {
-      "action": "11.1.0 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
-      "change": "bittensor.Synapse is not in 11.1.0; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
+      "action": "11.3 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).",
+      "change": "bittensor.Synapse is not in 11.3; the SDK says: \"v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T129",
       "in_tests": false,
@@ -2878,14 +2879,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
+      "signature": "bittensor.http_auth.verify(headers, body, *, method, path, self_hotkey_ss58, expected_crypto_type, max_age, allowed_skew, require_receiver, nonce_store, now_ns)",
       "snippet": "synapse: bt.Synapse = bt.Synapse(),",
       "target": "bittensor.http_auth.verify",
       "tier": "C"
     },
     {
       "action": "Delete class Dummy once DummyRequest and DummyResponse in template/protocol_v11.py, Handlers.dummy in template/protocol_v11_server.py and query_dummy in template/protocol_v11_client.py replace it and nothing imports it any more (the retire-import tasks). Delete the module when nothing in it is still used.",
-      "change": "bittensor 11.1.0 has no Synapse: class Dummy fails as soon as its module is imported.",
+      "change": "bittensor 11.3 has no Synapse: class Dummy fails as soon as its module is imported.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T130",
       "in_tests": false,
@@ -2907,7 +2908,7 @@
     },
     {
       "action": "Stop loading template.protocol here. Use the generated replacements: the DummyRequest/DummyResponse models from template/protocol_v11.py, query_dummy from template/protocol_v11_client.py, and Handlers and check_caller from template/protocol_v11_server.py. Move anything else this file takes from template/protocol.py into a module that stays.",
-      "change": "bittensor 11.1.0 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 23).",
+      "change": "bittensor 11.3 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 23).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T131",
       "in_tests": false,
@@ -2928,8 +2929,8 @@
       "tier": null
     },
     {
-      "action": "11.1.0 has no mock chain: test against a local node instead.",
-      "change": "bittensor.MockSubtensor is not in 11.1.0; the SDK says: \"removed \u2014 test against a local node instead\".",
+      "action": "11.3 has no mock chain: test against a local node instead.",
+      "change": "bittensor.MockSubtensor is not in 11.3; the SDK says: \"removed \u2014 test against a local node instead\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T132",
       "in_tests": false,
@@ -2950,8 +2951,8 @@
       "tier": "C"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.NeuronInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.NeuronInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T133",
       "in_tests": true,
@@ -2972,8 +2973,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.AxonInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.AxonInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T134",
       "in_tests": true,
@@ -2994,8 +2995,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.PrometheusInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.PrometheusInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T135",
       "in_tests": true,
@@ -3016,8 +3017,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.__ss58_format__ is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.__ss58_format__ is not in bittensor 11.3.16, and not in 10.5.0 either.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T136",
       "in_tests": true,
@@ -3038,8 +3039,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T137",
       "in_tests": true,
@@ -3060,8 +3061,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T138",
       "in_tests": true,
@@ -3082,8 +3083,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T139",
       "in_tests": true,
@@ -3104,8 +3105,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T140",
       "in_tests": true,
@@ -3126,8 +3127,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T141",
       "in_tests": true,
@@ -3148,8 +3149,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T142",
       "in_tests": true,
@@ -3170,8 +3171,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T143",
       "in_tests": true,
@@ -3192,8 +3193,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.NeuronInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.NeuronInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T144",
       "in_tests": true,
@@ -3214,8 +3215,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.AxonInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.AxonInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T145",
       "in_tests": true,
@@ -3236,8 +3237,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.PrometheusInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.PrometheusInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T146",
       "in_tests": true,
@@ -3258,8 +3259,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.NeuronInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.NeuronInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T147",
       "in_tests": true,
@@ -3280,8 +3281,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.NeuronInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.NeuronInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T148",
       "in_tests": true,
@@ -3302,8 +3303,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T149",
       "in_tests": true,
@@ -3324,8 +3325,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.mock is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T150",
       "in_tests": true,
@@ -3346,8 +3347,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.MockWallet is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.MockWallet is not in bittensor 11.3.16, and not in 10.5.0 either.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T151",
       "in_tests": true,
@@ -3369,7 +3370,7 @@
     },
     {
       "action": "Replace `subtensor.neurons(netuid=netuid)` with `subtensor.neurons.all(netuid=netuid, lite=False)`.",
-      "change": "Subtensor.neurons changed in bittensor 11.1.0: it is a namespace of neuron reads, not a method. subtensor.neurons.all(netuid, lite=False) lists the neurons as Neuron records (uid, hotkey, coldkey, active, validator_permit, last_update, total_stake), with the weights and bonds only in .raw; lite=True, the default, leaves them out.",
+      "change": "Subtensor.neurons changed in bittensor 11.3: it is a namespace of neuron reads, not a method. subtensor.neurons.all(netuid, lite=False) lists the neurons as Neuron records (uid, hotkey, coldkey, active, validator_permit, last_update, total_stake), with the weights and bonds only in .raw; lite=True, the default, leaves them out.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T152",
       "in_tests": true,
@@ -3391,7 +3392,7 @@
     },
     {
       "action": "use bittensor.Subtensor.query",
-      "change": "Subtensor.subnet_exists is not in bittensor 11.1.0. 10.x read the NetworksAdded storage item; in 11.1.0 that is bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron count without looking at NetworksAdded.",
+      "change": "Subtensor.subnet_exists is not in bittensor 11.3. 10.x read the NetworksAdded storage item; in 11.3 that is bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron count without looking at NetworksAdded.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T153",
       "in_tests": true,
@@ -3406,14 +3407,14 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.Subtensor.query(item, params, *, block)",
+      "signature": "bittensor.Subtensor.query(item, params, *, block, block_hash)",
       "snippet": "assert subtensor.subnet_exists(netuid)",
       "target": "bittensor.Subtensor.query",
       "tier": "B"
     },
     {
       "action": "Replace `subtensor.chain_endpoint` with `subtensor.endpoint`.",
-      "change": "Subtensor.chain_endpoint is not in bittensor 11.1.0. The URL the client connects to is now endpoint; network still names the network.",
+      "change": "Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T154",
       "in_tests": true,
@@ -3435,7 +3436,7 @@
     },
     {
       "action": "Change the flagged code (lines 23-25) to `subtensor.neurons.uid(netuid=netuid, hotkey_ss58=wallet.hotkey.ss58_address) is not None`.",
-      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.1.0. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
+      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T155",
       "in_tests": true,
@@ -3456,8 +3457,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.NeuronInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.NeuronInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T156",
       "in_tests": true,
@@ -3479,7 +3480,7 @@
     },
     {
       "action": "Change the flagged code (lines 29-31) to `subtensor.neurons.uid(netuid=netuid, hotkey_ss58=neuron.hotkey) is not None`.",
-      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.1.0. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
+      "change": "Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T157",
       "in_tests": true,
@@ -3500,8 +3501,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.AxonInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.AxonInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T158",
       "in_tests": true,
@@ -3522,8 +3523,8 @@
       "tier": "B"
     },
     {
-      "action": "Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.",
-      "change": "bittensor.TerminalInfo is not in bittensor 11.1.0.",
+      "action": "Find the 11.3 replacement for this name, unless a later 11.3 release added it.",
+      "change": "bittensor.TerminalInfo is not in bittensor 11.3.16.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T159",
       "in_tests": true,
@@ -3545,7 +3546,7 @@
     },
     {
       "action": "Stop loading template.protocol here. Use the generated replacements: the DummyRequest/DummyResponse models from template/protocol_v11.py, query_dummy from template/protocol_v11_client.py, and Handlers and check_caller from template/protocol_v11_server.py. Move anything else this file takes from template/protocol.py into a module that stays.",
-      "change": "bittensor 11.1.0 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 27).",
+      "change": "bittensor 11.3 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 27).",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T160",
       "in_tests": true,
@@ -3567,7 +3568,7 @@
     },
     {
       "action": "Replace `self.neuron.metagraph.axons` with `[n.axon for n in self.neuron.metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T161",
       "in_tests": true,
@@ -3589,7 +3590,7 @@
     },
     {
       "action": "Replace `self.metagraph.axons` with `[n.axon for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T162",
       "in_tests": true,
@@ -3611,7 +3612,7 @@
     },
     {
       "action": "Replace `self.metagraph.axons` with `[n.axon for n in self.metagraph.neurons]`.",
-      "change": "Metagraph.axons is not in bittensor 11.1.0.",
+      "change": "Metagraph.axons is not in bittensor 11.3.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T163",
       "in_tests": true,
@@ -3633,7 +3634,7 @@
     },
     {
       "action": "Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.",
-      "change": "bittensor.logging is not in 11.1.0; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
+      "change": "bittensor.logging is not in 11.3; the SDK says: \"use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace\".",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T164",
       "in_tests": true,
@@ -3655,7 +3656,7 @@
     },
     {
       "action": "Declare fastapi (the server), httpx (the client) in requirements.txt, and an ASGI server to run the app, such as uvicorn.",
-      "change": "The generated scaffold imports packages bittensor 11.1.0 does not install: the server is a FastAPI app, the client sends with httpx, the models are pydantic models.",
+      "change": "The generated scaffold imports packages bittensor 11.3 does not install: the server is a FastAPI app, the client sends with httpx, the models are pydantic models.",
       "done_when": "`python3 -m auditor migrate tasks work --baseline before` no longer lists this kind of task at this place (find it by its code: line numbers move), and once no task is left `python3 -m auditor migrate verify work --baseline before` exits 0.",
       "id": "T165",
       "in_tests": false,

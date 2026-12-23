@@ -19,6 +19,10 @@ bittensor package that the baseline did not have: run from the repository it
 would be imported instead of the installed SDK. And with a baseline, a file
 that imports a module the migration deleted fails: the import raises when the
 program runs (retiring the bittensor 10 protocol module is the usual cause).
+
+The adapter's files are this tool's, so none of this looks into them. An adapter that was
+changed, or that an import does not find, fails (``scan.adapter.problems``). A file that logs
+through the adapter needs no standard logging.
 """
 
 from __future__ import annotations
@@ -27,16 +31,19 @@ import ast
 import sys
 import warnings
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from operator import attrgetter
 from pathlib import Path
 
 from auditor.files import MAX_BYTES, Repo, load_repo, posix
 from auditor.model import Evidence, evidence
 from auditor.secrets import safe_snippet
 
+from .adapted import own_code
 from .integrity import IntegrityProblem, check_scaffold, named_kind, patches_http_auth, scaffold_kind, server_routes
 from .logsetup import LoggingSetup, find_logging_setup
+from .notes import needed_imports
 from .scaffold import output_paths, route_names, select_synapses
 from .scan import PACKAGE, Finding, ScanResult, Sdk, _in_tests, load_sdk, scan_repo
 from .synapses import find_protocol
@@ -46,7 +53,7 @@ _LOG_RULES = frozenset({"B-LOG-ARGS", "B-LOG-CONFIG"})  # and every A-LOG-* rule
 _HEAD = 4096  # where a scaffold marker is looked for, whatever the file's size
 _MAX_SCAFFOLD = 16_000_000  # a scaffold file larger than this is reported, not read
 _COPY = ("a copy of bittensor appeared here that the baseline did not have: run from the repository, it is "
-         "imported instead of the installed bittensor 11.1.0, and verify does not check it")
+         "imported instead of the installed bittensor 11.3, and verify does not check it")
 
 
 @dataclass(frozen=True)
@@ -77,7 +84,8 @@ class VerifyResult:
 
     @property
     def exit_code(self) -> int:
-        if self.introduced or self.broken or self.integrity or self.deleted_imports:
+        adapter = self.scan.adapter
+        if self.introduced or self.broken or self.integrity or self.deleted_imports or (adapter and adapter.problems):
             return 2
         return 1 if self.scan.findings or self.logging_missing or self.missing else 0
 
@@ -90,13 +98,15 @@ def verify_repo(path: Path, *, baseline: Path | None = None) -> VerifyResult:
     """Rescan and compile ``path``; with ``baseline``, compare it with the code before."""
     sdk = load_sdk()
     current = scan_repo(path, v10=sdk.v10, v11=sdk.v11)
-    repo = load_repo(path)
+    repo = own_code(load_repo(path))
     vendored = tuple(Path(directory) for directory in current.skipped)
     files = [rel for rel in repo.py_files() if not any(d in rel.parents for d in vendored)]
-    expected = {} if baseline is None else _expected(load_repo(baseline), sdk)
+    old = None if baseline is None else own_code(load_repo(baseline))
+    kept = frozenset(current.adapter.importers if current.adapter is not None else ())
+    expected = {} if old is None else _expected(old, sdk, kept)
     scaffold, integrity, missing = _scaffold(repo, files, expected)
     integrity += _patches(repo, files, {path for path, _kind in scaffold})
-    if baseline is None:
+    if baseline is None or old is None:
         mentions = [rel for rel in files if PACKAGE in (repo.text(rel) or "")]
         return VerifyResult(
             target=str(path),
@@ -110,20 +120,20 @@ def verify_repo(path: Path, *, baseline: Path | None = None) -> VerifyResult:
             integrity=integrity,
         )
     before = scan_repo(baseline, v10=sdk.v10, v11=sdk.v11)
-    integrity += _new_copies(repo, load_repo(baseline), current, before)
-    required = any(_logs_through_bittensor(finding) for finding in before.findings)
+    integrity += _new_copies(repo, old, current, before)
+    required = _left_bittensor_logging(old, repo, before, current)
     return VerifyResult(
         target=str(path),
         baseline=str(baseline),
         scan=current,
         introduced=_introduced(before.findings, current.findings),
-        broken=tuple(_broken(repo, files, load_repo(baseline))),
+        broken=tuple(_broken(repo, files, old)),
         logging=find_logging_setup(repo) if required else None,
         logging_required=required,
         scaffold=scaffold,
         integrity=integrity,
         missing=missing,
-        deleted_imports=deleted_imports(repo, load_repo(baseline)),
+        deleted_imports=deleted_imports(repo, old),
     )
 
 
@@ -279,12 +289,16 @@ def _is_type_checking(test: ast.expr) -> bool:
     return name == "TYPE_CHECKING"
 
 
-def _expected(baseline: Repo, sdk: Sdk) -> dict[str, tuple[str, tuple[str, ...]]]:
-    """{path: (kind, routes)} of every scaffold file ``apply --scaffold`` would generate for the baseline."""
+def _expected(baseline: Repo, sdk: Sdk, kept: frozenset[str]) -> dict[str, tuple[str, tuple[str, ...]]]:
+    """{path: (kind, routes)} of every scaffold file ``apply --scaffold`` would generate for the baseline.
+
+    A protocol in one of the files ``kept`` is still served as it was, by the adapter."""
     groups, _tasks = select_synapses(find_protocol(baseline, sdk))
     there = {posix(rel) for rel in baseline.files}
     expected: dict[str, tuple[str, tuple[str, ...]]] = {}
     for protocol_path, synapses in sorted(groups.items()):
+        if protocol_path in kept:
+            continue
         routes = tuple(route for _synapse, route in route_names(synapses))
         for kind, path in output_paths(protocol_path).items():
             if path not in there:  # a file the baseline had was never generated
@@ -347,21 +361,23 @@ def _new_copies(repo: Repo, baseline: Repo, current: ScanResult, before: ScanRes
 
 
 def _introduced(before: Iterable[Finding], after: Iterable[Finding]) -> tuple[Finding, ...]:
-    """The findings of ``after`` whose ``(path, rule, message)`` count exceeds ``before``'s;
-    of several alike, the later ones."""
-    left = Counter(_key(finding) for finding in before)
-    extra: list[Finding] = []
-    for finding in after:
-        key = _key(finding)
-        if left[key]:
-            left[key] -= 1
-        else:
-            extra.append(finding)
+    """The findings of ``after`` that ``before`` does not have: neither with the same path, rule and
+    message, nor on the same code, as another import can change what a finding says of it."""
+    left, extra = list(before), list(after)
+    for alike in (attrgetter("path", "rule", "message"), attrgetter("path", "code")):
+        left, extra = _beyond(left, extra, alike), _beyond(extra, left, alike)
     return tuple(extra)
 
 
-def _key(finding: Finding) -> tuple[str, str, str]:
-    return (finding.path, finding.rule, finding.message)
+def _beyond(findings: list[Finding], others: list[Finding], alike: Callable[[Finding], object]) -> list[Finding]:
+    """The findings without a counterpart of their own in ``others``; of several alike, the later ones."""
+    count, rest = Counter(map(alike, others)), []
+    for finding in findings:
+        if count[alike(finding)]:
+            count[alike(finding)] -= 1
+        else:
+            rest.append(finding)
+    return rest
 
 
 def _broken(repo: Repo, files: list[Path], baseline: Repo | None) -> Iterable[Evidence]:
@@ -406,5 +422,23 @@ def _read_bytes(path: Path, *, limit: int = MAX_BYTES, whole: bool = True) -> by
         return None
 
 
+def _left_bittensor_logging(old: Repo, new: Repo, before: ScanResult, current: ScanResult) -> bool:
+    """Whether a file that logged through bittensor's logging now logs without it, or partly without it."""
+    kept = current.adapter.loggers if current.adapter is not None else ()
+    logged = {finding.path for finding in before.findings if _logs_through_bittensor(finding)}
+    return any(
+        path not in kept or (_imports_logging(new, path) and not _imports_logging(old, path)) for path in logged
+    )
+
+
 def _logs_through_bittensor(finding: Finding) -> bool:
     return finding.rule.startswith("A-LOG-") or finding.rule in _LOG_RULES
+
+
+def _imports_logging(repo: Repo, path: str) -> bool:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return "logging" in needed_imports(ast.parse(repo.text(Path(path)) or ""))
+    except (SyntaxError, ValueError):
+        return False

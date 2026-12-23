@@ -1,0 +1,103 @@
+# Does code written for bittensor 10 behave the same on bittensor 11.3 with the adapter?
+# Everything here runs with both official SDKs and is compared. No key, no wallet, no secret.
+name: chain-proof
+
+on:
+  push:
+    paths:
+      - ".github/workflows/chain-proof.yml"
+      - "auditor/migrate/adapter/**"
+      - "auditor/migrate/prove.py"
+      - "examples/chain-proof/*.py"
+      - "examples/v10-subnet/**"
+      - "tools/adapter/**"
+  schedule:
+    - cron: "23 4 * * 1"  # every Monday, as bittensor 11.3 gets a new release every few days
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Reads, writes, the example subnet and messages, on the official local chain: with the release
+  # that the tool names, and with the newest one that the requirement it writes allows.
+  local-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["11.3.16", "newest"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the newest release of bittensor 11.3
+        if: matrix.sdk == 'newest'
+        run: |
+          python3 -c "from auditor.migrate.prove import requirements; print(*requirements('11.3.16').values(), sep='\n')" > needs.txt
+          python3 -m venv newest
+          newest/bin/pip install --quiet "bittensor$(python3 -c 'from auditor.migrate.scan import DEP_SPEC; print(DEP_SPEC)')" -r needs.txt
+          echo "NEWEST=--v11-python $PWD/newest/bin/python" >> "$GITHUB_ENV"
+      - name: Do everything with both SDKs and compare
+        run: python3 examples/chain-proof/run.py --docker --report report $NEWEST
+      - name: Show the report
+        if: always()
+        run: |
+          cat report/chain-proof.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::chain-proof.json"
+          cat report/chain-proof.json
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: chain-proof-${{ matrix.sdk }}
+          path: report
+
+  # The adapter files are built from the official wheel, and work on every Python that both SDKs support.
+  every-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: |
+            ${{ matrix.python }}
+            3.12
+      - name: The adapter files are what the official wheel and our templates give
+        run: |
+          python3 -m pip download --quiet --no-deps --only-binary :all: --dest wheel bittensor==10.5.0
+          python3 tools/adapter/build.py wheel/bittensor-10.5.0-py3-none-any.whl --check
+      - name: Tests of the adapter files, with no package installed
+        run: python${{ matrix.python }} -m unittest tests.test_migrate_adapter.AdapterAtWorkTests
+      - name: Amounts, keys, wallets, logging, helpers and messages with both SDKs
+        run: |
+          python3 -c "from auditor.migrate.prove import requirements; print(*requirements('11.3.16').values(), sep='\n')" > needs.txt
+          python${{ matrix.python }} -m venv v10 && v10/bin/pip install --quiet bittensor==10.5.0 &
+          python${{ matrix.python }} -m venv v11 && v11/bin/pip install --quiet bittensor==11.3.16 -r needs.txt
+          wait
+          python3 -m auditor migrate prove --no-chain --all --v10-python v10/bin/python --v11-python v11/bin/python
+
+  # Reads on the main network. Its public nodes may be busy, so a failure here does not fail the run.
+  main-network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Ask both SDKs about subnet 1 at one block
+        run: python3 -m auditor migrate prove --network finney --netuid 1 --client both | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Read every storage item, constant and type of the main network with both
+        if: always()
+        run: python3 examples/chain-proof/raw.py --network finney --entries 2 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

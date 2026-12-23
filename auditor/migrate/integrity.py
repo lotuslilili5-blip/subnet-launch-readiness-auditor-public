@@ -1,6 +1,6 @@
 """Check that scaffold routes verify first and scaffold clients sign what they send.
 
-``migrate apply --scaffold`` writes files marked ``# slra-scaffold/1 <kind> from
+``migrate apply --scaffold`` writes files marked ``# slra-scaffold/2 <kind> from
 <path>``. A route in a server file is safe only while nothing touches the request
 before ``bittensor.http_auth.verify`` has accepted its raw body, and a client
 only works with such a route while it signs exactly the bytes it sends, bound to
@@ -40,7 +40,7 @@ from dataclasses import dataclass
 
 from auditor.secrets import safe_snippet
 
-MARKER_RE = re.compile(r"^# slra-scaffold/1 (models|server|client) from ")
+MARKER_RE = re.compile(r"^# slra-scaffold/([12]) (models|server|client) from ")
 NAMED_KINDS = (("_v11_server.py", "server"), ("_v11_client.py", "client"))
 VERIFY = "bittensor.http_auth.verify"
 SIGN = "bittensor.http_auth.sign"
@@ -58,6 +58,7 @@ _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 ROUTER_NAMES = frozenset({
     "bittensor", "pydantic", "check_caller", "create_router", "create_app", "publish_endpoint",
     "handlers", "store", "router", "nonce_store", "get_metagraph", "hotkey_ss58", "require_validator_permit",
+    "schemes", "sender_crypto_types",
 })
 # what the names the generated routes and create_app use must be
 PINNED_IMPORTS = {
@@ -96,10 +97,12 @@ ROUTER_SIGNATURE = (
     "    handlers: Handlers,\n"
     "    nonce_store: Optional[bittensor.http_auth.NonceStore] = None,\n"
     "    require_validator_permit: bool = True,\n"
+    "    sender_crypto_types: Optional[Mapping[str, int]] = None,\n"
     ") -> APIRouter:\n"
 )
 ROUTER_SETUP = (
     "    store = nonce_store if nonce_store is not None else bittensor.http_auth.InMemoryNonceStore()\n"
+    "    schemes = sender_crypto_types if sender_crypto_types is not None else {}\n"
     "    router = APIRouter()\n"
 )
 ROUTER_RETURN = "    return router\n"
@@ -123,13 +126,17 @@ def route_source(route: str, model: str) -> str:
         f'    @router.post("/{route}")\n'
         f"    async def {route_function(route)}(request: Request) -> Response:\n"
         "        raw = await request.body()\n"
+        "        headers = {name.lower(): value for name, value in request.headers.items()}\n"
         "        try:\n"
         "            caller = bittensor.http_auth.verify(\n"
-        "                request.headers,\n"
+        "                headers,\n"
         "                raw,\n"
         '                method="POST",\n'
         f'                path="/{route}",\n'
         "                self_hotkey_ss58=hotkey_ss58,\n"
+        "                expected_crypto_type=schemes.get(\n"
+        '                    headers.get("x-bittensor-hotkey", ""), bittensor.CRYPTO_SR25519\n'
+        "                ),\n"
         "                nonce_store=store,\n"
         "            )\n"
         "        except bittensor.http_auth.AuthError as error:\n"
@@ -159,8 +166,14 @@ def scaffold_kind(text: str) -> str | None:
     for line in text.lstrip("\ufeff").splitlines()[:3]:
         match = MARKER_RE.match(line)
         if match:
-            return match.group(1)
+            return match.group(2)
     return None
+
+
+def _made_for_11_1(text: str) -> bool:
+    """A server marked ``slra-scaffold/1``: its routes name no signature scheme."""
+    matches = (MARKER_RE.match(line) for line in text.lstrip("\ufeff").splitlines()[:3])
+    return any(match and match.groups() == ("1", "server") for match in matches)
 
 
 def named_kind(path: str) -> str | None:
@@ -178,10 +191,15 @@ def check_scaffold(path: str, data: bytes | str, *, kind: str | None = None) -> 
     """
     if isinstance(data, str):
         data = data.encode("utf-8")
-    marked = scaffold_kind(data[:4096].decode("utf-8", errors="replace"))
-    kind = kind or marked or named_kind(path)
+    head = data[:4096].decode("utf-8", errors="replace")
+    kind = kind or scaffold_kind(head) or named_kind(path)
     if kind is None:
         return []
+    if _made_for_11_1(head):
+        return [IntegrityProblem(path, 1, (
+            "was generated for bittensor 11.1: bittensor 11.3 refuses every request its routes check, because they "
+            "do not say which signature scheme the server trusts. Keep your own changes (check_caller, handlers), "
+            "delete the file and generate it again with `migrate apply --scaffold`"))]
     cookie = _coding(data)
     if cookie is not None:
         line, name = cookie

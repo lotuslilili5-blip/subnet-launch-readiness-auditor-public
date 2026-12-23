@@ -82,7 +82,7 @@ class ModelsTests(unittest.TestCase):
         self.assertEqual(generated.kind, "models")
         self.assertEqual(generated.source, "template/protocol.py")
         text = generated.text
-        self.assertEqual(text.splitlines()[0], "# slra-scaffold/1 models from template/protocol.py")
+        self.assertEqual(text.splitlines()[0], "# slra-scaffold/2 models from template/protocol.py")
         self.assertIn("For Dummy, the validator sends a DummyRequest and the miner answers with a", " ".join(text.split()))
         self.assertIn("import pydantic\n", text)
         self.assertIn("import typing\n", text)
@@ -346,7 +346,7 @@ class ServerClientTests(unittest.TestCase):
         self.assertEqual((server.path, server.kind, server.source),
                          ("template/protocol_v11_server.py", "server", "template/protocol.py"))
         text = server.text
-        self.assertEqual(text.splitlines()[0], "# slra-scaffold/1 server from template/protocol.py")
+        self.assertEqual(text.splitlines()[0], "# slra-scaffold/2 server from template/protocol.py")
         self.assertIn('    @router.post("/dummy")\n    async def dummy(request: Request) -> Response:\n', text)
         order_of(self, text, [
             "raw = await request.body()",
@@ -357,10 +357,14 @@ class ServerClientTests(unittest.TestCase):
             'return Response(result.model_dump_json(), media_type="application/json")',
         ])
         verify = text[text.index("bittensor.http_auth.verify("):]
-        verify = verify[:verify.index(")")]
-        for argument in ("request.headers", "raw", 'method="POST"', 'path="/dummy"',
-                         "self_hotkey_ss58=hotkey_ss58", "nonce_store=store"):
+        verify = verify[:verify.index("            )\n")]
+        for argument in ("headers,", "raw", 'method="POST"', 'path="/dummy"',
+                         "self_hotkey_ss58=hotkey_ss58", "expected_crypto_type=", "nonce_store=store"):
             self.assertIn(argument, verify)
+        # 11.3: the scheme comes from the server's own mapping, for the hotkey verify reads
+        self.assertIn('schemes.get(\n                    headers.get("x-bittensor-hotkey", ""), '
+                      "bittensor.CRYPTO_SR25519\n", verify)
+        self.assertIn("    sender_crypto_types: Optional[Mapping[str, int]] = None,\n", text)
         self.assertNotIn("require_receiver", text)
         self.assertIn("except bittensor.http_auth.AuthError as error:", text)
         self.assertIn("status_code=401", text)
@@ -383,7 +387,7 @@ class ServerClientTests(unittest.TestCase):
         _server, client = out["template/protocol.py"]
         self.assertEqual((client.path, client.kind), ("template/protocol_v11_client.py", "client"))
         text = client.text
-        self.assertEqual(text.splitlines()[0], "# slra-scaffold/1 client from template/protocol.py")
+        self.assertEqual(text.splitlines()[0], "# slra-scaffold/2 client from template/protocol.py")
         self.assertIn("DEFAULT_TIMEOUT = 12.0\n", text)
         self.assertIn("async def query_dummy(\n", text)
         self.assertIn("-> list[Optional[DummyResponse]]:", text)

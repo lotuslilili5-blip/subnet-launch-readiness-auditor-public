@@ -193,7 +193,6 @@ class SdkIndexTests(unittest.TestCase):
         idx = self.index()
         self.assertIsNone(idx.resolve("bittensor.Missing"))
         self.assertIsNone(idx.resolve("bittensor._NOTE"))
-        self.assertIsNone(idx.resolve("bittensor.cli.cmd.hidden"))
         self.assertEqual(
             idx.resolve("bittensor.Key"),
             Symbol("bittensor.Key", "external", None, "ext_pkg.Key"),
@@ -285,7 +284,7 @@ class SdkIndexTests(unittest.TestCase):
                 main([str(self.wheel), "--version", "0.0.1", "--out", str(out)]), 3
             )
             self.assertEqual(
-                main([str(self.wheel), "--version", "11.1.0", "--out", str(out)]), 3
+                main([str(self.wheel), "--version", "11.3.16", "--out", str(out)]), 3
             )
         self.assertFalse(out.exists())
         self.assertIn("0.0.1", err.getvalue())
@@ -366,6 +365,34 @@ class DynamicExportTests(unittest.TestCase):
         self.assertEqual(idx.resolve("bittensor.keys.Wallet").kind, "dynamic")
         self.assertEqual(idx.resolve("bittensor.keys.Wallet.anything").kind, "dynamic")
         self.assertIsNone(idx.resolve("bittensor.intents.Nope"))
+
+    def test_a_package_left_out_of_the_index_is_there_with_names_it_does_not_know(self) -> None:
+        idx = SdkIndex.from_dict(self.build({**DYNAMIC_WHEEL, "bittensor/cli/app.py": "def main(): pass\n"}))
+        self.assertTrue(idx.is_module("bittensor.cli"))
+        self.assertEqual(idx.resolve("bittensor.cli.app.main").kind, "dynamic")
+        self.assertIsNone(SdkIndex.from_dict(self.build(DYNAMIC_WHEEL)).resolve("bittensor.cli"))
+
+    def test_names_that_one_assignment_unpacks(self) -> None:
+        code = "A, (B, *C) = range(9), [1, 2]\n(D, E) = f()\nclass K:\n    LOW, HIGH = 1, 2\n    M, N = f()\n"
+        idx = SdkIndex.from_dict(self.build({**DYNAMIC_WHEEL, "bittensor/slots.py": code}))
+        for name in ("A", "B", "C", "D", "E", "K.LOW", "K.HIGH", "K.M", "K.N"):
+            with self.subTest(name):
+                self.assertEqual(idx.resolve(f"bittensor.slots.{name}").kind, "attribute")
+
+    def test_a_class_with_a_base_from_elsewhere_has_members_the_index_does_not_know(self) -> None:
+        code = (
+            "import abc\nfrom abc import ABC\nfrom typing import Generic, Protocol, TypeVar\nfrom pydantic import BaseModel\n"
+            "T = TypeVar('T')\n"
+            "class Failure(Exception): pass\nclass Late(Failure): pass\nclass Model(BaseModel): pass\n"
+            "class Plain: pass\nclass Old(object): pass\nclass Shape(ABC, Generic[T]): pass\nclass Kind(Protocol[T]): pass\n"
+            "class Meta(abc.ABC): pass\nclass Child(Plain, Old): pass\n"
+        )
+        idx = SdkIndex.from_dict(json.loads(dumps(self.build({**DYNAMIC_WHEEL, "bittensor/kinds.py": code}))))
+        inherits = {
+            name: idx.inherits_unknown(f"bittensor.kinds.{name}")
+            for name in ("Failure", "Late", "Model", "Plain", "Old", "Shape", "Kind", "Meta", "Child")
+        }
+        self.assertEqual({name for name, unknown in inherits.items() if unknown}, {"Failure", "Late", "Model"})
 
     def test_unmodelled_globals_update_is_refused(self) -> None:
         files = {**DYNAMIC_WHEEL, "bittensor/keys.py": "globals().update({'X': 1})\n"}

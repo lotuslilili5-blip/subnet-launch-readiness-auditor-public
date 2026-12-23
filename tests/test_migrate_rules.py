@@ -26,7 +26,7 @@ from auditor.migrate.sdkindex import DATA_DIR, SdkIndex
 from auditor.secrets import safe_snippet
 
 IDX10 = SdkIndex.load("10.5.0")
-IDX11 = SdkIndex.load("11.1.0")
+IDX11 = SdkIndex.load("11.3.16")
 
 MUST_HAVE = (
     "metagraph get_current_block set_weights get_uid_for_hotkey_on_subnet get_commitment "
@@ -105,7 +105,7 @@ class RuleCatalogueTests(unittest.TestCase):
             self.assertIn(rule_id, RULES, name)
 
     def test_wallet_symbols_resolve(self) -> None:
-        # bittensor_wallet names map to an 11.1.0 path, or to no single path and a note
+        # bittensor_wallet names map to an 11.3 path, or to no single path and a note
         for old, (new, note) in WALLET_SYMBOLS.items():
             self.assertTrue(old.startswith(f"{WALLET_PACKAGE}."), old)
             if new is None:

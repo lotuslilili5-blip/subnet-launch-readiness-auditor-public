@@ -1,17 +1,24 @@
 {
-  "schema": "slra-real-subnets/1",
+  "schema": "slra-real-subnets/2",
   "meta": {
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "python": "3.13.18",
-    "platform": "Linux-6.18.44-fc-v4990-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "cpus": 4,
-    "auditor_tree": "447d5d3c142e72d3d704c7984df3ff7e2a21d929",
-    "commands": [
-      "python3 -m auditor migrate scan work --json",
-      "python3 -m auditor migrate apply work --write --force --scaffold --json",
-      "python3 -m auditor migrate verify work --baseline before --json",
-      "python3 -m auditor migrate tasks work --baseline before --json"
-    ]
+    "auditor_tree": "bbca2bc990a36cc853ce9e86fd8b3b6884e6669d",
+    "commands": {
+      "adapter": [
+        "python3 -m auditor migrate apply adapter --adapter --write --force --json",
+        "python3 -m auditor migrate verify adapter --baseline before --json",
+        "python3 -m auditor migrate tasks adapter --baseline before --json"
+      ],
+      "work": [
+        "python3 -m auditor migrate scan work --json",
+        "python3 -m auditor migrate apply work --write --force --scaffold --json",
+        "python3 -m auditor migrate verify work --baseline before --json",
+        "python3 -m auditor migrate tasks work --baseline before --json"
+      ]
+    }
   },
   "rows": [
     {
@@ -52,11 +59,22 @@
         "tests": 33
       },
       "seconds": {
-        "scan": 0.4,
+        "scan": 0.5,
         "apply": 0.8,
         "verify": 0.7,
-        "tasks": 0.9,
-        "total": 2.7
+        "tasks": 1.1,
+        "total": 3.1
+      },
+      "adapter": {
+        "findings": 18,
+        "files": 21,
+        "lines": 27,
+        "copies": 4,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 1,
+        "tasks": 18,
+        "seconds": 2.6
       },
       "error": null
     },
@@ -97,11 +115,22 @@
         "tests": 31
       },
       "seconds": {
-        "scan": 1.1,
-        "apply": 3.8,
-        "verify": 4.1,
-        "tasks": 3.5,
-        "total": 12.5
+        "scan": 1.6,
+        "apply": 4.4,
+        "verify": 4.3,
+        "tasks": 5.1,
+        "total": 15.4
+      },
+      "adapter": {
+        "findings": 3,
+        "files": 49,
+        "lines": 52,
+        "copies": 2,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 1,
+        "tasks": 3,
+        "seconds": 11.1
       },
       "error": null
     },
@@ -110,15 +139,15 @@
       "repo": "https://github.com/backend-developers-ltd/ComputeHorde",
       "commit": "be61dabafe5875014fd3a0f59aec9242629a6497",
       "note": "Subnet 12 (ComputeHorde).",
-      "findings": 116,
+      "findings": 103,
       "by_tier": {
         "A": 3,
-        "B": 112,
+        "B": 99,
         "C": 1,
         "U": 0
       },
       "files_scanned": 687,
-      "files_with_findings": 47,
+      "files_with_findings": 41,
       "rewritten": 1,
       "rewritten_by_rule": {
         "A-BLOCK": 1
@@ -128,20 +157,31 @@
       "introduced": 0,
       "broken": 0,
       "verify_exit": 1,
-      "tasks": 115,
-      "task_files": 47,
+      "tasks": 102,
+      "task_files": 41,
       "tasks_by_phase": {
-        "chain": 66,
-        "dependencies": 13,
+        "chain": 56,
+        "dependencies": 11,
         "server": 1,
-        "tests": 35
+        "tests": 34
       },
       "seconds": {
-        "scan": 2.1,
-        "apply": 1.9,
-        "verify": 3.8,
-        "tasks": 4.0,
-        "total": 11.8
+        "scan": 3.8,
+        "apply": 2.6,
+        "verify": 5.0,
+        "tasks": 5.7,
+        "total": 17.1
+      },
+      "adapter": {
+        "findings": 35,
+        "files": 23,
+        "lines": 32,
+        "copies": 4,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 1,
+        "tasks": 35,
+        "seconds": 18.3
       },
       "error": null
     },
@@ -150,15 +190,15 @@
       "repo": "https://github.com/macrocosm-os/apex",
       "commit": "1ca51f65e3de62c060d47185c465f3e76d9503c6",
       "note": "Subnet 1 (Apex). Also measured by other v11 tools.",
-      "findings": 27,
+      "findings": 25,
       "by_tier": {
         "A": 2,
-        "B": 25,
+        "B": 23,
         "C": 0,
         "U": 0
       },
       "files_scanned": 105,
-      "files_with_findings": 10,
+      "files_with_findings": 8,
       "rewritten": 0,
       "rewritten_by_rule": {},
       "files_changed": 0,
@@ -166,18 +206,29 @@
       "introduced": 0,
       "broken": 0,
       "verify_exit": 1,
-      "tasks": 27,
-      "task_files": 10,
+      "tasks": 25,
+      "task_files": 8,
       "tasks_by_phase": {
-        "chain": 23,
-        "dependencies": 4
+        "chain": 22,
+        "dependencies": 3
       },
       "seconds": {
-        "scan": 0.6,
-        "apply": 0.5,
-        "verify": 1.0,
-        "tasks": 0.8,
-        "total": 2.9
+        "scan": 0.9,
+        "apply": 1.0,
+        "verify": 1.2,
+        "tasks": 1.2,
+        "total": 4.3
+      },
+      "adapter": {
+        "findings": 4,
+        "files": 5,
+        "lines": 9,
+        "copies": 1,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 1,
+        "tasks": 4,
+        "seconds": 4.6
       },
       "error": null
     },
@@ -210,10 +261,21 @@
       },
       "seconds": {
         "scan": 0.3,
-        "apply": 0.2,
-        "verify": 0.2,
-        "tasks": 0.2,
-        "total": 0.9
+        "apply": 0.4,
+        "verify": 0.5,
+        "tasks": 0.5,
+        "total": 1.7
+      },
+      "adapter": {
+        "findings": 0,
+        "files": 2,
+        "lines": 6,
+        "copies": 1,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 0,
+        "tasks": 0,
+        "seconds": 1.9
       },
       "error": null
     },
@@ -222,10 +284,10 @@
       "repo": "https://github.com/ridgesai/ridges",
       "commit": "0dbb41169fbb2555c7abe2c08c48fb6b9c968d80",
       "note": "Subnet 62 (Ridges).",
-      "findings": 72,
+      "findings": 71,
       "by_tier": {
         "A": 2,
-        "B": 70,
+        "B": 69,
         "C": 0,
         "U": 0
       },
@@ -238,20 +300,31 @@
       "introduced": 0,
       "broken": 0,
       "verify_exit": 1,
-      "tasks": 72,
+      "tasks": 71,
       "task_files": 23,
       "tasks_by_phase": {
         "chain": 43,
         "dependencies": 2,
         "logging": 2,
-        "tests": 25
+        "tests": 24
       },
       "seconds": {
-        "scan": 2.4,
-        "apply": 2.1,
-        "verify": 5.9,
-        "tasks": 5.1,
-        "total": 15.5
+        "scan": 3.6,
+        "apply": 3.0,
+        "verify": 8.4,
+        "tasks": 8.6,
+        "total": 23.6
+      },
+      "adapter": {
+        "findings": 7,
+        "files": 22,
+        "lines": 31,
+        "copies": 1,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 1,
+        "tasks": 7,
+        "seconds": 16.7
       },
       "error": null
     },
@@ -281,10 +354,21 @@
       "tasks_by_phase": {},
       "seconds": {
         "scan": 5.1,
-        "apply": 5.7,
-        "verify": 9.3,
-        "tasks": 9.8,
-        "total": 30.0
+        "apply": 6.6,
+        "verify": 12.7,
+        "tasks": 12.8,
+        "total": 37.2
+      },
+      "adapter": {
+        "findings": 0,
+        "files": 0,
+        "lines": 0,
+        "copies": 0,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 0,
+        "tasks": 0,
+        "seconds": 29.4
       },
       "error": null
     },
@@ -292,16 +376,16 @@
       "name": "desearch",
       "repo": "https://github.com/Datura-ai/desearch",
       "commit": "dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff",
-      "note": "Subnet 22 (Desearch).",
-      "findings": 1,
+      "note": "Subnet 22 (Desearch). It asks for bittensor 11.1 already, so the adapter leaves it as it is.",
+      "findings": 2,
       "by_tier": {
-        "A": 0,
+        "A": 1,
         "B": 1,
         "C": 0,
         "U": 0
       },
       "files_scanned": 101,
-      "files_with_findings": 1,
+      "files_with_findings": 2,
       "rewritten": 0,
       "rewritten_by_rule": {},
       "files_changed": 0,
@@ -309,17 +393,29 @@
       "introduced": 0,
       "broken": 0,
       "verify_exit": 1,
-      "tasks": 1,
-      "task_files": 1,
+      "tasks": 2,
+      "task_files": 2,
       "tasks_by_phase": {
-        "chain": 1
+        "chain": 1,
+        "dependencies": 1
       },
       "seconds": {
-        "scan": 0.9,
-        "apply": 1.1,
-        "verify": 1.8,
-        "tasks": 2.2,
-        "total": 6.1
+        "scan": 1.5,
+        "apply": 1.7,
+        "verify": 2.9,
+        "tasks": 2.8,
+        "total": 8.9
+      },
+      "adapter": {
+        "findings": 2,
+        "files": 0,
+        "lines": 0,
+        "copies": 0,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 1,
+        "tasks": 2,
+        "seconds": 6.8
       },
       "error": null
     },
@@ -358,29 +454,52 @@
         "server": 2
       },
       "seconds": {
-        "scan": 1.7,
-        "apply": 5.1,
-        "verify": 3.8,
-        "tasks": 3.7,
-        "total": 14.2
+        "scan": 1.8,
+        "apply": 6.9,
+        "verify": 4.1,
+        "tasks": 5.2,
+        "total": 18.0
+      },
+      "adapter": {
+        "findings": 7,
+        "files": 54,
+        "lines": 63,
+        "copies": 3,
+        "introduced": 0,
+        "broken": 0,
+        "verify_exit": 1,
+        "tasks": 7,
+        "seconds": 13.9
       },
       "error": null
     }
   ],
   "totals": {
-    "findings": 2309,
+    "findings": 2294,
     "rewritten": 1706,
     "scaffold_files": 6,
     "introduced": 0,
     "broken": 0,
-    "tasks": 658,
-    "seconds": 96.6,
-    "automatic_share": 0.739,
+    "tasks": 643,
+    "seconds": 129.3,
+    "automatic_share": 0.744,
     "rewritten_by_rule": {
       "A-BLOCK": 1,
       "A-LOG-CALL": 1555,
       "A-LOG-LEVEL": 150
     },
-    "logging_rewrites": 1705
+    "logging_rewrites": 1705,
+    "adapter": {
+      "findings": 76,
+      "files": 176,
+      "lines": 220,
+      "copies": 16,
+      "introduced": 0,
+      "broken": 0,
+      "tasks": 76,
+      "seconds": 105.3,
+      "gone": 2218,
+      "gone_share": 0.967
+    }
   }
 }

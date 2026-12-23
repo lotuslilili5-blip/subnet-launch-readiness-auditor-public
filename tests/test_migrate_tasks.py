@@ -1,11 +1,13 @@
 """`migrate tasks`: the task list built from findings, verify results and the scaffold. Offline."""
 
+import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 from auditor.migrate.apply import apply_repo
+from auditor.migrate.report import tasks_to_json, tasks_to_markdown
 from auditor.migrate.tasks import PHASES, build_tasks
 
 from tests.test_migrate_synapses import TEMPLATE
@@ -43,9 +45,9 @@ class FindingTaskTests(_Repos):
         [task] = tasks.tasks
         self.assertEqual((task.id, task.phase, task.kind, task.path, task.line), ("T1", "chain", "B-SUBTENSOR", "a.py", 3))
         self.assertEqual(task.target, "bittensor.Subtensor.subnets.metagraph")
-        self.assertEqual(task.signature, "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments)")
+        self.assertEqual(task.signature, "bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding)")
         self.assertEqual(task.snippet, "graph = sub.metagraph(1)")
-        self.assertIn("Subtensor.metagraph is not in bittensor 11.1.0", task.change)
+        self.assertIn("Subtensor.metagraph is not in bittensor 11.3", task.change)
         self.assertEqual(task.action, "Replace `sub.metagraph(1)` with `sub.subnets.metagraph(1)`.")
         self.assertEqual(task.tier, "B")
         self.assertEqual(tasks.exit_code, 1)
@@ -56,6 +58,28 @@ class FindingTaskTests(_Repos):
         [task] = self.build().tasks
         self.assertEqual((task.kind, task.target), ("A-BLOCK", "bittensor.Subtensor.block"))
         self.assertEqual(task.signature, "bittensor.Subtensor.block (property)")
+
+    def test_the_list_names_the_way_that_keeps_the_code(self):
+        tree(self.work, {"a.py": V10_CALL})
+        command = "`python3 -m auditor migrate apply work --adapter`"
+        tasks = self.build()
+        self.assertEqual(tasks.instead, command.strip("`"))
+        self.assertIn(command, tasks_to_markdown(tasks))
+        self.assertEqual(json.loads(tasks_to_json(tasks))["instead"], command.strip("`"))
+        apply_repo(self.work, write=True, force=True, adapter=True)
+        tree(self.work, {"b.py": "from bittensor.mock import MockSubtensor\n"})  # which the adapter leaves out
+        tasks = self.build()
+        self.assertTrue(tasks.tasks)
+        self.assertEqual(tasks.instead, "")
+        self.assertNotIn("--adapter", tasks_to_markdown(tasks))
+
+    def test_no_such_way_where_no_file_takes_the_adapter(self):
+        moved = "import bittensor as bt\nfrom bittensor_wallet import Keypair\nbt.Subtensor().subnets.metagraph(1)\n"
+        for code in (moved, "import bittensor as bt\nprint(getattr(bt, 'Subtensor'))\n"):
+            tree(self.work, {"a.py": code})
+            tasks = self.build()
+            self.assertTrue(tasks.tasks)
+            self.assertEqual(tasks.instead, "")
 
     def test_automatic_findings_say_apply_and_add_a_before_step(self):
         tree(self.work, {"a.py": 'import bittensor as bt\nbt.logging.info("hi")\n'})
@@ -142,7 +166,7 @@ class FindingTaskTests(_Repos):
         last = self.build().tasks[-1]
         self.assertEqual((last.kind, last.phase, last.path), ("A-DEP-PIN", "dependencies", "requirements.txt"))
         self.assertIn("again", last.action)
-        self.assertIn("bittensor>=11.1,<11.2", last.action)
+        self.assertIn("bittensor>=11.3.16,<11.4", last.action)
 
     def test_generic_and_signature_suggestions_stay_prose(self):
         tree(self.work, {"a.py": 'import bittensor as bt\nw = bt.wallet(config=None)\ndendrite = bt.Dendrite(wallet=w)\n'})

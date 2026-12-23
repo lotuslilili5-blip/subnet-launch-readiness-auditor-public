@@ -1,112 +1,92 @@
 # Subnet Launch Readiness Auditor: pitch
 
-Move a bittensor 10 subnet to bittensor 11 with evidence: find the code that
-must change, rewrite what is safe, generate the signed HTTP layer, hand the
-rest to a person or an AI coding tool as tasks, and check the result
-statically against the 11.1 API.
+Move a bittensor 10 subnet to bittensor 11 with one command, keep the code, and
+check on a chain that it still gets the same answers.
 
 ## Problem and why now
 
-bittensor 11 is a breaking major release. The Axon, the Dendrite and the
-Synapse are gone: a miner serves its own HTTP endpoint, and every request is
-signed with `bittensor.http_auth`. The Subtensor API changed as well: chain
-writes such as setting weights become intents (`SetWeights`) that a client
-executes. A bittensor 10 subnet must move its networking, chain calls,
-command line and logging; the archived subnet template is bittensor 10 code
-too.
+bittensor 11 is a breaking release. The Axon, the Dendrite, the Synapse and
+`bt.logging` are gone and the chain client is another one, so code written for
+bittensor 10 no longer runs. Most subnets have not moved: of the 30 public
+repositories that top subnets name on the chain, 26 declare a bittensor version,
+and 22 of those still shut out version 11 (our count of their requirement and
+lock files, 2026-12-22).
 
-Most v11 tools stop at a list of findings. A list says what is wrong, but it
-neither changes the code nor checks the team's changes against the new API.
+Moving is work, and it is a risk. Miners and validators belong to different
+people, and bittensor 11 signs requests in a format that a bittensor 10 neuron
+does not know, so a subnet would have to switch on one day. A list of what
+breaks, however long, solves neither.
 
 ## What it does
 
-`python3 -m auditor migrate` has five subcommands, in the Python standard
-library:
+`python3 -m auditor migrate apply PATH --adapter --write` changes import lines and
+requirements and adds an adapter to the repository: one or two plain Python files
+that carry bittensor 10's API over to 11.3.
 
-- `scan`: each bittensor 10 usage it finds, by file and line, tiered as
-  automatic, task with an exact 11.1.0 target, structural, or uncertain.
-  Each finding is checked against committed indexes of the 10.5.0 and 11.1.0
-  public API.
-- `apply`: the automatic tier as a reviewable diff, by default written only
-  to a clean git tree. `--scaffold` generates, for each Synapse, pydantic
-  request and response models, a FastAPI router that checks the signature
-  and the caller before it calls the handler, and a client that signs what it
-  sends.
-- `tasks`: what is left, as a list for a person or an AI coding tool; each
-  task gives its place, the 11.1.0 target and signature, and the command
-  that accepts the result.
-- `verify`: compares the migrated tree with the code before it, statically:
-  no bittensor 10 usage left or added, no changed file that stops compiling,
-  and the generated network layer intact.
-- `ai` (optional): works through the task list with a model the user
-  chooses and keeps only the changes `verify` accepts.
+- **The code stays.** No rewrite, no new package to depend on, no lock-in.
+- **No flag day.** Requests and weights keep bittensor 10's format, so migrated
+  and unmigrated neurons work together. The adapter runs on bittensor 10 too:
+  change the imports first and the version later.
+- **`migrate prove`** asks a chain the same questions through both SDKs, for the
+  team's own subnet, and compares every answer. It reads only and needs no wallet.
 
-It also audits launch readiness: 20 static checks, a 0-100 score with file
-and line evidence, and exit codes for CI. The audit, the scan and the task
-list run as a GitHub Action.
+Teams that want bittensor 11's own API get it step by step: `scan` lists what
+breaks by file and line, `apply --scaffold` makes the safe rewrites and generates a
+server that checks every signature and a client that signs, `tasks` turns the rest
+into a list for a person or an AI coding tool (`ai` can work through it), and
+`verify` accepts only changes that add no problem.
+
+The same tool audits launch readiness: 20 static checks and a score with file and
+line for each piece of evidence. Audit, scan and task list run as a GitHub Action.
 
 ## Proof
 
-- **Nine public subnet repositories** at pinned commits: the subnet template
-  and Subnets 1, 4, 12, 13, 22, 34, 56 and 62. The scan found 2,309 bittensor
-  10 usages. `apply` rewrote 1,706 of 2,309 automatically (73.9%);
-  1,705 of the 1,706 are `bt.logging` calls moved to Python's `logging`. It
-  generated 6 network-layer files, and `verify` found no new finding and no
-  changed file that stops compiling. `examples/real-subnets/measure.py`
-  reproduces the table. Nearly all automatic rewrites are in three
-  repositories; in five others the findings become the task list, and in one
-  the scan finds nothing.
-- **An example subnet migrated end to end**: scan, apply, tasks, a recorded
-  AI step (Claude Code working through the list) and verify, replayed offline
-  in one command. Under the real bittensor 11.1.0, with no chain, the
-  migrated validator queries the migrated miner, gets the right answer and
-  scores it, while unregistered and permit-less callers are refused: 7 of 7
-  runtime checks.
-- **The generated network layer against bad requests**: under bittensor
-  11.1.0 with test wallets, all 15 cases behaved as expected: a valid request
-  was answered, and unsigned, altered, replayed, wrongly addressed,
-  unregistered and permit-less requests were refused.
-- **More than 480 unit tests** run in CI on every push, along with a
-  self-test of the GitHub Action; another repository's workflow has run it
-  too.
+- **Same answers.** 3,575 comparisons between bittensor 10.5.0 and the adapter on
+  11.3 on the official local chain: reads, every metagraph field, weights,
+  commitments, signed messages and a subnet with old and new neurons. None differs
+  but for 11 known cases, each explained in the report. On the main network 1,239
+  questions about one subnet gave the same answers, but for 3 known cases.
+- **Real code.** On nine public subnet repositories at pinned commits the adapter
+  settled 2,218 of 2,294 (96.7%) findings and changed 220 lines, all imports or
+  requirements. The way to bittensor 11's own API settled 1,706 of 2,294 (74.4%);
+  1,705 of the 1,706 are logging calls. Neither added a finding or a file that no
+  longer compiles.
+- **Anyone can check it.** A script makes the adapter again from the official
+  bittensor 10.5.0 wheel and shows that nothing else is in it but a list of edits
+  and our own part. One command repeats the chain proof, one the measurement, one
+  the example subnet. CI repeats the chain proof every week with the newest 11.3.
+- **More than 700 unit tests** run on every push.
 
 ## Who it is for
 
-- Teams running bittensor 10 subnets, and new teams starting from the
-  archived template.
-- Reviewers and validators who want an evidence-backed read of a subnet's
-  launch readiness and migration progress.
+- Teams that run a bittensor 10 subnet, and new teams that start from the archived
+  bittensor 10 template.
+- Reviewers and validators who want evidence, not a promise, about a subnet's
+  readiness and its migration.
 
 ## Go-to-market
 
-- **Channels**: the Bittensor developer community, and subnet teams'
-  repositories, where we open a migration report or pull request once the
-  maintainers agree.
-- **Funnel**: a zero-install scan, an `apply` dry run on the team's code, the
-  GitHub Action in CI, then the task list for their AI coding tool.
-- **Partners**: subnet teams willing to be the first migrations, and the SDK
-  maintainers, to keep the rules in step with each release.
-- **Metrics**: repositories scanned, automatic rewrites accepted, migration
-  pull requests merged, and Action installs.
+- **Channels**: the Bittensor developer community, and subnet teams' repositories,
+  where we open a report or a pull request once the maintainers agree.
+- **Funnel**: a scan with nothing to install, a dry run on the team's own code,
+  `prove` on its own subnet, then one small pull request.
+- **Partners**: the first subnet teams to migrate, and the SDK maintainers.
+- **Metrics**: repositories scanned, migration pull requests merged, Action installs.
 
 ## Sustainability
 
-- Each SDK release means a new index, built by the generator in the
-  repository, and a check of the generated code against it; every rule is
-  checked against both indexes.
-- MIT licensed, standard library only: nothing to host and nothing to pay
-  for.
-- We will seek a subnet or ecosystem grant to keep the indexes current.
+- Each SDK release is checked against the adapter by CI; the index of its API and
+  the adapter are made by generators in the repository.
+- MIT licensed, Python standard library only: nothing to host, nothing to pay for.
+- We will seek a subnet or ecosystem grant to keep it current.
 
 ## Status and honest limits
 
-- No outside team has tried it yet. A "Migration report" issue template
-  invites the first ones.
-- Verification is static, plus a limited runtime check of the example: no
-  migrated subnet has run on a chain here.
-- It targets bittensor 11.1. Under 11.3.16, the latest release, the
-  generated server refuses every signed request, because 11.3 requires the
-  server to say which signature scheme to trust for each sender. `apply`
-  therefore pins `>=11.1,<11.2`; 11.3 support is the next step.
-- How much is automatic depends on the code: in six of the nine
-  repositories, at most one finding was rewritten automatically.
+- No outside team has used it yet. A "Migration report" issue template invites the
+  first ones.
+- The adapter leaves out calls that move funds, such as staking and transfers. They
+  raise an error that names bittensor 11's call.
+- Writes were compared on a local chain only, the main network was only read, and
+  no migrated subnet but the example has run.
+- The adapter is a bridge of about 10,900 lines, most of them bittensor 10.5.0's
+  own code. It can go file by file, as a team moves to bittensor 11's API.

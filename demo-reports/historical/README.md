@@ -2,9 +2,8 @@
 
 These reports were generated on 2026-12-16 by an earlier development revision
 of the auditor. Later commits tightened several checks, so these numbers are
-**not** what the auditor in this repository produces. They are
-kept only as a record. For the current demonstration, see
-[../README.md](../README.md).
+**not** what the auditor in this repository produces. They are kept only as a
+record. For the current demonstration, see [../README.md](../README.md).
 
 Shared limits of every report here:
 

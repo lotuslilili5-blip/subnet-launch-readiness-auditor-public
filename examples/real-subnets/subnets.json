@@ -45,7 +45,7 @@
     "name": "desearch",
     "repo": "https://github.com/Datura-ai/desearch",
     "commit": "dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff",
-    "note": "Subnet 22 (Desearch)."
+    "note": "Subnet 22 (Desearch). It asks for bittensor 11.1 already, so the adapter leaves it as it is."
   },
   {
     "name": "bitmind-subnet",

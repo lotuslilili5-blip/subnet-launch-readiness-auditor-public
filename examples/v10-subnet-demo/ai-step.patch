@@ -4,7 +4,7 @@ index cba526c..6701c1e 100644
 +++ b/neurons/miner.py
 @@ -1,67 +1,82 @@
 -"""Reverse subnet miner, written for bittensor 10.5.0."""
-+"""Reverse subnet miner, migrated to bittensor 11.1.0."""
++"""Reverse subnet miner, migrated to bittensor 11.3."""
  
  import argparse
 -import time
@@ -136,7 +136,7 @@ index d40908e..2c3411d 100644
 +++ b/neurons/validator.py
 @@ -1,26 +1,29 @@
 -"""Reverse subnet validator, written for bittensor 10.5.0."""
-+"""Reverse subnet validator, migrated to bittensor 11.1.0."""
++"""Reverse subnet validator, migrated to bittensor 11.3."""
  
  import argparse
  import asyncio

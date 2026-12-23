@@ -17,6 +17,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from .adapted import UNKNOWN, Copies
 from .deps import V11, admits, pin_file_kind, read_pins, requirement_spec
 from .edits import Edit, EditConflict, Source, apply_edits
 from .rules import LOG_LEVEL_MERGE
@@ -75,14 +76,17 @@ class FilePlan:
     declined: tuple[tuple[Finding, str], ...]
 
 
-def plan_file(sdk: Sdk, rel: str, data: bytes) -> FilePlan:
-    """The tier-A code rewrites of one file (``A-DEP-PIN`` is planned by the caller)."""
+def plan_file(sdk: Sdk, rel: str, data: bytes, copies: Copies = UNKNOWN) -> FilePlan:
+    """The tier-A code rewrites of one file (``A-DEP-PIN`` is planned by the caller).
+
+    ``copies`` says where the repository has the adapter, as for ``scan_source``.
+    """
     try:
         source = Source.from_bytes(data)
     except UnicodeDecodeError:
-        found = scan_source(sdk, rel, data.decode("utf-8", errors="replace")).findings
+        found = scan_source(sdk, rel, data.decode("utf-8", errors="replace"), copies).findings
         return _unchanged(rel, data, [(finding, NOT_UTF8) for finding in found if finding.rule in CODE_RULES])
-    before = scan_source(sdk, rel, source.text)
+    before = scan_source(sdk, rel, source.text, copies)
     targets = [finding for finding in before.findings if finding.rule in CODE_RULES]
     if not targets:
         return _unchanged(rel, data, [])
@@ -98,7 +102,7 @@ def plan_file(sdk: Sdk, rel: str, data: bytes) -> FilePlan:
     except EditConflict:
         problem: str | None = "two rewrites overlap"
     else:
-        problem = _check(sdk, rel, new_text, before.findings, planner.applied)
+        problem = _check(sdk, rel, new_text, before.findings, planner.applied, copies)
     if problem is not None:
         reason = CHECK_FAILED.format(detail=problem)
         return _unchanged(rel, data, planner.declined + [(finding, reason) for finding in planner.applied])
@@ -118,7 +122,7 @@ def _unchanged(rel: str, data: bytes, declined: Iterable[tuple[Finding, str]]) -
 
 
 def _check(
-    sdk: Sdk, rel: str, new_text: str, before: Iterable[Finding], applied: Iterable[Finding]
+    sdk: Sdk, rel: str, new_text: str, before: Iterable[Finding], applied: Iterable[Finding], copies: Copies
 ) -> str | None:
     """Why the rewritten text is unsafe, or None: it compiles and only the applied findings left."""
     try:
@@ -130,7 +134,7 @@ def _check(
         return f"does not compile: {exc.msg}{where}"
     except (ValueError, RecursionError, MemoryError) as exc:
         return f"does not compile: {type(exc).__name__}"
-    after = scan_source(sdk, rel, new_text)
+    after = scan_source(sdk, rel, new_text, copies)
     if after.problem is not None:
         return "does not parse"
     expected = Counter(_key(finding) for finding in before) - Counter(_key(finding) for finding in applied)
@@ -144,11 +148,11 @@ def _key(finding: Finding) -> tuple[str, str]:
 
 
 def plan_pins(rel: str, data: bytes, findings: Sequence[Finding]) -> FilePlan:
-    """The ``A-DEP-PIN`` rewrites of one dependency file: the version becomes ``>=11.1,<11.2``.
+    """The ``A-DEP-PIN`` rewrites of one dependency file: the version becomes ``>=11.3.16,<11.4``.
 
     The name, extras, marker and comment stay. Hashed or generated requirements
     files, Poetry tables and setup scripts are left for hand work, with the reason.
-    The result must read back with the rewritten pins admitting 11.1.0 and every
+    The result must read back with the rewritten pins admitting 11.3 and every
     other requirement as it was.
     """
     pins = [finding for finding in findings if finding.rule == "A-DEP-PIN"]
@@ -160,14 +164,8 @@ def plan_pins(rel: str, data: bytes, findings: Sequence[Finding]) -> FilePlan:
         return _unchanged(rel, data, [(finding, NOT_UTF8) for finding in pins])
     path = PurePosixPath(rel)
     kind = pin_file_kind(path)
-    whole_file = None
-    if kind == "requirements":
-        lines = source.text.splitlines()
-        if any(_HASHES.search(_uncommented(line)) for line in lines):
-            whole_file = PIN_HASHED
-        elif any(line.lstrip().startswith("#") and _LOCK_HEADER.search(line) for line in lines[:10]):
-            whole_file = PIN_LOCK
-    elif kind != "pyproject":
+    whole_file = made_by_a_tool(source.text) if kind == "requirements" else None
+    if kind not in ("requirements", "pyproject"):
         whole_file = PIN_FORMAT
     if whole_file is not None:
         return _unchanged(rel, data, [(finding, whole_file) for finding in pins])
@@ -201,6 +199,16 @@ def plan_pins(rel: str, data: bytes, findings: Sequence[Finding]) -> FilePlan:
     return FilePlan(rel, data, source.to_bytes(new_text), tuple(applied), tuple(changes), (), tuple(declined))
 
 
+def made_by_a_tool(requirements: str) -> str | None:
+    """Why the text of a requirements file is not to be edited: a tool wrote it. None if it can be."""
+    lines = requirements.splitlines()
+    if any(_HASHES.search(_uncommented(line)) for line in lines):
+        return PIN_HASHED
+    if any(line.lstrip().startswith("#") and _LOCK_HEADER.search(line) for line in lines[:10]):
+        return PIN_LOCK
+    return None
+
+
 def _requirements_pin(line: str) -> list[tuple[int, int, str, int]] | str:
     """The version span of the requirement on a requirements-file line, or why there is none."""
     if line.rstrip().endswith("\\"):
@@ -223,7 +231,7 @@ def _pyproject_pins(line: str) -> list[tuple[int, int, str, int]] | str:
 
 
 def _version_span(requirement: str) -> tuple[int, int] | None:
-    """Where the version sits in a bittensor requirement that excludes 11.1.0, else None."""
+    """Where the version sits in a bittensor requirement that excludes 11.3, else None."""
     spec = requirement_spec(requirement, "bittensor")
     if spec is None or admits(spec, V11) is not False:
         return None

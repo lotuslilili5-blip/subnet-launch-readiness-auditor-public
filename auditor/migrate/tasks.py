@@ -5,7 +5,7 @@ failures, missing logging setup) plus the work around the generated scaffold:
 porting each handler, blacklist and dendrite call to it, checking its models,
 wiring the axon and dendrite to it, retiring the Synapse classes and every
 import of their module, and declaring the packages it imports. Each task has its
-place and code, the 11.1.0 target with its signature (from the committed 11.1.0
+place and code, the 11.3 target with its signature (from the committed 11.3
 index, or from the generated scaffold file, on disk or offered), what changes,
 what to do, the rules every task keeps and the command that accepts the result.
 Nothing in the target is imported, run or written.
@@ -25,12 +25,13 @@ from auditor.files import MAX_BYTES, Repo, load_repo
 from auditor.model import Evidence
 from auditor.secrets import safe_snippet
 
+from .adapted import Copies, own_code
 from .deps import find_pins, pin_file_kind
 from .rewrite import CODE_RULES, EARLY_USE, LOGGER_TAKEN, LOGGING_TAKEN, STAR_IMPORT, plan_file
 from .rules import RULES
 from .scaffold import ScaffoldResult, ScaffoldTask, output_paths, plan_scaffold, route_names, select_synapses
 from .scan import DEP_TARGET, Finding, Sdk, _in_tests, _signature_text, load_sdk
-from .synapses import Protocol, SynapseInfo, find_protocol
+from .synapses import Protocol, find_protocol
 from .verify import VerifyResult, _import_candidates, _modules, _suffixes, verify_repo
 
 PHASES: tuple[tuple[str, str], ...] = (
@@ -64,7 +65,7 @@ PROHIBITIONS: tuple[tuple[str, str], ...] = (
     ("no-v10-calls", "Leave no bittensor 10 call behind: `migrate verify` must not list any."),
     (
         "only-v11-names",
-        "Use only names bittensor 11.1.0 has: the targets below come from its index, and `migrate verify` "
+        "Use only names bittensor 11.3 has: the targets below come from its index, and `migrate verify` "
         "rejects names and keyword arguments it lacks.",
     ),
     (
@@ -96,26 +97,26 @@ _MODEL_KINDS = frozenset({"deserialize", "method", "hash-fields", "dropped", "un
 _FIELD_KINDS = frozenset({"unresolved-name", "bittensor-type", "field-side"})
 _CLIENT_KINDS = frozenset({"call-site"})
 _SCAFFOLD_CHANGE = {
-    "forward": "bittensor 11.1.0 has no axon: the generated server calls Handlers.{route} with a verified "
+    "forward": "bittensor 11.3 has no axon: the generated server calls Handlers.{route} with a verified "
     "{name}Request and the caller, and sends back the {name}Response it returns.",
-    "blacklist": "bittensor 11.1.0 has no blacklist_fn: each generated route asks check_caller whether the "
+    "blacklist": "bittensor 11.3 has no blacklist_fn: each generated route asks check_caller whether the "
     "verified caller may call.",
-    "priority": "bittensor 11.1.0 has no priority_fn: the generated server does not rank requests.",
-    "verify-fn": "bittensor 11.1.0 has no verify_fn: each generated route verifies the btauth/1 signature of the "
+    "priority": "bittensor 11.3 has no priority_fn: the generated server does not rank requests.",
+    "verify-fn": "bittensor 11.3 has no verify_fn: each generated route verifies the btauth/1 signature of the "
     "raw body itself.",
-    "call-site": "bittensor 11.1.0 has no dendrite: query_{route} signs the request body for each receiving miner "
+    "call-site": "bittensor 11.3 has no dendrite: query_{route} signs the request body for each receiving miner "
     "and posts it.",
-    "streaming": "bittensor 11.1.0 has no StreamingSynapse and no streaming axon.",
-    "not-attached": "bittensor 11.1.0 has no Synapse: the scaffold covers the Synapses an axon here serves.",
-    "attach": "bittensor 11.1.0 has no axon.attach: each served Synapse becomes a route of the generated server.",
-    "conflict": "bittensor 11.1.0 has no Synapse, and the scaffold for {source} was not generated.",
-    "self-check": "bittensor 11.1.0 has no Synapse, and part of the scaffold for {source} was not generated.",
+    "streaming": "bittensor 11.3 has no StreamingSynapse and no streaming axon.",
+    "not-attached": "bittensor 11.3 has no Synapse: the scaffold covers the Synapses an axon here serves.",
+    "attach": "bittensor 11.3 has no axon.attach: each served Synapse becomes a route of the generated server.",
+    "conflict": "bittensor 11.3 has no Synapse, and the scaffold for {source} was not generated.",
+    "self-check": "bittensor 11.3 has no Synapse, and part of the scaffold for {source} was not generated.",
 }
 _MODELS_CHANGE = (
-    "bittensor 11.1.0 has no Synapse: {name} becomes {name}Request (what the validator sends) and "
+    "bittensor 11.3 has no Synapse: {name} becomes {name}Request (what the validator sends) and "
     "{name}Response (what the miner returns), plain pydantic models."
 )
-_DENDRITE_CHANGE = "bittensor 11.1.0 has no dendrite: each request body is signed for its receiving miner and posted over HTTP."
+_DENDRITE_CHANGE = "bittensor 11.3 has no dendrite: each request body is signed for its receiving miner and posted over HTTP."
 _SIGN = "bittensor.http_auth.sign"
 _VERIFY = "bittensor.http_auth.verify"
 _SERVE = "bittensor.ServeAxon"
@@ -136,9 +137,9 @@ class Task:
     path: str
     line: int
     snippet: str  # the source line, redacted
-    change: str  # what changes in bittensor 11.1.0
+    change: str  # what changes in bittensor 11.3
     action: str  # what to do
-    target: str | None = None  # 11.1.0 dotted name, or "<file>:<symbol>" in a generated file
+    target: str | None = None  # 11.3 dotted name, or "<file>:<symbol>" in a generated file
     signature: str | None = None
     tier: str | None = None
     in_tests: bool = False
@@ -154,6 +155,7 @@ class TaskList:
     scaffold: bool  # scaffold files exist or are offered (adds the keep-scaffold rule)
     sdk_from: str
     sdk_to: str
+    instead: str = ""  # the command that keeps the code, as long as neither way to 11 is taken
 
     @property
     def exit_code(self) -> int:
@@ -185,7 +187,8 @@ def build_tasks(
     base_label = None if baseline is None else (baseline_label if baseline_label is not None else str(baseline))
     sdk = load_sdk()
     result = verified if verified is not None else verify_repo(root, baseline=baseline)
-    repo = load_repo(root)
+    everything = load_repo(root)
+    repo = own_code(everything)
     protocol = find_protocol(repo, sdk)
     plan = plan_scaffold(root, sdk, repo=repo, protocol=protocol)
     source = _Source(root)
@@ -197,7 +200,7 @@ def build_tasks(
         task for task in _verify_tasks(source, result, apply_cmd)
         if not (task.kind == "missing-scaffold" and task.path in offered_paths)
     ]
-    declined = _declined(root, sdk, result.scan.findings)
+    declined = _declined(root, sdk, result.scan.findings, Copies.of(everything))
     introduced = set(result.introduced)
     for finding in result.scan.findings:
         if finding not in introduced:
@@ -237,11 +240,14 @@ def build_tasks(
         scaffold=has_scaffold,
         sdk_from=result.scan.sdk_from,
         sdk_to=result.scan.sdk_to,
+        instead=f"python3 -m auditor migrate apply {shlex.quote(label)} --adapter"
+        if result.scan.wants_adapter and not result.scaffold
+        else "",
     )
 
 
 def signature_of(sdk: Sdk, ref: str) -> str | None:
-    """How ``ref`` is called in 11.1.0: ``path(params)``, or the path and its kind."""
+    """How ``ref`` is called in 11.3: ``path(params)``, or the path and its kind."""
     symbol = sdk.r11(ref)
     if symbol is None:
         return None
@@ -261,7 +267,9 @@ def _key(finding: Finding) -> tuple[str, str, int, int]:
     return finding.rule, finding.path, finding.line, finding.col
 
 
-def _declined(root: Path, sdk: Sdk, findings: tuple[Finding, ...]) -> dict[tuple[str, str, int, int], str]:
+def _declined(
+    root: Path, sdk: Sdk, findings: tuple[Finding, ...], copies: Copies
+) -> dict[tuple[str, str, int, int], str]:
     """The tier-A code findings `migrate apply` would leave as they are, with its reason for each."""
     declined: dict[tuple[str, str, int, int], str] = {}
     for rel in sorted({finding.path for finding in findings if finding.rule in CODE_RULES}):
@@ -269,7 +277,7 @@ def _declined(root: Path, sdk: Sdk, findings: tuple[Finding, ...]) -> dict[tuple
             data = (root / rel).read_bytes()
         except OSError:
             continue
-        for finding, reason in plan_file(sdk, rel, data).declined:
+        for finding, reason in plan_file(sdk, rel, data, copies).declined:
             declined[_key(finding)] = reason
     return declined
 
@@ -338,7 +346,7 @@ def _do(source: _Source, finding: Finding) -> str:
     rule = RULES.get(finding.rule)
     generic = rule.suggestion if rule is not None else ""
     if finding.rule == "B-SIGNATURE":
-        return generic  # its suggestion is the 11.1.0 signature, which the task carries as its signature
+        return generic  # its suggestion is the 11.3 signature, which the task carries as its signature
     text = finding.suggestion
     if not text or text == generic or text == "<redacted>" or not _is_code(text):
         return text
@@ -444,6 +452,13 @@ def _verify_tasks(source: _Source, result: VerifyResult, apply_cmd: str) -> list
             change=f"This {item.message}: the import raises when the program runs.",
             action="Import the replacement instead (for the retired protocol module: the generated models and "
             "query functions), or remove the import.",
+        ))
+    for item in result.scan.adapter.problems if result.scan.adapter is not None else ():
+        tasks.append(_place_task(
+            source, item, "adapter",
+            change=item.message,
+            action=f"Run `{apply_cmd} --adapter`, which writes the adapter's files where the imports find them, "
+            "or correct the import by hand. Never edit the adapter's own files.",
         ))
     return tasks
 
@@ -677,7 +692,7 @@ class _Network:
             phase, change = "models", _MODELS_CHANGE
         else:
             phase = "client" if item.kind in _CLIENT_KINDS else "server"
-            change = _SCAFFOLD_CHANGE.get(item.kind, "bittensor 11.1.0 has no Synapse, axon or dendrite.")
+            change = _SCAFFOLD_CHANGE.get(item.kind, "bittensor 11.3 has no Synapse, axon or dendrite.")
         in_tests = _in_tests(item.path)
         target, signature = self._scaffold_target(item)
         if item.kind == "streaming":
@@ -779,7 +794,7 @@ class _Network:
             tasks.append(Task(
                 id="", phase="retire", kind="retire-class", path=synapse.path, line=synapse.line,
                 snippet=self.source.line(synapse.path, synapse.line),
-                change=f"bittensor 11.1.0 has no Synapse: class {synapse.name} fails as soon as its module is "
+                change=f"bittensor 11.3 has no Synapse: class {synapse.name} fails as soon as its module is "
                 "imported.",
                 action=action, target=target, signature=signature,
             ))
@@ -887,7 +902,7 @@ class _Network:
             return Task(
                 id="", phase="retire", kind="package-import", path=path, line=lines[0],
                 snippet=self.source.line(path, lines[0]),
-                change=f"bittensor 11.1.0 has no Synapse, so {source} (which defines {names}) fails when it is "
+                change=f"bittensor 11.3 has no Synapse, so {source} (which defines {names}) fails when it is "
                 f"imported; this package imports it ({at}).",
                 action=f"Remove this import of {written}: Python runs {path} before any module of the package"
                 f"{files}, so while it imports {source} nothing in the package imports under bittensor 11. Where "
@@ -909,7 +924,7 @@ class _Network:
         return Task(
             id="", phase="tests" if in_tests else "retire", kind="retire-import", path=path, line=lines[0],
             snippet=self.source.line(path, lines[0]),
-            change=f"bittensor 11.1.0 has no Synapse, so {source} (which defines {names}) fails when it is "
+            change=f"bittensor 11.3 has no Synapse, so {source} (which defines {names}) fails when it is "
             f"imported; this file loads it ({at}).",
             action=f"Stop loading {written} here. {replacements} Move anything else this file takes from {source} "
             "into a module that stays.",
@@ -930,7 +945,7 @@ class _Network:
         return [Task(
             id="", phase="dependencies", kind="scaffold-deps", path=path, line=line,
             snippet=self.source.line(path, line),
-            change="The generated scaffold imports packages bittensor 11.1.0 does not install: the server is a "
+            change="The generated scaffold imports packages bittensor 11.3 does not install: the server is a "
             "FastAPI app, the client sends with httpx, the models are pydantic models.",
             action=f"Declare {listed} in {path}, and an ASGI server to run the app, such as uvicorn.",
         )]

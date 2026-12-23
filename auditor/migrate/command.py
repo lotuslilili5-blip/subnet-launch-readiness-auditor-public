@@ -1,12 +1,19 @@
-"""``python3 -m auditor migrate scan|apply|verify|tasks PATH|URL ...`` and ``migrate ai PATH ...``.
+"""``python3 -m auditor migrate scan|apply|verify|prove|tasks PATH|URL ...`` and ``migrate ai PATH ...``.
 
 ``scan PATH|URL [--json] [--output FILE]`` lists the migration work.
-``apply PATH|URL [--write] [--force] [--scaffold] [--json] [--output FILE] [--diff FILE]``
-rewrites the automatic tier: a dry run that prints the diff unless ``--write``.
-``--scaffold`` also generates the bittensor 11.1.0 replacement of each served
+``apply PATH|URL [--adapter | --scaffold] [--keep-pins] [--write] [--force] [--json]
+[--output FILE] [--diff FILE]`` rewrites the automatic tier: a dry run that prints
+the diff unless ``--write``. With ``--adapter`` only imports change: a file added to
+the repository keeps bittensor 10's names working on 10 and on 11.3.
+``--scaffold`` also generates the bittensor 11.3 replacement of each served
 Synapse as new files (never overwriting one).
 ``verify PATH|URL [--baseline DIR] [--json] [--output FILE]`` checks a migrated
 tree: what is left, and against the code before what the migration introduced.
+``prove [PATH|URL] --netuid N [--network NAME|ADDRESS] [--block N] [--client blocking|async|both]
+[--no-chain] [--all] [--v10-python PYTHON] [--v11-python PYTHON] [--cache DIR] [--timeout S]
+[--answers DIR] [--json] [--output FILE]`` asks one chain the same questions with bittensor 10.5.0
+and with the adapter on 11.3 and compares the answers. It reads only, needs no wallet and runs no
+code of the repository; with PATH the report also says which of the answers that code uses.
 ``tasks PATH|URL [--baseline DIR] [--json | --out FILE]`` lists what is left as
 tasks an AI coding tool can execute; ``--out`` writes the Markdown to FILE and
 ``migration_tasks.json`` beside it. Nothing is written into the target.
@@ -23,7 +30,9 @@ Exit codes: 0 nothing (left) to migrate, 1 migration work found or left (for
 fails the integrity check, a file replaces ``bittensor.http_auth`` or, with a
 baseline, adds a copy of bittensor or imports a module the migration deleted, or
 without a baseline a file that mentions bittensor does not compile), 3 tool or
-input error. ``tasks`` exits 0 with no task and 1 with tasks: a verification
+input error. ``prove`` exits 0 when every question got the same answer (known
+differences aside), 1 when one did not or could not be compared, 3 on an input or
+tool error. ``tasks`` exits 0 with no task and 1 with tasks: a verification
 failure is a task there, not exit 2. ``ai`` exits 0 with no task left, 1 with
 tasks left, and 3 on an input or tool error or when the endpoint stopped the run
 (the report is still printed then).
@@ -41,13 +50,16 @@ from auditor.model import AuditError
 from auditor.remote import cloned_repo, is_url
 
 from .aifix import AiResult, run_ai
-from .apply import ApplyResult, apply_repo
+from .apply import TOGETHER, ApplyResult, apply_repo
 from .llm import APIS, DEFAULT_KEY_ENV, endpoint_from
+from .prove import CLIENTS, ProveResult, prove_repo
 from .report import (
     ai_to_json,
     ai_to_markdown,
     apply_to_json,
     apply_to_markdown,
+    prove_to_json,
+    prove_to_markdown,
     tasks_to_json,
     tasks_to_markdown,
     to_json,
@@ -60,7 +72,7 @@ from .sdkindex import SdkIndexError
 from .tasks import TaskList, build_tasks
 from .verify import VerifyResult, verify_repo
 
-SUBCOMMANDS = ("scan", "apply", "verify", "tasks", "ai")
+SUBCOMMANDS = ("scan", "apply", "verify", "prove", "tasks", "ai")
 TASKS_JSON = "migration_tasks.json"
 _TARGET_HELP = "local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)"
 
@@ -74,15 +86,15 @@ class _Parser(argparse.ArgumentParser):
 def _parser() -> _Parser:
     parser = _Parser(
         prog="auditor migrate",
-        description="Bittensor 10 → 11 migration assistant. Static: it never imports or "
-        "runs the target's code or bittensor.",
+        description="Bittensor 10 → 11 migration assistant. It never imports or runs the target's code. "
+        "Only prove runs bittensor itself: both official SDKs, each in an environment of its own.",
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     scan = commands.add_parser(
         "scan",
-        help="list the bittensor 10.5.0 usage a repository must change for 11.1.0",
-        description="List the bittensor 10.5.0 usage a repository must change for 11.1.0, "
-        "tiered A (automatic rewrite), B (task with an exact 11.1.0 target), "
+        help="list the bittensor 10.5.0 usage a repository must change for 11.3",
+        description="List the bittensor 10.5.0 usage a repository must change for 11.3, "
+        "tiered A (automatic rewrite), B (task with an exact 11.3 target), "
         "C (structural) and U (uncertain).",
     )
     scan.add_argument("path", help=_TARGET_HELP)
@@ -93,8 +105,9 @@ def _parser() -> _Parser:
         help="rewrite the automatic tier (a dry run that prints the diff unless --write)",
         description="Rewrite the tier-A findings: bt.logging calls to a module logger, "
         "get_current_block() to .block on a Subtensor the file constructs, and, once nothing "
-        "else is left, the bittensor pin. Each file's rewrite must compile and rescan to its "
-        "old findings minus the rewritten ones, or the file is left as it is.",
+        "else is left, the bittensor pin, with the packages the code needs that 11.3 no longer brings. "
+        "Each file's rewrite must compile and rescan to its old findings minus the rewritten ones, or the "
+        "file is left as it is.",
     )
     apply.add_argument("path", help=_TARGET_HELP)
     apply.add_argument(
@@ -106,9 +119,18 @@ def _parser() -> _Parser:
     )
     apply.add_argument(
         "--scaffold", action="store_true",
-        help="also generate bittensor 11.1.0 replacements for the Synapse protocol: request/response "
+        help="also generate bittensor 11.3 replacements for the Synapse protocol: request/response "
         "models, a FastAPI router that verifies every request first, and a signing httpx client, as new "
         "files beside each protocol module (an existing file is never overwritten)",
+    )
+    apply.add_argument(
+        "--adapter", action="store_true",
+        help="change only imports: add bittensor_v10.py to the repository, which keeps bittensor 10's names, "
+        "arguments and results on bittensor 10 and on 11.3, and let the code take them from there",
+    )
+    apply.add_argument(
+        "--keep-pins", action="store_true",
+        help="leave the dependency files as they are, to change the code first and the version later",
     )
     apply.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     apply.add_argument("--output", help="also write the report to this file")
@@ -125,20 +147,50 @@ def _parser() -> _Parser:
         "bt.logging, whether standard logging is configured where the program starts. Files "
         "apply --scaffold generated are checked to still be the generated server (each route verifies "
         "the request first) and to sign what they send; with --baseline, also that none is missing "
-        "and that no file imports a module the migration deleted. "
+        "and that no file imports a module the migration deleted. Copies of the bittensor_v10 adapter "
+        "are checked to be unchanged and to be found by the files that import them. "
         "Exit 0 passed, 1 work remains, 2 failed, 3 tool or input error.",
     )
     verify.add_argument("path", help=_TARGET_HELP)
     verify.add_argument("--baseline", metavar="DIR", help="local copy of the code before the migration")
     verify.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     verify.add_argument("--output", help="also write the report to this file")
+    prove = commands.add_parser(
+        "prove",
+        help="ask one chain the same questions with both SDKs and compare the answers",
+        description="Ask one chain, at one block, the same questions with bittensor 10.5.0 and with the "
+        "bittensor_v10 adapter on 11.3, and compare every answer: reads, metagraphs, amounts, keys, logging and "
+        "the messages between miners and validators. It reads only, opens no wallet, needs none, and runs no code "
+        "of the repository. Each SDK runs in an environment of its own, installed from PyPI into a cache folder "
+        "the first time, or in the interpreter you name. With a repository the report also lists the names of "
+        "bittensor 10 its code uses and whether they were compared. "
+        "Exit 0 the same answers, 1 a difference or something not compared, 3 tool or input error.",
+    )
+    prove.add_argument("path", nargs="?", help=f"optional: {_TARGET_HELP}")
+    prove.add_argument("--netuid", type=int, metavar="N", help="the subnet to ask about (needed unless --no-chain)")
+    prove.add_argument("--network", default="finney", metavar="NAME",
+                       help="finney (default), test, archive, local, or a ws:// or wss:// address")
+    prove.add_argument("--block", type=int, metavar="N", help="the block to ask about (default: a very recent one)")
+    prove.add_argument("--client", choices=(*CLIENTS, "both"),
+                       help="Subtensor, AsyncSubtensor or both (default: what the repository uses, else Subtensor)")
+    prove.add_argument("--no-chain", action="store_true", help="only the questions that need no chain")
+    prove.add_argument("--all", action="store_true", help="also the slow questions")
+    prove.add_argument("--v10-python", metavar="PYTHON", help="an interpreter that has bittensor 10.5.0")
+    prove.add_argument("--v11-python", metavar="PYTHON",
+                       help="an interpreter that has bittensor 11.3 and what the adapter imports")
+    prove.add_argument("--cache", metavar="DIR", help="where the environments are kept (default ~/.cache/slra)")
+    prove.add_argument("--timeout", type=float, default=900.0, metavar="SECONDS",
+                       help="longest time for one side's answers (default 900)")
+    prove.add_argument("--answers", metavar="DIR", help="keep every answer of both sides in this folder")
+    prove.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    prove.add_argument("--output", help="also write the report to this file")
     tasks = commands.add_parser(
         "tasks",
         help="list what is left as tasks an AI coding tool can execute",
         description="List what is left of a migration as tasks an AI coding tool can execute: what verify "
         "reports, plus porting each handler and dendrite call to the generated scaffold, wiring the axon and "
         "dendrite to it, retiring the Synapse classes and their imports. Each task gives its place and code, the "
-        "11.1.0 target and its signature, what changes, what to do, the rules every task keeps and the command "
+        "11.3 target and its signature, what changes, what to do, the rules every task keeps and the command "
         "that accepts the result. Nothing is written into the target. Exit 0 no task, 1 tasks, 3 tool or input "
         "error.",
     )
@@ -157,7 +209,7 @@ def _parser() -> _Parser:
         help="send the tasks to a model one at a time and keep each change verify accepts (optional; needs a key)",
         description="Work through the task list with a model, one task at a time: the model gets the task and "
         "the file it names and answers with exact edits to that file. A change is kept only if every edit matches "
-        "once, no statement is removed with nothing in its place, the task's 11.1.0 name stays, `migrate verify` "
+        "once, no statement is removed with nothing in its place, the task's 11.3 name stays, `migrate verify` "
         "against the baseline finds nothing new and the task is gone; otherwise the model is told why and tries "
         "again. These checks do not prove a change right: review the diff. Files with key-shaped text are never "
         "sent. Everything happens in a copy: a dry run that prints the diff unless --write. The API key is read "
@@ -196,7 +248,7 @@ def main(argv: list[str]) -> int:
     """Run ``migrate`` with the arguments that follow it on the command line."""
     try:
         args = _parser().parse_args(argv)
-        result: ScanResult | ApplyResult | VerifyResult | TaskList | AiResult
+        result: ScanResult | ApplyResult | VerifyResult | ProveResult | TaskList | AiResult
         if args.command == "ai":
             result = _ai(args)
             if args.diff:
@@ -210,6 +262,9 @@ def main(argv: list[str]) -> int:
         elif args.command == "verify":
             result = _verify(args)
             text = verify_to_json(result) if args.json else verify_to_markdown(result)
+        elif args.command == "prove":
+            result = _prove(args)
+            text = prove_to_json(result) if args.json else prove_to_markdown(result)
         elif args.command == "tasks":
             result = _tasks(args)
             text = tasks_to_json(result) if args.json else tasks_to_markdown(result)
@@ -246,6 +301,9 @@ def _apply(args: argparse.Namespace) -> ApplyResult:
     # both checks come before any clone or scan
     if args.force and not args.write:
         raise AuditError("--force only applies with --write")
+    if args.adapter and args.scaffold:
+        raise AuditError(TOGETHER)
+    how = {"scaffold": args.scaffold, "adapter": args.adapter, "keep_pins": args.keep_pins}
     if is_url(args.path):
         if args.write:
             raise AuditError(
@@ -253,12 +311,10 @@ def _apply(args: argparse.Namespace) -> ApplyResult:
                 "deleted afterwards, so nothing would be kept"
             )
         with cloned_repo(args.path) as dest:
-            result = apply_repo(dest, scaffold=args.scaffold)
-        return dataclasses.replace(result, target=args.path)
-    return dataclasses.replace(
-        apply_repo(_local(args.path), write=args.write, force=args.force, scaffold=args.scaffold),
-        target=args.path,
-    )
+            result = apply_repo(dest, **how)
+    else:
+        result = apply_repo(_local(args.path), write=args.write, force=args.force, **how)
+    return dataclasses.replace(result, target=args.path)
 
 
 def _ai(args: argparse.Namespace) -> AiResult:
@@ -294,6 +350,22 @@ def _verify(args: argparse.Namespace) -> VerifyResult:
     else:
         result = verify_repo(_local(args.path), baseline=baseline)
     return dataclasses.replace(result, target=args.path, baseline=args.baseline)
+
+
+def _prove(args: argparse.Namespace) -> ProveResult:
+    how = {
+        "netuid": args.netuid, "network": args.network, "block": args.block, "client": args.client,
+        "chain": not args.no_chain, "everything": args.all, "v10_python": args.v10_python,
+        "v11_python": args.v11_python, "cache": Path(args.cache) if args.cache else None,
+        "timeout": args.timeout, "answers": Path(args.answers) if args.answers else None,
+    }
+    if args.path is None:
+        return prove_repo(None, **how)
+    if not is_url(args.path):
+        return dataclasses.replace(prove_repo(_local(args.path), **how), target=args.path)
+    with cloned_repo(args.path) as dest:
+        result = prove_repo(dest, **how)
+    return dataclasses.replace(result, target=args.path)
 
 
 def _tasks(args: argparse.Namespace) -> TaskList:

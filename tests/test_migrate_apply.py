@@ -61,7 +61,7 @@ class ApplyTests(unittest.TestCase):
         self.assertTrue(first.written)
         self.assertEqual(first.exit_code, 0, [f.rule for f in first.remaining + first.follow_up])
         self.assertIn('    logger.info(f"got {x}")\n', self.read("pkg/m.py"))
-        self.assertEqual(self.read("requirements.txt"), "bittensor>=11.1,<11.2\n")
+        self.assertEqual(self.read("requirements.txt"), "bittensor>=11.3.16,<11.4\n")
         again = apply_repo(self.root)
         self.assertEqual(again.diff(), "")
         self.assertEqual([plan.path for plan in again.plans if plan.updated is not None], [])
@@ -213,7 +213,7 @@ class ScaffoldApplyTests(unittest.TestCase):
 
     def test_withheld_file_is_reported(self):
         def bad_client(protocol_path, synapses, *, package):
-            text = "# slra-scaffold/1 client from x\nimport bittensor\n\nbittensor.dendrite_v2()\n"
+            text = "# slra-scaffold/2 client from x\nimport bittensor\n\nbittensor.dendrite_v2()\n"
             return GeneratedFile("template/protocol_v11_client.py", "client", protocol_path, text), []
 
         with patch("auditor.migrate.scaffold.client_module", bad_client):

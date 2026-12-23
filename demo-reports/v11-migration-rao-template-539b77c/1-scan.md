@@ -1,8 +1,8 @@
-# Bittensor 11 migration scan: work
+# Bittensor 11 migration scan: before
 
-bittensor 10.5.0 → 11.1.0 · 264 findings in 21 files (35 Python files scanned) · 45% of A–C findings are automatic rewrites
+bittensor 10.5.0 → 11.3.16 · 264 findings in 21 files (35 Python files scanned) · 45% of A–C findings are automatic rewrites
 
-> Mappings come from the bittensor 10.5.0 and 11.1.0 sources and were checked against the official migration guide (docs/migration.mdx in RaoFoundation/subtensor as of the 11.1.0 release, commit 52d7e7cf); where the two disagree, findings follow the source. A finding that says "The migration guide maps it to" repeats the guide's 11.1.0 target, which exists, without comparing its arguments or result with 10.x.
+> Mappings come from the bittensor 10.5.0 and 11.3.16 sources and were checked against the official migration guide (docs/migration.mdx in RaoFoundation/subtensor at commit a6f6ac7f, 2026-12-21); where the two disagree, findings follow the source. A finding that says "The migration guide maps it to" repeats the guide's target, which 11.3.16 has, without comparing its arguments or result with 10.x.
 
 | Tier | Meaning | Findings | Files |
 |---|---|---:|---:|
@@ -20,7 +20,7 @@ No bittensor requirement found.
 logger.<level>(message). Use a standard library logger (logger = logging.getLogger(__name__)) and pair the change with the logging-configuration task, so levels that bt.logging setters switched on still show.
 
 - `docs/stream_tutorial/miner.py:27` `bt.logging.info(self.config)  # TODO: duplicate print?` → `logger.info(self.config)`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace".
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace".
 - `docs/stream_tutorial/miner.py:36` `bt.logging.info(f"Wallet {self.wallet}")` → `logger.info(f"Wallet {self.wallet}")`
 - `docs/stream_tutorial/miner.py:40` `bt.logging.info(f"Subtensor: {self.subtensor}")` → `logger.info(f"Subtensor: {self.subtensor}")`
 - `docs/stream_tutorial/miner.py:41` `bt.logging.info(` → `logger.info( … )`
@@ -47,9 +47,9 @@ logger.<level>(message). Use a standard library logger (logger = logging.getLogg
 trace() becomes logger.debug() and success() becomes logger.info(). Use a standard library logger (logger = logging.getLogger(__name__)) and pair the change with the logging-configuration task, so levels that bt.logging setters switched on still show.
 
 - `docs/stream_tutorial/miner.py:219` `bt.logging.success("Miner killed by keyboard interrupt.")` → `logger.info("Miner killed by keyboard interrupt.")`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no success() level; it becomes info().
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no success() level; it becomes info().
 - `docs/stream_tutorial/miner.py:322` `bt.logging.trace("HI. PROMPT()")` → `logger.debug("HI. PROMPT()")`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no trace() level; it becomes debug().
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no trace() level; it becomes debug().
 - `docs/stream_tutorial/miner.py:348` `bt.logging.trace("HI. _PROMPT()")` → `logger.debug("HI. _PROMPT()")`
 - `docs/stream_tutorial/miner.py:358` `bt.logging.trace(f"appending token: {token}")` → `logger.debug(f"appending token: {token}")`
 - `docs/stream_tutorial/miner.py:385` `bt.logging.trace(f"Streamed tokens: {joined_buffer}")` → `logger.debug(f"Streamed tokens: {joined_buffer}")`
@@ -59,19 +59,19 @@ trace() becomes logger.debug() and success() becomes logger.info(). Use a standa
 - `neurons/miner.py:124` `bt.logging.trace(` → `logger.debug( … )`
 - `neurons/miner.py:162` `bt.logging.trace(` → `logger.debug( … )`
 - `template/base/miner.py:136` `bt.logging.success("Miner killed by keyboard interrupt.")` → `logger.info("Miner killed by keyboard interrupt.")`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no success() level; it becomes info().
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no success() level; it becomes info().
 - `template/base/neuron.py:172` `bt.logging.trace(` → `logger.debug( … )`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no trace() level; it becomes debug().
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no trace() level; it becomes debug().
 - `template/base/neuron.py:177` `bt.logging.trace(` → `logger.debug( … )`
 - `template/base/validator.py:164` `bt.logging.success("Validator killed by keyboard interrupt.")` → `logger.info("Validator killed by keyboard interrupt.")`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no success() level; it becomes info().
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no success() level; it becomes info().
 
 ### A-BLOCK — subtensor.get_current_block() on a blocking client (4)
 
 Read the property instead: subtensor.block.
 
 - `docs/stream_tutorial/miner.py:170` `self.last_epoch_block = self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
-  Subtensor.get_current_block() is not in 11.1.0; the current block is the property Subtensor.block.
+  Subtensor.get_current_block() is not in 11.3; the current block is the property Subtensor.block.
 - `docs/stream_tutorial/miner.py:181` `current_block = self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
 - `docs/stream_tutorial/miner.py:188` `current_block = self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
 - `docs/stream_tutorial/miner.py:195` `self.last_epoch_block = self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
@@ -81,7 +81,7 @@ Read the property instead: subtensor.block.
 bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the standard library reads extra arguments as %-format values. Build the string yourself, e.g. logger.info(f"{prefix} - {message}").
 
 - `template/base/utils/weight_utils.py:153` `bittensor.logging.debug("weights", weights)`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". This call does not pass exactly one message, or passes bt.logging-only arguments such as prefix or suffix.
 - `template/base/utils/weight_utils.py:154` `bittensor.logging.debug("netuid", netuid)`
 - `template/base/utils/weight_utils.py:155` `bittensor.logging.debug("subtensor", subtensor)`
 - `template/base/utils/weight_utils.py:156` `bittensor.logging.debug("metagraph", metagraph)`
@@ -108,7 +108,7 @@ bt.logging joined its 2nd and 3rd arguments as prefix - message - suffix; the st
 Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.
 
 - `docs/stream_tutorial/config.py:8` `bt.logging.check_config(config)`
-  bittensor.logging is not in 11.1.0; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace".
+  bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace".
 - `docs/stream_tutorial/config.py:91` `bt.logging.add_args(parser)`
 - `docs/stream_tutorial/miner.py:32` `bt.logging.set_config(config=self.config.logging)`
 - `template/base/neuron.py:69` `bt.logging.set_config(config=self.config.logging)`
@@ -117,110 +117,110 @@ Configure the standard library instead: logging.basicConfig(level=...) for your 
 - `template/utils/config.py:257` `bt.logging.add_args(parser)`
 - `tests/test_template_validator.py:111` `with self.assertLogs(bt.logging, level="WARNING") as cm:` (test file)
 
-### B-SUBTENSOR — Subtensor method or attribute that 11.1.0 does not have (17)
+### B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have (17)
 
-Use the 11.1.0 call named in the finding; reads moved to namespaces such as subtensor.subnets, subtensor.neurons and subtensor.staking.
+Use the 11.3 call named in the finding; reads moved to namespaces such as subtensor.subnets, subtensor.neurons and subtensor.staking.
 
 - `docs/stream_tutorial/miner.py:42` `f"Running miner for subnet: {self.config.netuid} on network: {self.subtensor.chain_endpoint} with config:"` → `self.subtensor.endpoint` (matched by name)
-  Subtensor.chain_endpoint is not in bittensor 11.1.0. The URL the client connects to is now endpoint; network still names the network.
+  Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.
 - `docs/stream_tutorial/miner.py:46` `self.metagraph = self.subtensor.metagraph(self.config.netuid)` → `self.subtensor.subnets.metagraph(self.config.netuid)` (matched by name)
-  Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.
+  Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.
 - `docs/stream_tutorial/miner.py:146` `if not self.subtensor.is_hotkey_registered(` → `self.subtensor.neurons.uid(netuid=self.config.netuid, … hotkey_ss58=self.wallet.hotkey.ss58_address,) is not None` (matched by name)
-  Subtensor.is_hotkey_registered is not in bittensor 11.1.0. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
+  Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
 - `docs/stream_tutorial/miner.py:197` `metagraph = self.subtensor.metagraph(` → `use bittensor.Subtensor.subnets.metagraph` (matched by name)
-  Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields. In 11.1.0 bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments) does not accept lite=.
+  Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields. In 11.3 bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding) does not accept lite=.
 - `template/base/neuron.py:93` `self.metagraph = self.subtensor.metagraph(self.config.netuid)` → `self.subtensor.subnets.metagraph(self.config.netuid)`
-  Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.
+  Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.
 - `template/base/neuron.py:107` `f"Running neuron on subnet: {self.config.netuid} with uid {self.uid} using network: {self.subtensor.chain_endpoint}"` → `self.subtensor.endpoint`
-  Subtensor.chain_endpoint is not in bittensor 11.1.0. The URL the client connects to is now endpoint; network still names the network.
+  Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.
 - `template/base/neuron.py:137` `if not self.subtensor.is_hotkey_registered(` → `self.subtensor.neurons.uid(netuid=self.config.netuid, … hotkey_ss58=self.wallet.hotkey.ss58_address,) is not None`
-  Subtensor.is_hotkey_registered is not in bittensor 11.1.0. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
+  Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
 - `template/base/utils/weight_utils.py:160` `metagraph = subtensor.metagraph(netuid)` → `subtensor.subnets.metagraph(netuid)` (matched by name)
-  Subtensor.metagraph is not in bittensor 11.1.0. Returns an 11.1.0 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.
+  Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.
 - `template/base/utils/weight_utils.py:169` `min_allowed_weights = subtensor.min_allowed_weights(netuid=netuid)` → `subtensor.hyperparameters.min_allowed_weights(netuid=netuid)` (matched by name)
-  Subtensor.min_allowed_weights is not in bittensor 11.1.0. Same value; block is keyword-only.
+  Subtensor.min_allowed_weights is not in bittensor 11.3. Same value; block is keyword-only.
 - `template/base/utils/weight_utils.py:170` `max_weight_limit = subtensor.max_weight_limit(netuid=netuid)` → `subtensor.hyperparameters.max_weight_limit(netuid=netuid) / 65535` (matched by name)
-  Subtensor.max_weight_limit is not in bittensor 11.1.0. 11.1.0 returns the raw u16 limit (0 to 65535); dividing by 65535 gives the fraction 10.x returned. block is keyword-only.
+  Subtensor.max_weight_limit is not in bittensor 11.3. 11.3 returns the raw u16 limit (0 to 65535); dividing by 65535 gives the fraction 10.x returned. block is keyword-only.
 - `template/base/validator.py:95` `self.subtensor.serve_axon(` → `use bittensor.ServeAxon` (matched by name)
-  Subtensor.serve_axon is not in bittensor 11.1.0. subtensor.execute(bittensor.ServeAxon(netuid=netuid, ip=ip, port=port), wallet) with the axon's external ip and port: there is no Axon argument, and a TLS certificate goes through bittensor.ServeAxonTls. execute() returns an ExtrinsicResult where 10.x returned an ExtrinsicResponse, and wait_for_inclusion, wait_for_finalization and period move to execute().
+  Subtensor.serve_axon is not in bittensor 11.3. subtensor.execute(bittensor.ServeAxon(netuid=netuid, ip=ip, port=port), wallet) with the axon's external ip and port: there is no Axon argument, and a TLS certificate goes through bittensor.ServeAxonTls. execute() returns an ExtrinsicResult where 10.x returned an ExtrinsicResponse, and wait_for_inclusion, wait_for_finalization and period move to execute().
 - `template/base/validator.py:272` `result, msg = self.subtensor.set_weights(` → `use bittensor.SetWeights` (matched by name)
-  Subtensor.set_weights is not in bittensor 11.1.0. Run the intent on this client: subtensor.execute(bittensor.SetWeights(netuid=netuid, uids=uids, weights=weights, mechid=mechid), wallet), or pass weights as a {uid: weight} mapping. wait_for_inclusion, wait_for_finalization and period move to execute(); it returns an ExtrinsicResult (check .success or call .raise_for_failure()) instead of (success, message). version_key now defaults to 0, not the SDK version: pass the subnet's key if it enforces one. bittensor.set_weights(...) is no drop-in: it connects to its own network argument (finney by default), not to this client.
+  Subtensor.set_weights is not in bittensor 11.3. Run the intent on this client: subtensor.execute(bittensor.SetWeights(netuid=netuid, uids=uids, weights=weights, mechid=mechid), wallet), or pass weights as a {uid: weight} mapping. wait_for_inclusion, wait_for_finalization and period move to execute(); it returns an ExtrinsicResult (check .success or call .raise_for_failure()) instead of (success, message). version_key now defaults to 0, not the SDK version: pass the subnet's key if it enforces one. bittensor.set_weights(...) is no drop-in: it connects to its own network argument (finney by default), not to this client.
 - `tests/test_mock.py:13` `neurons = subtensor.neurons(netuid=netuid)` → `subtensor.neurons.all(netuid=netuid, lite=False)` (matched by name, test file)
-  Subtensor.neurons changed in bittensor 11.1.0: it is a namespace of neuron reads, not a method. subtensor.neurons.all(netuid, lite=False) lists the neurons as Neuron records (uid, hotkey, coldkey, active, validator_permit, last_update, total_stake), with the weights and bonds only in .raw; lite=True, the default, leaves them out.
+  Subtensor.neurons changed in bittensor 11.3: it is a namespace of neuron reads, not a method. subtensor.neurons.all(netuid, lite=False) lists the neurons as Neuron records (uid, hotkey, coldkey, active, validator_permit, last_update, total_stake), with the weights and bonds only in .raw; lite=True, the default, leaves them out.
 - `tests/test_mock.py:15` `assert subtensor.subnet_exists(netuid)` → `use bittensor.Subtensor.query` (matched by name, test file)
-  Subtensor.subnet_exists is not in bittensor 11.1.0. 10.x read the NetworksAdded storage item; in 11.1.0 that is bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron count without looking at NetworksAdded.
+  Subtensor.subnet_exists is not in bittensor 11.3. 10.x read the NetworksAdded storage item; in 11.3 that is bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron count without looking at NetworksAdded.
 - `tests/test_mock.py:18` `assert subtensor.chain_endpoint == "mock_endpoint"` → `subtensor.endpoint` (matched by name, test file)
-  Subtensor.chain_endpoint is not in bittensor 11.1.0. The URL the client connects to is now endpoint; network still names the network.
+  Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.
 - `tests/test_mock.py:23` `assert subtensor.is_hotkey_registered(` → `subtensor.neurons.uid(netuid=netuid, hotkey_ss58=wallet.hotkey.ss58_address) is not None` (matched by name, test file)
-  Subtensor.is_hotkey_registered is not in bittensor 11.1.0. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
+  Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
 - `tests/test_mock.py:29` `assert subtensor.is_hotkey_registered(` → `subtensor.neurons.uid(netuid=netuid, hotkey_ss58=neuron.hotkey) is not None` (matched by name, test file)
 
-### B-METAGRAPH — Metagraph constructor or attribute that 11.1.0 does not have (40)
+### B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have (40)
 
 Fetch metagraphs with subtensor.subnets.metagraph(netuid) and read per-neuron fields from metagraph.neurons.
 
 - `docs/stream_tutorial/client.py:32` `metagraph = bt.metagraph(` → `subtensor.subnets.metagraph(netuid)`
-  bittensor.metagraph is a module in 11.1.0, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).
+  bittensor.metagraph is a module in 11.3, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).
 - `docs/stream_tutorial/client.py:37` `axon = metagraph.axons[my_uid]` → `[n.axon for n in metagraph.neurons]`
-  Metagraph.axons is not in bittensor 11.1.0.
+  Metagraph.axons is not in bittensor 11.3.
 - `docs/stream_tutorial/miner.py:204` `f"Block:{metagraph.block.item()} | "` → `metagraph.block` (matched by name)
-  Metagraph.block is a plain int in 11.1.0, so .item() fails.
+  Metagraph.block is a plain int in 11.3, so .item() fails.
 - `docs/stream_tutorial/miner.py:205` `f"Stake:{metagraph.S[self.my_subnet_uid]} | "` → `[n.total_stake for n in metagraph.neurons]` (matched by name)
-  Metagraph.S is not in bittensor 11.1.0.
+  Metagraph.S is not in bittensor 11.3.
 - `docs/stream_tutorial/miner.py:208` `f"Consensus:{metagraph.C[self.my_subnet_uid] } | "` → `[n.consensus for n in metagraph.neurons]` (matched by name)
-  Metagraph.C is not in bittensor 11.1.0.
+  Metagraph.C is not in bittensor 11.3.
 - `docs/stream_tutorial/miner.py:209` `f"Incentive:{metagraph.I[self.my_subnet_uid]} | "` → `[n.incentive for n in metagraph.neurons]` (matched by name)
-  Metagraph.I is not in bittensor 11.1.0.
+  Metagraph.I is not in bittensor 11.3.
 - `docs/stream_tutorial/miner.py:210` `f"Emission:{metagraph.E[self.my_subnet_uid]}"` → `[n.emission for n in metagraph.neurons]` (matched by name)
-  Metagraph.E is not in bittensor 11.1.0.
+  Metagraph.E is not in bittensor 11.3.
 - `neurons/miner.py:118` `if not self.metagraph.validator_permit[uid]:` → `[n.validator_permit for n in self.metagraph.neurons]` (matched by name)
-  Metagraph.validator_permit is not in bittensor 11.1.0.
+  Metagraph.validator_permit is not in bittensor 11.3.
 - `neurons/miner.py:160` `self.metagraph.S[caller_uid]` → `[n.total_stake for n in self.metagraph.neurons]` (matched by name)
-  Metagraph.S is not in bittensor 11.1.0.
+  Metagraph.S is not in bittensor 11.3.
 - `template/api/get_query_axons.py:39` `axons = [metagraph.axons[uid] for uid in uids]` → `[n.axon for n in metagraph.neurons]` (matched by name)
-  Metagraph.axons is not in bittensor 11.1.0.
+  Metagraph.axons is not in bittensor 11.3.
 - `template/api/get_query_axons.py:84` `for uid in metagraph.uids` → `[n.uid for n in metagraph.neurons]` (matched by name)
-  Metagraph.uids is not in bittensor 11.1.0.
-- `template/api/get_query_axons.py:85` `if metagraph.validator_trust[uid] > 0` → `no 11.1.0 field: validator trust is not published per neuron` (matched by name)
-  Metagraph.validator_trust is not in bittensor 11.1.0.
+  Metagraph.uids is not in bittensor 11.3.
+- `template/api/get_query_axons.py:85` `if metagraph.validator_trust[uid] > 0` → `[v / 65535 for v in subtensor.query(bittensor.storage.SubtensorModule.ValidatorTrust, [metagraph.netuid], block=metagraph.block)] (the 11.3 metagraph leaves it out)` (matched by name)
+  Metagraph.validator_trust is not in bittensor 11.3.
 - `template/api/get_query_axons.py:87` `top_uids = np.where(metagraph.S > np.quantile(metagraph.S, 1 - n))[` → `[n.total_stake for n in metagraph.neurons]` (matched by name)
-  Metagraph.S is not in bittensor 11.1.0.
+  Metagraph.S is not in bittensor 11.3.
 - `template/api/get_query_axons.py:87` `top_uids = np.where(metagraph.S > np.quantile(metagraph.S, 1 - n))[` → `[n.total_stake for n in metagraph.neurons]` (matched by name)
 - `template/api/get_query_axons.py:121` `metagraph = bt.metagraph(netuid=21)` → `subtensor.subnets.metagraph(21)`
-  bittensor.metagraph is a module in 11.1.0, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).
+  bittensor.metagraph is a module in 11.3, not a metagraph constructor. Fetch one with subtensor.subnets.metagraph(netuid).
 - `template/api/get_query_axons.py:129` `return [metagraph.axons[uid] for uid in query_uids]` → `[n.axon for n in metagraph.neurons]`
-  Metagraph.axons is not in bittensor 11.1.0.
+  Metagraph.axons is not in bittensor 11.3.
 - `template/base/miner.py:119` `self.block - self.metagraph.last_update[self.uid]` → `[n.last_update for n in self.metagraph.neurons]` (matched by name)
-  Metagraph.last_update is not in bittensor 11.1.0.
+  Metagraph.last_update is not in bittensor 11.3.
 - `template/base/miner.py:196` `self.metagraph.sync(subtensor=self.subtensor)` → `self.metagraph = subtensor.subnets.metagraph(self.metagraph.netuid)` (matched by name)
-  Metagraph.sync is not in bittensor 11.1.0.
+  Metagraph.sync is not in bittensor 11.3.
 - `template/base/neuron.py:152` `self.block - self.metagraph.last_update[self.uid]` → `[n.last_update for n in self.metagraph.neurons]`
-  Metagraph.last_update is not in bittensor 11.1.0.
+  Metagraph.last_update is not in bittensor 11.3.
 - `template/base/neuron.py:166` `(self.block - self.metagraph.last_update[self.uid])` → `[n.last_update for n in self.metagraph.neurons]`
 - … and 20 more (see --json)
 
-### B-UNKNOWN — bittensor name that 11.1.0 does not define (27)
+### B-UNKNOWN — bittensor name that 11.3 does not define (27)
 
-Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.
+Find the 11.3 replacement for this name, unless a later 11.3 release added it.
 
 - `docs/stream_tutorial/config.py:12` `config.wallet.get("name", bt.defaults.wallet.name),`
-  bittensor.defaults is not in bittensor 11.1.0.
+  bittensor.defaults is not in bittensor 11.3.16, and not in 10.5.0 either.
 - `docs/stream_tutorial/config.py:13` `config.wallet.get("hotkey", bt.defaults.wallet.hotkey),`
 - `template/api/dummy.py:23` `from bittensor.subnets import SubnetsAPI`
-  bittensor.subnets is not in bittensor 11.1.0.
+  bittensor.subnets is not in bittensor 11.3.16, and not in 10.5.0 either.
 - `template/api/dummy.py:26` `class DummyAPI(SubnetsAPI):`
 - `template/base/neuron.py:83` `self.wallet = bt.MockWallet(config=self.config)`
-  bittensor.MockWallet is not in bittensor 11.1.0.
+  bittensor.MockWallet is not in bittensor 11.3.16, and not in 10.5.0 either.
 - `tests/helpers.py:21` `NeuronInfo,` (test file)
-  bittensor.NeuronInfo is not in bittensor 11.1.0.
+  bittensor.NeuronInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:22` `AxonInfo,` (test file)
-  bittensor.AxonInfo is not in bittensor 11.1.0.
+  bittensor.AxonInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:23` `PrometheusInfo,` (test file)
-  bittensor.PrometheusInfo is not in bittensor 11.1.0.
+  bittensor.PrometheusInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:24` `__ss58_format__,` (test file)
-  bittensor.__ss58_format__ is not in bittensor 11.1.0.
+  bittensor.__ss58_format__ is not in bittensor 11.3.16, and not in 10.5.0 either.
 - `tests/helpers.py:26` `from bittensor.mock.wallet_mock import MockWallet as _MockWallet` (test file)
-  bittensor.mock is not in bittensor 11.1.0.
+  bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 - `tests/helpers.py:27` `from bittensor.mock.wallet_mock import get_mock_coldkey as _get_mock_coldkey` (test file)
 - `tests/helpers.py:28` `from bittensor.mock.wallet_mock import get_mock_hotkey as _get_mock_hotkey` (test file)
 - `tests/helpers.py:29` `from bittensor.mock.wallet_mock import get_mock_keypair as _get_mock_keypair` (test file)
@@ -228,85 +228,92 @@ Find the 11.1.0 replacement for this name; it is not in the 11.1.0 package.
 - `tests/helpers.py:36` `def __mock_wallet_factory__(*args, **kwargs) -> _MockWallet:` (test file)
 - `tests/helpers.py:39` `mock_wallet = _get_mock_wallet()` (test file)
 - `tests/helpers.py:68` `def get_mock_neuron(**kwargs) -> NeuronInfo:` (test file)
-  bittensor.NeuronInfo is not in bittensor 11.1.0.
+  bittensor.NeuronInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:76` `"axon_info": AxonInfo(` (test file)
-  bittensor.AxonInfo is not in bittensor 11.1.0.
+  bittensor.AxonInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:86` `"prometheus_info": PrometheusInfo(` (test file)
-  bittensor.PrometheusInfo is not in bittensor 11.1.0.
+  bittensor.PrometheusInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:120` `mock_neuron = NeuronInfo._neuron_dict_to_namespace(mock_neuron_d)` (test file)
-  bittensor.NeuronInfo is not in bittensor 11.1.0.
+  bittensor.NeuronInfo is not in bittensor 11.3.16.
 - … and 7 more (see --json)
 
-### B-SIGNATURE — call that 11.1.0 would reject (4)
+### B-SIGNATURE — call that 11.3 would reject (4)
 
-Pass only the arguments the 11.1.0 signature accepts (listed in the finding).
+Pass only the arguments the 11.3 signature accepts (listed in the finding).
 
 - `docs/stream_tutorial/miner.py:35` `self.wallet = wallet or bt.wallet(config=self.config)` → `bittensor.wallet(name, hotkey, path)`
-  In 11.1.0 bittensor.wallet(name, hotkey, path) does not accept config=.
+  In 11.3 bittensor.wallet(name, hotkey, path) does not accept config=.
 - `docs/stream_tutorial/miner.py:39` `self.subtensor = subtensor or bt.subtensor(config=self.config)` → `bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate)`
-  In 11.1.0 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.
+  In 11.3 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.
 - `template/base/neuron.py:91` `self.wallet = bt.wallet(config=self.config)` → `bittensor.wallet(name, hotkey, path)`
-  In 11.1.0 bittensor.wallet(name, hotkey, path) does not accept config=.
+  In 11.3 bittensor.wallet(name, hotkey, path) does not accept config=.
 - `template/base/neuron.py:92` `self.subtensor = bt.subtensor(config=self.config)` → `bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate)`
-  In 11.1.0 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.
+  In 11.3 bittensor.subtensor(network, *, policy, fallback_endpoints, archive_endpoints, retry_forever, substrate) does not accept config=.
 
 ### C-NEURON — axon, dendrite or Synapse networking stack (18)
 
-11.1.0 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).
+11.3 has no miner/validator networking stack: serve your own HTTP endpoint, publish it with the ServeAxon intent and authenticate requests with bittensor.http_auth (sign on the caller, verify on the server).
 
 - `docs/stream_tutorial/client.py:40` `dendrite = bt.dendrite(wallet=wallet)`
-  bittensor.dendrite is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.dendrite is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `docs/stream_tutorial/config.py:7` `bt.axon.check_config(config)`
-  bittensor.axon is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.axon is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `docs/stream_tutorial/config.py:97` `bt.axon.add_args(parser)`
 - `docs/stream_tutorial/miner.py:62` `self.axon = axon or bt.axon(`
 - `docs/stream_tutorial/protocol.py:9` `class StreamPrompting(bt.StreamingSynapse):`
-  bittensor.StreamingSynapse is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.StreamingSynapse is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/api/get_query_axons.py:43` `bt.Synapse(),  # TODO: potentially get the synapses available back?`
-  bittensor.Synapse is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.Synapse is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/api/get_query_axons.py:118` `dendrite = bt.dendrite(wallet=wallet)`
-  bittensor.dendrite is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.dendrite is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/base/miner.py:57` `self.axon = bt.axon(`
-  bittensor.axon is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.axon is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/base/neuron.py:112` `async def forward(self, synapse: bt.Synapse) -> bt.Synapse:`
-  bittensor.Synapse is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.Synapse is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/base/neuron.py:112` `async def forward(self, synapse: bt.Synapse) -> bt.Synapse:`
 - `template/base/validator.py:62` `self.dendrite = bt.dendrite(wallet=self.wallet)`
-  bittensor.dendrite is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.dendrite is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/base/validator.py:92` `self.axon = bt.axon(wallet=self.wallet, config=self.config)`
-  bittensor.axon is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.axon is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/mock.py:54` `class MockDendrite(bt.dendrite):`
-  bittensor.dendrite is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.dendrite is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/mock.py:64` `axons: List[bt.axon],`
-  bittensor.axon is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.axon is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/mock.py:65` `synapse: bt.Synapse = bt.Synapse(),`
-  bittensor.Synapse is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.Synapse is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 - `template/mock.py:65` `synapse: bt.Synapse = bt.Synapse(),`
 - `template/protocol.py:43` `class Dummy(bt.Synapse):`
 - `template/utils/config.py:258` `bt.axon.add_args(parser)`
-  bittensor.axon is not in 11.1.0; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
+  bittensor.axon is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 
 ### C-CONFIG — bittensor argparse configuration (7)
 
-11.1.0 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.
+11.3 does not parse command-line arguments: use argparse (or your own settings) and pass values to bittensor.Subtensor and bittensor.Wallet directly.
 
 - `docs/stream_tutorial/config.py:88` `bt.subtensor.add_args(parser)`
-  bittensor.subtensor.add_args is bittensor's argparse integration, which 11.1.0 removed.
+  bittensor.subtensor.add_args is bittensor's argparse integration, which 11.3 removed.
 - `docs/stream_tutorial/config.py:94` `bt.wallet.add_args(parser)`
-  bittensor.wallet.add_args is bittensor's argparse integration, which 11.1.0 removed.
+  bittensor.wallet.add_args is bittensor's argparse integration, which 11.3 removed.
 - `docs/stream_tutorial/config.py:101` `config = bt.config(parser)`
-  bittensor.config is a module in 11.1.0 and cannot build an argparse config; the SDK says of Config: "removed — the SDK no longer parses CLI args; pass arguments directly".
+  bittensor.config is a module in 11.3 and cannot build an argparse config; the SDK says of Config: "removed — the SDK no longer parses CLI args; pass arguments directly".
 - `docs/stream_tutorial/miner.py:286` `return bt.config(parser)`
 - `template/utils/config.py:255` `bt.wallet.add_args(parser)`
-  bittensor.wallet.add_args is bittensor's argparse integration, which 11.1.0 removed.
+  bittensor.wallet.add_args is bittensor's argparse integration, which 11.3 removed.
 - `template/utils/config.py:256` `bt.subtensor.add_args(parser)`
-  bittensor.subtensor.add_args is bittensor's argparse integration, which 11.1.0 removed.
+  bittensor.subtensor.add_args is bittensor's argparse integration, which 11.3 removed.
 - `template/utils/config.py:260` `return bt.config(parser)`
-  bittensor.config is a module in 11.1.0 and cannot build an argparse config; the SDK says of Config: "removed — the SDK no longer parses CLI args; pass arguments directly".
+  bittensor.config is a module in 11.3 and cannot build an argparse config; the SDK says of Config: "removed — the SDK no longer parses CLI args; pass arguments directly".
 
 ### C-MOCK — MockSubtensor (1)
 
-11.1.0 has no mock chain: test against a local node instead.
+11.3 has no mock chain: test against a local node instead.
 
 - `template/mock.py:10` `class MockSubtensor(bt.MockSubtensor):`
-  bittensor.MockSubtensor is not in 11.1.0; the SDK says: "removed — test against a local node instead".
+  bittensor.MockSubtensor is not in 11.3; the SDK says: "removed — test against a local node instead".
+
+## What next
+
+- **Keep the code:** `python3 -m auditor migrate apply before --adapter` changes only import lines and requirements. The files it adds carry bittensor 10's API over to 11.3.
+- **Move to the API of 11:** `python3 -m auditor migrate apply before --scaffold` makes the automatic rewrites and generates the server and the client that sign and check requests; `python3 -m auditor migrate tasks before` lists what is left, for a person or an AI coding tool.
+
+`apply` prints the diff and writes nothing. With `--write`, in a clean git work tree, it makes the change.

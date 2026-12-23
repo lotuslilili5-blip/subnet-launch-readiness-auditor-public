@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Runtime check: the migrated example's miner answers its validator under bittensor 11.1.
+"""Runtime check: the migrated example's miner answers its validator under bittensor 11.3.
 
 Usage::
 
     python3 examples/v10-subnet-demo/run_demo.py --keep DIR
-    pip install -r DIR/work/requirements.txt      # in a throwaway virtual environment; installs 11.1.0
+    pip install -r DIR/work/requirements.txt      # in a throwaway virtual environment; installs 11.3.16
     python3 examples/v10-subnet-demo/runtime_check.py DIR/work
 
-No chain is involved. The miner's metagraph is built by hand from bittensor 11.1's
+No chain is involved. The miner's metagraph is built by hand from bittensor 11.3's
 own types. The miner's generated server runs under uvicorn on the loopback
 interface, and the validator's code queries it with the generated client and
 scores the answer. Wallets are made in a temporary folder; no key is printed.
@@ -40,6 +40,8 @@ CHECKS = (
     "signed request answered",
     "unregistered caller refused",
     "caller without validator permit refused",
+    "listed ed25519 caller answered",
+    "wrong signature scheme refused",
     "SetWeights intent builds",
 )
 REQUIREMENTS = ("bittensor", "fastapi", "httpx", "pydantic", "uvicorn")
@@ -53,14 +55,14 @@ def _version(package: str) -> str | None:
 
 
 def needs_message(version: str | None) -> str:
-    """What to print when bittensor 11.1 is not the version installed."""
+    """What to print when bittensor 11.3 is not the version installed."""
     found = f"found {version}" if version else "not installed"
-    return f"needs bittensor 11.1 ({found}; see README: Runtime check)"
+    return f"needs bittensor 11.3 ({found}; see README: Runtime check)"
 
 
 def _bittensor_ready() -> bool:
     version = _version("bittensor")
-    if version is None or not version.startswith("11.1."):
+    if version is None or not version.startswith("11.3."):
         return False
     try:
         import bittensor  # noqa: F401
@@ -133,13 +135,14 @@ def _network_checks(work: Path, checks: _Checks, keys: str) -> None:
     miner_module = _load("slra_runtime_miner", work / "neurons" / "miner.py")
     validator_module = _load("slra_runtime_validator", work / "neurons" / "validator.py")
 
-    def wallet(name: str) -> bittensor.Wallet:
+    def wallet(name: str, crypto_type: int = bittensor.CRYPTO_SR25519) -> bittensor.Wallet:
         made = bittensor.Wallet(name, "hot", path=keys)
-        made.create_new_hotkey(suppress=True)
+        made.create_new_hotkey(suppress=True, crypto_type=crypto_type)
         return made
 
-    miner_wallet, validator_wallet, stranger, no_permit = (
-        wallet(name) for name in ("miner", "validator", "stranger", "nopermit"))
+    miner_wallet, validator_wallet, stranger, no_permit, mislabelled = (
+        wallet(name) for name in ("miner", "validator", "stranger", "nopermit", "mislabelled"))
+    edwards = wallet("edwards", bittensor.CRYPTO_ED25519)
 
     def neuron(uid: int, owner: bittensor.Wallet, permit: bool, axon: str | None = None):
         zero = Balance(0)
@@ -154,9 +157,10 @@ def _network_checks(work: Path, checks: _Checks, keys: str) -> None:
     miner_neuron = neuron(0, miner_wallet, False, f"127.0.0.1:{port}")
     metagraph = bittensor.Metagraph(
         netuid=1, mechid=0, name="runtime-check", symbol="r", block=1, tempo=360, last_step=0,
-        blocks_since_last_step=0, owner_hotkey="", owner_coldkey="", network_registered_at=0, num_uids=3,
+        blocks_since_last_step=0, owner_hotkey="", owner_coldkey="", network_registered_at=0, num_uids=5,
         max_uids=256, price=None, moving_price=None, identity=None,
-        neurons=[miner_neuron, neuron(1, validator_wallet, True), neuron(2, no_permit, False)],
+        neurons=[miner_neuron, neuron(1, validator_wallet, True), neuron(2, no_permit, False),
+                 neuron(3, edwards, True), neuron(4, mislabelled, True)],
         commitments={}, unregistered_commitments={}, raw={},
     )
 
@@ -166,12 +170,16 @@ def _network_checks(work: Path, checks: _Checks, keys: str) -> None:
         config = miner_module.get_config()
     miner = miner_module.Miner(config)
     miner.metagraph = metagraph
+    # bittensor 11.3 checks a signature only under the scheme the server names for the sender:
+    # sr25519 unless listed here. The last one is listed as ed25519 and signs with sr25519.
     app = miner_module.create_app(hotkey_ss58=miner.wallet.hotkey.ss58_address,
-                                  get_metagraph=lambda: miner.metagraph, handlers=miner)
+                                  get_metagraph=lambda: miner.metagraph, handlers=miner,
+                                  sender_crypto_types={caller.hotkey.ss58_address: bittensor.CRYPTO_ED25519
+                                                       for caller in (edwards, mislabelled)})
     server, thread = _serve(app, port)
     try:
-        asyncio.run(_queries(checks, validator_module, validator_wallet, stranger, no_permit, miner_neuron,
-                             miner.wallet.hotkey.ss58_address, port, bittensor, httpx))
+        asyncio.run(_queries(checks, validator_module, validator_wallet, stranger, no_permit, edwards, mislabelled,
+                             miner_neuron, miner.wallet.hotkey.ss58_address, port, bittensor, httpx))
     finally:
         server.should_exit = True
         thread.join(timeout=10)
@@ -184,30 +192,32 @@ def _network_checks(work: Path, checks: _Checks, keys: str) -> None:
     checks.guarded("SetWeights intent builds", set_weights)
 
 
-async def _queries(checks, validator, validator_wallet, stranger, no_permit, miner_neuron, miner_hotkey, port,
-                   bittensor, httpx) -> None:
-    async def answered() -> tuple[bool, str]:
+async def _queries(checks, validator, validator_wallet, stranger, no_permit, edwards, mislabelled, miner_neuron,
+                   miner_hotkey, port, bittensor, httpx) -> None:
+    async def answered(caller) -> tuple[bool, str]:
         text = validator.random_text()
-        [response] = await validator.query_reverse(validator_wallet, [miner_neuron],
+        [response] = await validator.query_reverse(caller, [miner_neuron],
                                                    validator.ReverseRequest(text=text), timeout=12)
         reply = validator.deserialize(response)
         score = validator.reward(text, reply)
         return reply == text[::-1] and score == 1.0, f"reply {reply!r}, reward {score}"
 
-    async def refused(caller, reason: str) -> tuple[bool, str]:
+    async def refused(caller, status: int, reason: str) -> tuple[bool, str]:
         body = validator.ReverseRequest(text="abc").model_dump_json().encode()
         headers = bittensor.http_auth.sign(caller, method="POST", path="/reverse", body=body,
                                            receiver_ss58=miner_hotkey)
         headers["Content-Type"] = "application/json"
         async with httpx.AsyncClient(timeout=12) as client:
             response = await client.post(f"http://127.0.0.1:{port}/reverse", content=body, headers=headers)
-        ok = response.status_code == 403 and reason in response.text
+        ok = response.status_code == status and reason in response.text
         return ok, f"{response.status_code} {response.text[:80]}"
 
     for name, check in (
-        ("signed request answered", answered),
-        ("unregistered caller refused", lambda: refused(stranger, "not registered")),
-        ("caller without validator permit refused", lambda: refused(no_permit, "validator permit")),
+        ("signed request answered", lambda: answered(validator_wallet)),
+        ("unregistered caller refused", lambda: refused(stranger, 403, "not registered")),
+        ("caller without validator permit refused", lambda: refused(no_permit, 403, "validator permit")),
+        ("listed ed25519 caller answered", lambda: answered(edwards)),
+        ("wrong signature scheme refused", lambda: refused(mislabelled, 401, "signature scheme")),
     ):
         try:
             ok, detail = await check()
@@ -219,7 +229,7 @@ async def _queries(checks, validator, validator_wallet, stranger, no_permit, min
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="runtime_check.py",
-        description="Run the migrated example's miner and validator code under bittensor 11.1, "
+        description="Run the migrated example's miner and validator code under bittensor 11.3, "
                     "with a hand-built metagraph and no chain.",
     )
     parser.add_argument("work_dir", type=Path, metavar="WORK_DIR",

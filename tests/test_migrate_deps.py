@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from auditor.files import load_repo
-from auditor.migrate.deps import V10, V11, admits, find_locks, find_pins
+from auditor.migrate.deps import V10, V11, Services, admits, find_locks, find_pins, generation
 from auditor.migrate.sdkindex import PINNED
 
 
@@ -20,28 +20,71 @@ def write(root: Path, files: dict[str, str]) -> None:
 
 class AdmitsTests(unittest.TestCase):
     def test_pep440_and_poetry_specifiers(self) -> None:
-        self.assertIs(admits("==10.5.0", "11.1.0"), False)
-        self.assertIs(admits(">=9.7", "11.1.0"), True)
+        self.assertIs(admits("==10.5.0", "11.3.16"), False)
+        self.assertIs(admits(">=9.7", "11.3.16"), True)
         self.assertIs(admits(">=10,<11", "10.5.0"), True)
-        self.assertIs(admits(">=10,<11", "11.1.0"), False)
+        self.assertIs(admits(">=10,<11", "11.3.16"), False)
         self.assertIs(admits("~=10.5", "10.9.0"), True)
-        self.assertIs(admits("~=10.5", "11.1.0"), False)
-        self.assertIs(admits("^10.5", "11.1.0"), False)
+        self.assertIs(admits("~=10.5", "11.3.16"), False)
+        self.assertIs(admits("^10.5", "11.3.16"), False)
         self.assertIs(admits("^10.5", "10.9.1"), True)
         self.assertIs(admits("~10.4", "10.5.0"), False)
         self.assertIs(admits("==10.*", "10.5.0"), True)
         self.assertIs(admits("!=10.*", "10.5.0"), False)
-        self.assertIs(admits("", "11.1.0"), True)
-        self.assertIs(admits("*", "11.1.0"), True)
+        self.assertIs(admits("", "11.3.16"), True)
+        self.assertIs(admits("*", "11.3.16"), True)
         self.assertIs(admits("10.5.0", "10.5.0"), True)
-        self.assertIs(admits("!=11.1.0", "11.1.0"), False)
-        self.assertIs(admits("===11.1.0", "11.1.0"), True)
-        self.assertIsNone(admits("?", "11.1.0"))
-        self.assertIsNone(admits(">=banana", "11.1.0"))
+        self.assertIs(admits("!=11.3.16", "11.3.16"), False)
+        self.assertIs(admits("===11.3.16", "11.3.16"), True)
+        self.assertIsNone(admits("?", "11.3.16"))
+        self.assertIsNone(admits(">=banana", "11.3.16"))
+
+    def test_the_side_of_11_that_a_specifier_is_on(self) -> None:
+        for wanted, specs in {
+            11: ("==11.3.7", "11.0.2", ">=11.0.1,<12", ">11.0", "~=11.3", "==11.*", "^11.2", ">=11.3.16,<11.4",
+                 ">=11.0.0rc1", "===11.3.7", ">=9,!=9.*,!=10.*", "^11||^12"),
+            10: ("==10.5.0", "==9.0.0", ">=10.5,<11", "^10", "<=10.5.0", "~=10.2", "<11.0.0", "10.4.1", "===10.5.0",
+                 "~10.4||~10.5"),
+            None: ("", "*", ">=9", ">=10,<12", "<12", "<=11", "!=11.0.1", "~=10||^11", "?", "==nonsense",
+                   ">=11,<11"),
+        }.items():
+            for spec in specs:
+                self.assertEqual(generation(spec), wanted, spec)
 
     def test_compared_versions_have_committed_indexes(self) -> None:
         self.assertIn(V10, PINNED)
         self.assertIn(V11, PINNED)
+
+
+class ServicesTests(unittest.TestCase):
+    def test_the_dependency_files_nearest_above_a_file_are_its_own(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(
+                root,
+                {
+                    "requirements.txt": "bittensor==10.5.0\n",
+                    "setup.py": "from setuptools import setup\nsetup()\n",
+                    "miner/requirements/base.txt": "bittensor-wallet\n",
+                    "miner/src/m.py": "",
+                    "shared/pyproject.toml": "[project]\nname = 'shared'\ndependencies = []\n",
+                    "shared/shared/x.py": "",
+                    "tools/pyproject.toml": "[tool.black]\nline-length = 100\n",
+                    "tools/t.py": "",
+                },
+            )
+            services = Services(load_repo(root))
+        self.assertEqual(services.of("neurons/validator.py"), ("requirements.txt", "setup.py"))
+        self.assertEqual(services.of("miner/src/m.py"), ("miner/requirements/base.txt",))
+        self.assertEqual(services.of("miner/requirements/base.txt"), ("miner/requirements/base.txt",))
+        self.assertEqual(services.of("shared/shared/x.py"), ("shared/pyproject.toml",))
+        self.assertEqual(services.of("tools/t.py"), ("requirements.txt", "setup.py"))  # black is no project
+
+    def test_none(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), {"a/b.py": "", "a/requirements.txt": "x\n"})
+            services = Services(load_repo(Path(tmp)))
+        self.assertEqual((services.of("c.py"), services.of("a/b.py")), ((), ("a/requirements.txt",)))
 
 
 class FindPinsTests(unittest.TestCase):
@@ -107,6 +150,22 @@ class FindPinsTests(unittest.TestCase):
                 ("setup.cfg", 4, "<11", False),
             ],
         )
+
+    def test_a_word_in_setup_py_is_not_a_requirement(self) -> None:
+        # setup.py is code: a name without a version counts only in a list, as install_requires has it
+        pins = self.scan(
+            {
+                "setup.py": (
+                    'packages = {"bittensor": "bittensor", "numpy": "numpy"}\n'
+                    'missing = [p for p in packages if p in ("bittensor", "pysam")]\n'
+                    'sections = [("Bittensor", ["NETUID"])]\n'
+                    'REQUIRED = ["numpy",\n    "bittensor"]\n'
+                    'EXTRAS = {"chain": ["bittensor"]}\n'
+                    'PIN = "bittensor==10.5.0"\n'
+                )
+            }
+        )
+        self.assertEqual([(p.line, p.spec) for p in pins], [(5, ""), (6, ""), (7, "==10.5.0")])
 
     def test_another_distribution_by_name(self) -> None:
         # bittensor 11 supersedes bittensor-wallet and bittensor-cli; the scanner looks

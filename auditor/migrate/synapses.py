@@ -1,6 +1,6 @@
 """A repository's bittensor 10 Synapse protocol, found statically.
 
-bittensor 11.1.0 has no Synapse, axon or dendrite. To scaffold their 11.1.0
+bittensor 11.3 has no Synapse, axon or dendrite. To scaffold their 11.3
 replacement this module finds, without importing anything:
 
 - every ``Synapse`` subclass (through any alias, and through in-repository base
@@ -16,7 +16,8 @@ replacement this module finds, without importing anything:
   it, or the forward function only reads it).
 
 Code under test directories gives no evidence; Synapse classes defined there
-are marked ``in_tests``.
+are marked ``in_tests``. A file that takes them from the adapter (``adapted.py``)
+needs no replacement, so its calls are left out.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from pathlib import Path
 from auditor.files import Repo, posix
 from auditor.secrets import safe_snippet
 
+from .adapted import ADAPTER
 from .logsetup import _relative_base, _resolve
 from .scan import Sdk, _in_tests
 
@@ -290,6 +292,8 @@ class _Finder:
 
     def run(self) -> Protocol:
         self.discover()
+        if not self.raw and any(ADAPTER in (self.repo.text(rel) or "") for rel in self.repo.py_files()):
+            return Protocol((), False, ())  # its Synapses, axons and dendrites are the adapter's
         attach = self._attach_calls()
         handlers = self._handlers(attach)
         sites = self._call_sites()
@@ -359,13 +363,13 @@ class _Finder:
     # ---- attach calls and handlers ---------------------------------------
 
     def _attach_calls(self) -> list[tuple[str, int, dict[str, str]]]:
-        """Each ``axon.attach(...)``: (path, line, {kind: function name})."""
+        """Each ``axon.attach(...)``: (path, line, {kind: function name}); the adapter's own axon needs no route."""
         found = []
         for path in sorted(self.known):
             if _in_tests(path):
                 continue
             text = self.repo.text(Path(path)) or ""
-            if ".attach(" not in text or "bittensor" not in text:
+            if ".attach(" not in text or "bittensor" not in text or ADAPTER in text:
                 continue
             module = self.module(path)
             if module is None:
@@ -439,7 +443,7 @@ class _Finder:
             if _in_tests(path):
                 continue
             text = self.repo.text(Path(path)) or ""
-            if "synapse" not in text:
+            if "synapse" not in text or ADAPTER in text:
                 continue
             module = self.module(path)
             if module is None:

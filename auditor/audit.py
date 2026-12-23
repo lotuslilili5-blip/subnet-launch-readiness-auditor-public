@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from auditor.checks import run_checks
 from auditor.files import load_repo
+from auditor.migrate.adapted import own_code
 from auditor.model import CATEGORIES, SCORED_MAX, AuditError, CategoryScore, Report
 
 def _resolve_entry(root: Path, value: str | Path, flag: str,
@@ -51,7 +52,8 @@ def run_audit(path: str | Path, threshold: float = 70.0, *, archived: bool = Fal
     for role, value in (("miner", miner_entrypoint), ("validator", validator_entrypoint)):
         if value is not None:
             role_entries[role] = _resolve_entry(root, value, f"--{role}-entrypoint", True)
-    repo = load_repo(root)
+    # the migration adapter's files are this tool's: they say nothing about the subnet
+    repo = own_code(load_repo(root), unchanged_only=True)
     checks = tuple(run_checks(repo, entry_rel, role_entries))
     categories: list[CategoryScore] = []
     total = 0.0

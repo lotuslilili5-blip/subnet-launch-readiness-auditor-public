@@ -36,8 +36,8 @@ PINNED: dict[str, tuple[str, str]] = {
         "0003daae373f821436be256061690f6ded1dd5f0c32539c71c0916dea61c8dbb",
         "MIT",
     ),
-    "11.1.0": (
-        "d84e33169249c56c41b4b43f6b2f4ed80bc2fd98afcb69a3d5844720a4d72b58",
+    "11.3.16": (
+        "ffe1c4a16a50b1b1621228801eb555c729af4428146b4803b9b85197e8ab43ac",
         "Apache-2.0",
     ),
 }
@@ -48,7 +48,7 @@ _PROXY_CLASSES = frozenset({"bittensor.sync._SyncNamespace"})
 # Modules that add names with globals().update(...) at import time, which reading
 # the source cannot follow. Each maps to the class decorator whose classes the
 # update exports under their class names; any other globals() write is refused.
-# 11.1.0's bittensor/__init__.py: {cls.__name__: cls for every @register intent}.
+# 11.3's bittensor/__init__.py: {cls.__name__: cls for every @register intent}.
 _GLOBALS_EXPORTS = {"bittensor": "bittensor.intents.registry.register"}
 _MEMBER_DUNDERS = frozenset(
     {
@@ -57,6 +57,7 @@ _MEMBER_DUNDERS = frozenset(
     }
 )
 _PROPERTY_DECORATORS = frozenset({"property", "cached_property", "abstractproperty"})
+_BARE_BASES = frozenset({"object", "ABC", "Generic", "Protocol"})  # they give a class no public member
 _KIND_CODES = {
     "positional_only": "po",
     "positional_or_keyword": "pk",
@@ -105,6 +106,7 @@ class SdkIndex:
         classes: dict[str, tuple[tuple[str, ...], dict[str, Symbol]]],
         removed: dict[str, str],
         open_modules: frozenset[str] = frozenset(),
+        open_classes: frozenset[str] = frozenset(),
     ) -> None:
         self.package = package
         self.version = version
@@ -113,8 +115,9 @@ class SdkIndex:
         self._modules = modules
         self._classes = classes
         self._removed = removed
-        # modules whose __getattr__ can return a value: any name may exist at run time
+        # modules left out of the index, or whose __getattr__ can return a value: any name may exist
         self._open = open_modules
+        self._open_classes = open_classes
         self._member_cache: dict[str, dict[str, Symbol]] = {}
 
     @classmethod
@@ -140,6 +143,7 @@ class SdkIndex:
             }
             removed = {item["name"]: item["hint"] for item in data["removed_v10"]}
             open_modules = frozenset(module["name"] for module in data["modules"] if module.get("open"))
+            open_classes = frozenset(item["qualname"] for item in data["classes"] if item.get("open"))
             return cls(
                 package=str(data["package"]),
                 version=str(data["version"]),
@@ -149,6 +153,7 @@ class SdkIndex:
                 classes=classes,
                 removed=removed,
                 open_modules=open_modules,
+                open_classes=open_classes,
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise SdkIndexError(f"malformed SDK index: {exc!r}") from exc
@@ -157,7 +162,7 @@ class SdkIndex:
         """The symbol a public dotted path names, or ``None`` if it does not exist.
 
         Paths resolve by attribute access. Where a package attribute hides a submodule
-        of the same name (11.1.0 binds ``wallet = Wallet`` after importing ``.wallet``),
+        of the same name (11.3 binds ``wallet = Wallet`` after importing ``.wallet``),
         the path through the submodule, which an import statement takes, resolves too.
         """
         return self._resolve(dotted, submodules_first=False) or self._resolve(
@@ -187,6 +192,10 @@ class SdkIndex:
     def members(self, class_qualname: str) -> dict[str, Symbol]:
         """Public members of a class, inherited ones included."""
         return dict(self._members(class_qualname))
+
+    def inherits_unknown(self, class_qualname: str) -> bool:
+        """Whether a class has a base from outside the package, whose members the index does not know."""
+        return class_qualname in self._open_classes
 
     def is_module(self, dotted: str) -> bool:
         found = self.resolve(dotted)
@@ -272,10 +281,10 @@ def _symbol(entry: dict) -> Symbol:
 
 
 def _public(name: str) -> bool:
-    return not name.startswith("_") or _is_dunder(name)
+    return not name.startswith("_") or is_dunder(name)
 
 
-def _is_dunder(name: str) -> bool:
+def is_dunder(name: str) -> bool:
     return len(name) > 4 and name.startswith("__") and name.endswith("__")
 
 
@@ -319,7 +328,7 @@ class _Module:
     is_package: bool
     names: dict[str, object] = field(default_factory=dict)
     stars: list[str] = field(default_factory=list)
-    open: bool = False  # a module-level __getattr__ that can return a value
+    open: bool = False  # left out of the index, or with a __getattr__ that can return a value
     globals_writes: list[int] = field(default_factory=list)  # lines of globals() updates
 
 
@@ -352,6 +361,20 @@ def build_index(
         license=license,
         removed=_removed_hints(modules[PACKAGE]),
     )
+
+
+def index_modules(package: str, texts: dict[str, str]) -> SdkIndex:
+    """An index of single modules, from their sources; ``package`` names the one that paths start at.
+
+    The classes' private members are in it. Names that only a module's ``__getattr__`` knows are absent.
+    """
+    modules = {}
+    for name, text in texts.items():
+        module = modules[name] = _Module(name, is_package=False)
+        _scan_body(_parse(text, name), module, module.names)
+        module.open = False
+    data = _Builder(modules).emit(version="", sha256="", license="", removed={}, private=True)
+    return SdkIndex.from_dict({**data, "package": package})
 
 
 def _wheel_version(archive: zipfile.ZipFile) -> str:
@@ -402,6 +425,10 @@ def _read_modules(archive: zipfile.ZipFile, exclude: tuple[str, ...]) -> dict[st
             _scan_body(_parse(texts[".pyi"], dotted), module, stub)
             _merge_stub(module.names, stub)
         modules[dotted] = module
+    for prefix in exclude:
+        if any(name.startswith(prefix) for name in archive.namelist()):
+            dotted = prefix.strip("/").replace("/", ".")
+            modules[dotted] = _Module(dotted, is_package=True, open=True)
     return modules
 
 
@@ -451,9 +478,9 @@ def _scan_body(body: list[ast.stmt], module: _Module, names: dict[str, object]) 
                 else:
                     names[alias.asname or alias.name] = _Import(source, alias.name)
         elif isinstance(stmt, ast.Assign):
-            for target in stmt.targets:
+            for target, value in (pair for whole in stmt.targets for pair in unpacked(whole, stmt.value)):
                 if isinstance(target, ast.Name):
-                    names[target.id] = _Value(stmt.value, module.name)
+                    names[target.id] = _Value(value, module.name)
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             names[stmt.target.id] = _Value(stmt.value, module.name)
         elif isinstance(stmt, ast.If):
@@ -527,9 +554,9 @@ def _parse_class(node: ast.ClassDef, module: str) -> _Class:
             if stmt.name == "__init__":
                 _collect_self_attributes(stmt, cls)
         elif isinstance(stmt, ast.Assign):
-            for target in stmt.targets:
+            for target, value in (pair for whole in stmt.targets for pair in unpacked(whole, stmt.value)):
                 if isinstance(target, ast.Name):
-                    cls.members[target.id] = _Value(stmt.value, module, cls.qualname)
+                    cls.members[target.id] = _Value(value, module, cls.qualname)
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             cls.members[stmt.target.id] = _Value(stmt.value, module, cls.qualname)
     return cls
@@ -547,7 +574,7 @@ def _collect_self_attributes(init: ast.FunctionDef | ast.AsyncFunctionDef, cls: 
             targets, value = [node.target], node.value
         else:
             continue
-        for target, value in (pair for whole in targets for pair in _unpacked(whole, value)):
+        for target, value in (pair for whole in targets for pair in unpacked(whole, value)):
             if not (
                 isinstance(target, ast.Attribute)
                 and isinstance(target.value, ast.Name)
@@ -566,10 +593,10 @@ def _collect_self_attributes(init: ast.FunctionDef | ast.AsyncFunctionDef, cls: 
             cls.members[target.attr] = _Value(value, cls.module, cls.qualname, alias_ok=False)
 
 
-def _unpacked(target: ast.expr, value: ast.expr | None) -> Iterator[tuple[ast.expr, ast.expr | None]]:
+def unpacked(target: ast.expr, value: ast.expr | None) -> Iterator[tuple[ast.expr, ast.expr | None]]:
     """``self.a, (self.b, *self.c) = ...`` assigns a, b and c; pair values where the shapes match."""
     if isinstance(target, ast.Starred):
-        yield from _unpacked(target.value, None)
+        yield from unpacked(target.value, None)
     elif isinstance(target, (ast.Tuple, ast.List)):
         values: list[ast.expr | None] = [None] * len(target.elts)
         if (
@@ -579,7 +606,7 @@ def _unpacked(target: ast.expr, value: ast.expr | None) -> Iterator[tuple[ast.ex
         ):
             values = list(value.elts)
         for item, item_value in zip(target.elts, values):
-            yield from _unpacked(item, item_value)
+            yield from unpacked(item, item_value)
     else:
         yield target, value
 
@@ -619,7 +646,8 @@ def _dotted_parts(node: ast.expr) -> list[str] | None:
     return parts[::-1]
 
 
-def _class_of(symbol: Symbol | None) -> str | None:
+def class_of(symbol: Symbol | None) -> str | None:
+    """The class that a symbol's members come from."""
     if symbol is None:
         return None
     if symbol.kind == "class":
@@ -725,7 +753,7 @@ class _Builder:
             return Symbol(binding.qualname, "class")
         if isinstance(binding, _Import):
             dotted = binding.source if binding.name is None else f"{binding.source}.{binding.name}"
-            if binding.source != PACKAGE and not binding.source.startswith(PACKAGE + "."):
+            if binding.source not in self.modules and not f"{binding.source}.".startswith(PACKAGE + "."):
                 return Symbol(dotted, "external", None, dotted)
             if binding.name is None:
                 return Symbol(binding.source, "module") if binding.source in self.modules else None
@@ -754,7 +782,7 @@ class _Builder:
                 target = callee.qualname
                 if target in _PROXY_CLASSES:
                     inner = self.expr(expr.args[0], value.module, value.owner, seen) if expr.args else None
-                    target = _class_of(inner)
+                    target = class_of(inner)
         return Symbol(qualname, "attribute", None, target)
 
     def expr(self, node: ast.expr, module: str, owner: str | None, seen: frozenset) -> Symbol | None:
@@ -776,7 +804,7 @@ class _Builder:
             return self.binding(current.qualname, part, seen)
         if current.kind == "external":
             return Symbol(f"{current.qualname}.{part}", "external", None, f"{current.target}.{part}")
-        owner = _class_of(current)
+        owner = class_of(current)
         return None if owner is None else self.member(owner, part, seen)
 
     def mro(self, qualname: str) -> tuple[str, ...]:
@@ -788,16 +816,29 @@ class _Builder:
             return ()
         self._mro_cache[qualname] = (qualname,)  # cycle guard while bases resolve
         order = [qualname]
-        for base in cls.bases:
-            found = self.expr(base, cls.module, None, frozenset())
+        for _base, found in self.bases(cls):
             if found is not None and found.kind == "class":
                 order.extend(q for q in self.mro(found.qualname) if q not in order)
         self._mro_cache[qualname] = tuple(order)
         return self._mro_cache[qualname]
 
+    def bases(self, cls: _Class) -> list[tuple[ast.expr, Symbol | None]]:
+        """Each base as written, without its ``[...]``, and what it is."""
+        bases = [base.value if isinstance(base, ast.Subscript) else base for base in cls.bases]
+        return [(base, self.expr(base, cls.module, None, frozenset())) for base in bases]
+
+    def inherits_unknown(self, qualname: str) -> bool:
+        return any(
+            (found is None or found.kind != "class") and (_dotted_parts(base) or [""])[-1] not in _BARE_BASES
+            for owner in self.mro(qualname)
+            for base, found in self.bases(self.classes[owner])
+        )
+
     # output -------------------------------------------------------------
 
-    def emit(self, *, version: str, sha256: str, license: str, removed: dict[str, str]) -> dict:
+    def emit(
+        self, *, version: str, sha256: str, license: str, removed: dict[str, str], private: bool = False
+    ) -> dict:
         modules = []
         for name in sorted(self.modules):
             entries = [
@@ -819,11 +860,12 @@ class _Builder:
                     f"{qualname}.{key}",
                 )
                 for key in sorted(cls.members)
-                if key in _MEMBER_DUNDERS or not key.startswith("_")
+                if private or key in _MEMBER_DUNDERS or not key.startswith("_")
             ]
-            classes.append(
-                {"qualname": qualname, "mro": list(self.mro(qualname)[1:]), "members": members}
-            )
+            record = {"qualname": qualname, "mro": list(self.mro(qualname)[1:]), "members": members}
+            if self.inherits_unknown(qualname):
+                record["open"] = True
+            classes.append(record)
         return {
             "format": FORMAT,
             "package": PACKAGE,
@@ -917,7 +959,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Index a pinned bittensor wheel (nothing in it is imported or run).",
     )
     parser.add_argument("wheel", type=Path)
-    parser.add_argument("--version", required=True, help="pinned SDK version, e.g. 11.1.0")
+    parser.add_argument("--version", required=True, help="pinned SDK version, e.g. 11.3.16")
     parser.add_argument("--out", required=True, type=Path)
     try:
         args = parser.parse_args(argv)

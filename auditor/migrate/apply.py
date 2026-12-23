@@ -8,35 +8,53 @@ undone with ``git checkout``. Each file's rewrite is proven before it is kept
 (``rewrite.plan_file``). The bittensor pin changes last, once nothing else is
 left to migrate; lock files are regenerated after it (``B-DEP-LOCK``).
 
-With ``scaffold`` the bittensor 10 Synapse protocol also gets its 11.1.0
+With ``scaffold`` the bittensor 10 Synapse protocol also gets its 11.3
 replacement as new files beside each protocol module (``scaffold.plan_scaffold``).
 They are created only where no file exists yet, never overwritten, and together
 with the rewrites: all or nothing.
+
+With ``adapter`` the code stays as it is and only its imports change: they take
+bittensor 10's names from ``bittensor_v10.py``, which is added where they find it
+(``adopt.plan_adoption``).
+
+Moving the pin takes away packages that only bittensor 10 brought along, so the
+ones that the code imports are declared beside it (``requires``).
 """
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import shutil
 import stat
 import subprocess
 import tempfile
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from auditor.files import load_repo
-from auditor.model import AuditError
+from auditor.files import Repo, load_repo
+from auditor.model import AuditError, Evidence
 
+from .adapted import Copies, own_code
+from .adopt import Adoption, Copy, plan_adoption
+from .deps import DependencyPin
 from .edits import Source, new_file_diff, unified_diff
 from .logsetup import find_logging_setup
+from .requires import ByHand, add_requirements, needs
 from .rewrite import CODE_RULES, PIN_LAST, FilePlan, plan_file, plan_pins
 from .rules import RULES
 from .scaffold import GeneratedFile, ScaffoldResult, plan_scaffold
-from .scan import Finding, ScanResult, load_sdk, scan_repo
+from .scan import Finding, ScanResult, Sdk, SourceScan, load_sdk, scan_loaded
+
+KEPT = "--keep-pins leaves the versions as they are"
+TOGETHER = (
+    "--adapter keeps bittensor 10's network protocol as it is and --scaffold replaces it; pass one of them"
+)
 
 _LOG_CALLS = frozenset({"A-LOG-CALL", "A-LOG-LEVEL"})
-_AFTER_PIN = frozenset({"A-DEP-PIN", "B-DEP-LOCK"})  # these never hold the pin back
+_AFTER_PIN = frozenset({"A-DEP-PIN", "B-DEP-LOCK", "B-DEP-SUPERSEDED"})  # these never hold the pin back
 _FORCE = "pass --force to write anyway"
 
 
@@ -49,11 +67,19 @@ class ApplyResult:
     remaining: tuple[Finding, ...]
     follow_up: tuple[Finding, ...]
     scaffold: ScaffoldResult | None = None
+    adapter: Adoption | None = None
+    by_hand: tuple[ByHand, ...] = ()  # requirements to add, in files that are changed by hand
+
+    @property
+    def problems(self) -> tuple[Evidence, ...]:
+        """Why the adapter does not work as it is, after the change."""
+        use = (self.before if self.adapter is None else self.adapter.after).adapter
+        return () if use is None else use.problems
 
     @property
     def exit_code(self) -> int:
         tasks = self.scaffold is not None and bool(self.scaffold.tasks or self.scaffold.withheld)
-        return 1 if self.remaining or self.follow_up or tasks else 0
+        return 1 if self.remaining or self.follow_up or self.problems or tasks else 0
 
     @property
     def applied(self) -> tuple[Finding, ...]:
@@ -63,63 +89,124 @@ class ApplyResult:
     def changed(self) -> tuple[FilePlan, ...]:
         return tuple(plan for plan in self.plans if plan.updated is not None)
 
-    def diff(self) -> str:
-        """The exact unified diff of every changed file in path order, then each new scaffold file."""
+    def diff(self, *, copies: bool = True) -> str:
+        """The exact unified diff of every changed file in path order, then each new file.
+
+        Without ``copies`` the adapter's own files are left out.
+        """
+        own = {copy.path for copy in self.adapter.copies} if self.adapter is not None else set()
         rewrites = "".join(
             unified_diff(plan.path, Source.from_bytes(plan.original).text, Source.from_bytes(plan.updated).text)
             for plan in self.changed
-            if plan.updated is not None
+            if plan.updated is not None and (copies or plan.path not in own)
         )
-        new = self.scaffold.files if self.scaffold is not None else ()
-        return rewrites + "".join(new_file_diff(generated.path, generated.text) for generated in new)
+        new = [*(self.scaffold.files if self.scaffold is not None else ())]
+        new += [copy for copy in self.adapter.copies if not copy.restored] if self.adapter and copies else []
+        return rewrites + "".join(new_file_diff(one.path, one.text) for one in new)
 
 
-def apply_repo(path: Path, *, write: bool = False, force: bool = False, scaffold: bool = False) -> ApplyResult:
-    """Plan the tier-A rewrites of ``path`` (and with ``scaffold`` its Synapse scaffold); ``write`` writes them."""
+def apply_repo(
+    path: Path, *, write: bool = False, force: bool = False, scaffold: bool = False, adapter: bool = False,
+    keep_pins: bool = False,
+) -> ApplyResult:
+    """Plan the tier-A rewrites of ``path``, or with ``adapter`` the change of its imports; ``write`` writes them.
+
+    With ``scaffold`` the Synapse protocol gets its replacement too. With ``keep_pins`` no
+    dependency file changes.
+    """
+    if adapter and scaffold:
+        raise AuditError(TOGETHER)
     if write and not force:
         _require_clean(path)
-    sdk = load_sdk()
-    before = scan_repo(path, v10=sdk.v10, v11=sdk.v11)
-    code_paths = sorted({finding.path for finding in before.findings if finding.rule in CODE_RULES})
-    plans = [plan_file(sdk, rel, (path / rel).read_bytes()) for rel in code_paths]
-    done = {_key(finding) for plan in plans for finding in plan.applied}
-    left = [finding for finding in before.findings if _key(finding) not in done]
-    pins: dict[str, list[Finding]] = defaultdict(list)
-    for finding in left:
-        if finding.rule == "A-DEP-PIN":
-            pins[finding.path].append(finding)
-    holding = [finding for finding in left if finding.rule not in _AFTER_PIN]
-    for rel, found in sorted(pins.items()):
-        data = (path / rel).read_bytes()
-        if holding:
-            reason = PIN_LAST.format(count=len(holding))
-            plans.append(FilePlan(rel, data, None, (), (), (), tuple((finding, reason) for finding in found)))
-        else:
-            plans.append(plan_pins(rel, data, found))
-    plans.sort(key=lambda plan: plan.path)
-    done = {_key(finding) for plan in plans for finding in plan.applied}
-    remaining = tuple(finding for finding in before.findings if _key(finding) not in done)
-    follow_up = _follow_up(path, plans)
+    sdk, repo, scans = load_sdk(), load_repo(path), dict[str, SourceScan]()
+    before = scan_loaded(sdk, repo, str(path), scans)
+    if adapter:
+        adoption = plan_adoption(sdk, repo, before, scans)
+        plans = [*adoption.plans, *(_restore(path, copy) for copy in adoption.copies if copy.restored)]
+        left, use = list(adoption.after.findings), adoption.after.adapter
+        repo, scans, follow_up = adoption.repo, adoption.scans, ()
+    else:
+        adoption, use = None, before.adapter
+        plans = _plan_rewrites(sdk, repo, before)
+        done = {_key(finding) for plan in plans for finding in plan.applied}
+        left = [finding for finding in before.findings if _key(finding) not in done]
+        follow_up = _follow_up(own_code(repo), plans)
+    waiting = sum(finding.rule not in _AFTER_PIN for finding in left) + (len(use.problems) if use else 0)
+    held = KEPT if keep_pins else PIN_LAST.format(count=waiting) if waiting else ""
+    dependencies, by_hand = _plan_dependencies(repo, scans, before.dependencies, left, held)
+    done = {_key(finding) for plan in dependencies for finding in plan.applied}
+    remaining = tuple(finding for finding in left if _key(finding) not in done)
+    plans = sorted([*plans, *dependencies], key=lambda plan: plan.path)
     changed = [plan for plan in plans if plan.updated is not None]
     planned = plan_scaffold(path, sdk) if scaffold else None
-    new = list(planned.files) if planned is not None else []
+    new: list[GeneratedFile | Copy] = [*(planned.files if planned is not None else ())]
+    new += [copy for copy in adoption.copies if not copy.restored] if adoption is not None else []
     if write and (changed or new):
-        if not force and changed:
+        if not force:
             _require_tracked(path, [plan.path for plan in changed])
+            _require_seen(path, [one.path for one in new])
         _write(path, changed, new)
     written = write and bool(changed or new)
-    return ApplyResult(str(path), written, before, tuple(plans), remaining, follow_up, planned)
+    return ApplyResult(
+        str(path), written, before, tuple(plans), remaining, follow_up, planned, adoption, tuple(by_hand)
+    )
 
 
 def _key(finding: Finding) -> tuple[str, str, int, int]:
     return finding.rule, finding.path, finding.line, finding.col
 
 
-def _follow_up(root: Path, plans: list[FilePlan]) -> tuple[Finding, ...]:
+def _plan_rewrites(sdk: Sdk, repo: Repo, before: ScanResult) -> list[FilePlan]:
+    copies = Copies.of(repo)
+    paths = sorted({finding.path for finding in before.findings if finding.rule in CODE_RULES})
+    return [plan_file(sdk, rel, (repo.root / rel).read_bytes(), copies) for rel in paths]
+
+
+def _restore(root: Path, copy: Copy) -> FilePlan:
+    """Put back a copy of the adapter that somebody changed."""
+    data = (root / copy.path).read_bytes()
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise AuditError(f"{copy.path} is damaged: it is not text any more; delete it and run this again") from None
+    return FilePlan(copy.path, data, copy.text.encode("utf-8"), (), (), (), ())
+
+
+def _plan_dependencies(
+    repo: Repo, scans: Mapping[str, SourceScan], pins: tuple[DependencyPin, ...], left: list[Finding], held: str
+) -> tuple[list[FilePlan], list[ByHand]]:
+    """The dependency files: bittensor's version, and the packages that come no longer with it.
+
+    ``held`` says why the versions stay; then nothing is declared either, except where
+    11.3 can be installed already.
+    """
+    excluding: dict[str, list[Finding]] = defaultdict(list)
+    for finding in left:
+        if finding.rule == "A-DEP-PIN":
+            excluding[finding.path].append(finding)
+    plans, by_hand = [], []
+    for rel in sorted({pin.path for pin in pins}):
+        found, data = excluding.get(rel, []), (repo.root / rel).read_bytes()
+        plan = plan_pins(rel, data, [] if held else found)
+        if held:
+            plan = dataclasses.replace(plan, declined=tuple((finding, held) for finding in found))
+        if held != KEPT and not (held and found):
+            wanted = needs(repo, scans, rel)
+            added = plan.declined[0][1] if plan.declined else add_requirements(rel, plan.updated or data, wanted)
+            if wanted and isinstance(added, str):
+                by_hand.append(ByHand(rel, tuple(wanted), added))
+            elif wanted:
+                plan = dataclasses.replace(plan, updated=added[0], changes=plan.changes + added[1])
+        if plan.updated is not None or plan.declined:
+            plans.append(plan)
+    return plans, by_hand
+
+
+def _follow_up(repo: Repo, plans: list[FilePlan]) -> tuple[Finding, ...]:
     """A B-LOG-SETUP finding when log calls were rewritten and nothing configures logging."""
     if not any(finding.rule in _LOG_CALLS for plan in plans for finding in plan.applied):
         return ()
-    setup = find_logging_setup(load_repo(root))
+    setup = find_logging_setup(repo)
     if setup.found:
         return ()
     if setup.searched == "entrypoints":
@@ -146,21 +233,34 @@ def _follow_up(root: Path, plans: list[FilePlan]) -> tuple[Finding, ...]:
 # --------------------------------------------------------------------------
 
 
-def _write(root: Path, plans: list[FilePlan], new: list[GeneratedFile] = ()) -> None:
-    """Write every planned file and create every new one, or none if one changed since it was planned."""
+def _write(root: Path, plans: list[FilePlan], new: list[GeneratedFile | Copy] = ()) -> None:
+    """Create every new file and write every planned one, or none if one changed since it was planned.
+
+    The new files come first, as nothing uses them until the others change: when one cannot be
+    written, all of them go again, and the repository is as it was.
+    """
     for plan in plans:
         if (root / plan.path).read_bytes() != plan.original:
             raise AuditError(f"{plan.path} changed while the rewrite was planned; nothing was written")
     for generated in new:
         target = root / generated.path
         if target.exists() or target.is_symlink():
-            raise AuditError(f"{generated.path} appeared while the scaffold was planned; nothing was written")
+            raise AuditError(f"{generated.path} appeared while the change was planned; nothing was written")
+    made: list[Path] = []
+    try:
+        for generated in new:
+            target = root / generated.path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(target, "x", encoding="utf-8", newline="") as stream:  # never overwrites
+                made.append(target)
+                stream.write(generated.text)
+    except BaseException:
+        for target in made:
+            target.unlink(missing_ok=True)
+        raise
     for plan in plans:
         if plan.updated is not None:
             _replace(root / plan.path, plan.updated)
-    for generated in new:
-        with open(root / generated.path, "x", encoding="utf-8", newline="") as stream:  # never overwrites
-            stream.write(generated.text)
 
 
 def _replace(path: Path, data: bytes) -> None:
@@ -216,8 +316,21 @@ def _tracked(root: Path) -> set[str]:
     return {os.fsdecode(name) for name in done.stdout.split(b"\0") if name}
 
 
+def _require_seen(root: Path, paths: list[str]) -> None:
+    """Refuse to create a file that git ignores: it would be missing wherever else the code runs."""
+    done = _git(root, "check-ignore", "--", *paths) if paths else None
+    if done is not None and done.returncode == 0:
+        path = os.fsdecode(done.stdout.splitlines()[0])
+        raise AuditError(
+            f"{path} is ignored by git, so it would not be committed with the code that needs it; "
+            f"change .gitignore first, or {_FORCE}"
+        )
+
+
 def _require_tracked(root: Path, paths: list[str]) -> None:
     """Refuse to write a file git does not track (an ignored file could not be restored)."""
+    if not paths:
+        return
     tracked = _tracked(root)
     missing = [path for path in paths if path not in tracked]
     if missing:

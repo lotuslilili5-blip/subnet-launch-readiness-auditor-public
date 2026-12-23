@@ -1,4 +1,4 @@
-"""Facts about the real bittensor 10.5.0 and 11.1.0 SDKs, read from the committed indexes.
+"""Facts about the real bittensor 10.5.0 and 11.3 SDKs, read from the committed indexes.
 
 Each assertion was checked by hand against the wheel sources; if a
 regenerated index disagrees, the builder is wrong, not the fact.
@@ -15,10 +15,10 @@ class SdkFactsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.v10 = SdkIndex.load("10.5.0")
-        cls.v11 = SdkIndex.load("11.1.0")
+        cls.v11 = SdkIndex.load("11.3.16")
 
     def test_headers_match_the_pinned_wheels_and_stay_scannable(self) -> None:
-        for idx, version in ((self.v10, "10.5.0"), (self.v11, "11.1.0")):
+        for idx, version in ((self.v10, "10.5.0"), (self.v11, "11.3.16")):
             self.assertEqual((idx.version, idx.sha256, idx.license), (version, *PINNED[version]))
             # auditor.files.MAX_BYTES: larger files are skipped by the auditor itself.
             self.assertLess((DATA_DIR / f"bittensor-{version}.json").stat().st_size, 1_000_000)
@@ -67,7 +67,7 @@ class SdkFactsTests(unittest.TestCase):
         self.assertEqual(v11.resolve("bittensor.keyfiles.Wallet").kind, "dynamic")
 
     def test_attributes_set_by_tuple_unpacking(self) -> None:
-        # 11.1.0 client.py: self.network, self.endpoint = resolve_endpoint(network)
+        # 11.3.16 client.py: self.network, self.endpoint = resolve_endpoint(network)
         for name in ("network", "endpoint"):
             self.assertEqual(self.v11.resolve(f"bittensor.Client.{name}").kind, "attribute", name)
         # 10.5.0: self.network, self.chain_endpoint = determine_chain_endpoint_and_network(network)
@@ -77,7 +77,7 @@ class SdkFactsTests(unittest.TestCase):
                 self.assertEqual(found and found.kind, "attribute", f"{owner}.{name}")
 
     def test_a_submodule_behind_a_same_named_alias_still_resolves(self) -> None:
-        # 11.1.0 __init__.py runs `from .wallet import Wallet` and later `wallet = Wallet`:
+        # 11.3.16 __init__.py runs `from .wallet import Wallet` and later `wallet = Wallet`:
         # the attribute bittensor.wallet is the class, yet `from bittensor.wallet import
         # Wallet` (the migration guide's own form) imports the module.
         self.assertEqual(self.v11.resolve("bittensor.wallet").kind, "class")

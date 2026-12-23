@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auditor.__main__ import main
+from auditor.migrate import adapter
 from auditor.migrate.report import VERIFY_SCHEMA, verify_to_markdown
 from auditor.migrate.apply import apply_repo
 from auditor.migrate.verify import verify_repo
@@ -74,7 +75,7 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual([(f.rule, f.line) for f in result.introduced], [("B-UNKNOWN", 3)])
         text = verify_to_markdown(result)
         self.assertIn("**Result: FAILED**", text)
-        self.assertIn("bittensor.Subtensor.subnets.metagraf is not in bittensor 11.1.0.", text)
+        self.assertIn("bittensor.Subtensor.subnets.metagraf is not in bittensor 11.3.16", text)
 
     def test_only_findings_beyond_the_baselines_count_as_introduced(self):
         self.write(self.before, {"m.py": V10_CALL})
@@ -82,6 +83,19 @@ class VerifyTests(unittest.TestCase):
         result = verify_repo(self.current, baseline=self.before)
         self.assertEqual([(f.rule, f.line) for f in result.introduced], [("B-SUBTENSOR", 5)])
         self.assertEqual(result.exit_code, 2)
+
+    def test_the_same_finding_under_another_name_is_not_introduced(self):
+        """The adapter hands out AsyncSubtensor at the top, so its message names it by another path."""
+        use = "print(AsyncSubtensor._get_block_hash.cache_info())\n"
+        self.write(self.before, {"m.py": f"from bittensor.core.async_subtensor import AsyncSubtensor\n{use}"})
+        copy = {adapter.CORE: adapter.text(adapter.CORE)}
+        for more, introduced in (("", []), ("print(AsyncSubtensor._get_block_hash.cache_clear())\n", [3])):
+            with self.subTest(more):
+                code = f"from bittensor_v10 import AsyncSubtensor\n{use}{more}"
+                self.write(self.current, {"m.py": code, **copy})
+                result = verify_repo(self.current, baseline=self.before)
+                self.assertEqual([f.line for f in result.scan.findings], [2, *introduced])
+                self.assertEqual([f.line for f in result.introduced], introduced)
 
     def test_a_file_broken_by_the_migration_fails(self):
         self.write(
@@ -182,11 +196,14 @@ SERVER = "template/protocol_v11_server.py"
 VERIFY_TRY = (
     "        try:\n"
     "            caller = bittensor.http_auth.verify(\n"
-    "                request.headers,\n"
+    "                headers,\n"
     "                raw,\n"
     '                method="POST",\n'
     '                path="/dummy",\n'
     "                self_hotkey_ss58=hotkey_ss58,\n"
+    "                expected_crypto_type=schemes.get(\n"
+    '                    headers.get("x-bittensor-hotkey", ""), bittensor.CRYPTO_SR25519\n'
+    "                ),\n"
     "                nonce_store=store,\n"
     "            )\n"
     "        except bittensor.http_auth.AuthError as error:\n"

@@ -12,7 +12,9 @@ from pathlib import Path
 
 from auditor.migrate.report import to_dict
 from auditor.migrate.rules import RULES
-from auditor.migrate.scan import ScanResult, scan_repo
+from auditor.migrate.scan import GROUPED, ScanResult, load_sdk, scan_repo, scan_source
+
+SDK = load_sdk()
 
 
 def scan(files: dict[str, str | bytes]) -> ScanResult:
@@ -211,6 +213,30 @@ class TrackedObjectTests(unittest.TestCase):
         )
         self.assertEqual(pairs(result), [("B-ASYNC", 3), ("B-SUBTENSOR", 4)])
 
+    def test_objects_bound_several_at_once(self) -> None:
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "sub, graph = bt.Subtensor(), None\n"
+                    "sub.get_current_block()\n"
+                    "class V:\n"
+                    "    def __init__(self, uid):\n"
+                    "        self.uid, (self.st, self.mg) = uid, (bt.Subtensor(), sub.metagraph(1))\n"
+                    "    def step(self):\n"
+                    "        self.st.get_current_block()\n"
+                    "        self.mg.S\n"
+                    "sub, graph = again(sub)\n"  # what comes back is not known, so nothing changes
+                    "sub.get_current_block()\n"
+                )
+            }
+        )
+        self.assertEqual(
+            pairs(result),
+            [("A-BLOCK", 3), ("B-SUBTENSOR", 6), ("A-BLOCK", 8), ("B-METAGRAPH", 9), ("A-BLOCK", 11)],
+        )
+        self.assertEqual({f.confidence for f in result.findings}, {"certain"})
+
     def test_metagraph_constructor(self) -> None:
         result = scan({"a.py": "import bittensor as bt\nm = bt.metagraph(1)\nm.S\n"})
         self.assertEqual(pairs(result), [("B-METAGRAPH", 2), ("B-METAGRAPH", 3)])
@@ -244,6 +270,41 @@ class ResolutionTests(unittest.TestCase):
             }
         )
         self.assertEqual(pairs(result), [("B-UNKNOWN", 3)])
+
+    def test_names_that_python_or_a_base_class_gives_are_no_findings(self) -> None:
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "import bittensor.cli\n"
+                    "from bittensor.cli.main import app\n"
+                    "from bittensor.emission_weights import BURN, MINER\n"
+                    "print(bt.__file__, bt.__path__, bt.__name__, bt.__doc__, bt.http_auth.__file__)\n"
+                    "print(bt.Subtensor.__name__, bt.SetWeights.__dataclass_fields__, bt.Balance.__mro__)\n"
+                    "print(bt.http_auth.AuthError.args, bt.error_map.ErrorCode.upper)\n"
+                    "print(bt.__ss58_format__)\n"
+                )
+            }
+        )
+        self.assertEqual(pairs(result), [("B-UNKNOWN", 8)])
+
+    def test_a_name_that_bittensor_10_did_not_have_either_says_so(self) -> None:
+        result = scan(
+            {
+                "a.py": "import bittensor as bt\nbt.defaults.wallet.name\nfrom bittensor.subnets import SubnetsAPI\n"
+                "bt.AxonInfo\nfrom bittensor.mock.wallet_mock import MockWallet\nbt.AxonInfo.from_string(1)\n"
+            }
+        )
+        self.assertEqual(
+            [finding.message for finding in result.findings],
+            [
+                "bittensor.defaults is not in bittensor 11.3.16, and not in 10.5.0 either.",
+                "bittensor.subnets is not in bittensor 11.3.16, and not in 10.5.0 either.",
+                "bittensor.AxonInfo is not in bittensor 11.3.16.",
+                "bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.",
+                "bittensor.AxonInfo is not in bittensor 11.3.16.",
+            ],
+        )
 
     def test_argparse_helpers_are_config_work(self) -> None:
         result = scan(
@@ -279,6 +340,30 @@ class ResolutionTests(unittest.TestCase):
             }
         )
         self.assertEqual(pairs(result), [("U-DYNAMIC", 2), ("U-DYNAMIC", 3)])
+
+    def test_names_that_a_test_replaces_by_their_path(self) -> None:
+        result = scan(
+            {
+                "tests/test_a.py": (
+                    "from unittest.mock import patch\n"
+                    'with patch("bittensor.logging.warning"): pass\n'
+                    'monkeypatch.setattr("bittensor.Subtensor", fake)\n'
+                    'monkeypatch.setattr("bittensor.core.subtensor.Subtensor", fake)\n'
+                    '@patch("bittensor.Subtensor.get_current_block")\n'
+                    "def test(mock): pass\n"
+                    'monkeypatch.setattr("bittensor.nothing", fake, raising=False)\n'
+                    'patch("bittensor.Balance.__eq__"); patch("bittensor.http_auth.AuthError.args")\n'
+                    'log("bittensor.nothing")\n'
+                    'patch("bittensor")\n'
+                )
+            }
+        )
+        self.assertEqual(pairs(result), [("B-UNKNOWN", 2), ("B-UNKNOWN", 4), ("B-UNKNOWN", 5)])
+        self.assertEqual(
+            result.findings[0].message,
+            "patch('bittensor.logging.warning') raises an error with 11.3: bittensor has no logging.",
+        )
+        self.assertEqual(result.notes, ())  # nothing here takes its names from the adapter
 
 
 class RepositoryTests(unittest.TestCase):
@@ -319,7 +404,7 @@ class RepositoryTests(unittest.TestCase):
         result = scan({"a.py": "import bittensor as bt\nbt.logging.info('x')\nbt.axon()\n", "b.py": "x = 1\n"})
         self.assertEqual((result.count("A"), result.count("C"), result.count("B")), (1, 1, 0))
         self.assertEqual((result.files_scanned, result.files_with_findings(), result.exit_code), (2, 1, 1))
-        self.assertEqual((result.sdk_from, result.sdk_to), ("10.5.0", "11.1.0"))
+        self.assertEqual((result.sdk_from, result.sdk_to), ("10.5.0", "11.3.16"))
 
 
 class ReviewFocusTests(unittest.TestCase):
@@ -365,7 +450,7 @@ class ReviewFocusTests(unittest.TestCase):
     def test_v11_code_is_clean(self) -> None:
         result = scan(
             {
-                "requirements.txt": "bittensor==11.1.0\n",
+                "requirements.txt": "bittensor==11.3.16\n",
                 "a.py": (
                     "import bittensor as bt\n"
                     "import bittensor\n"
@@ -484,10 +569,10 @@ class LiveSubnetTests(unittest.TestCase):
 
 class GuideCheckTests(unittest.TestCase):
     """Cases found by checking the rules against the official migration guide
-    (docs/migration.mdx in RaoFoundation/subtensor at the 11.1.0 release)."""
+    (docs/migration.mdx in RaoFoundation/subtensor at commit a6f6ac7f, 2026-12-21)."""
 
     def test_the_guides_wallet_import_is_valid_11_code(self) -> None:
-        # 11.1.0 rebinds `wallet = Wallet` after `from .wallet import Wallet`; the import
+        # 11.3.16 rebinds `wallet = Wallet` after `from .wallet import Wallet`; the import
         # statement still reaches the module. bt.wallet(...) is the class alias in both
         # versions, and its argparse helper is still config work.
         result = scan(
@@ -504,7 +589,7 @@ class GuideCheckTests(unittest.TestCase):
         self.assertEqual(pairs(result), [("C-CONFIG", 5)])
 
     def test_set_weights_points_at_the_intent_on_the_same_client(self) -> None:
-        # 11.1.0's top-level bittensor.set_weights connects to its own `network`
+        # 11.3.16's top-level bittensor.set_weights connects to its own `network`
         # argument (finney by default), so it is not a drop-in for subtensor.set_weights
         # on a testnet or local client; the guide maps the call to SetWeights + execute.
         result = scan(
@@ -527,6 +612,36 @@ class GuideCheckTests(unittest.TestCase):
         ):
             self.assertIn(text, finding.message)
 
+    def test_hints_keep_the_value_10_returned(self) -> None:
+        # each difference was seen by reading one block of one chain with 10.5.0 and 11.3.16
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "st = bt.Subtensor()\n"
+                    "a = st.get_hotkey_owner(hk)\n"
+                    "b = st.does_hotkey_exist(hk, block=5)\n"
+                    "c = st.get_delegate_take(hk)\n"
+                    "d = st.get_all_commitments(7)\n"
+                    "e = st.get_mechanism_emission_split(7)\n"
+                    "mg = st.metagraph(7)\n"
+                    "f = mg.Tv\n"
+                )
+            }
+        )
+        found = {finding.line: finding for finding in result.findings}
+        zero = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM"
+        self.assertEqual(found[3].suggestion, "st.neurons.hotkey_owner(hk)")
+        self.assertIn(f"all-zero account {zero}", found[3].message)
+        self.assertEqual(found[4].suggestion, f'st.neurons.hotkey_owner(hk, block=5) != "{zero}"')
+        self.assertEqual(found[5].suggestion, 'st.delegation.delegate_take(hk)["take"]')
+        self.assertEqual(found[6].suggestion, "{hotkey: c.data for hotkey, c in st.subnets.commitments(7).items()}")
+        # 10.x turned the raw shares into percentages; the chain with no split set did not show it
+        self.assertIn("[round(share / sum(split) * 100) for share in split] or None", found[7].message)
+        self.assertIn("bittensor.storage.SubtensorModule.ValidatorTrust", found[9].suggestion)
+        self.assertIn("/ 65535", found[9].suggestion)
+        self.assertEqual(found[9].v11_ref, "bittensor.storage.SubtensorModule.ValidatorTrust")
+
     WALLET_CODE = (
         "import bittensor_wallet\n"
         "from bittensor_wallet import Keypair, Wallet\n"
@@ -540,7 +655,7 @@ class GuideCheckTests(unittest.TestCase):
     )
 
     def test_wallet_package_imports_and_uses_name_their_11_targets(self) -> None:
-        # bittensor 11.1.0 does not install bittensor-wallet; the guide replaces it with
+        # bittensor 11.3 does not install bittensor-wallet; the guide replaces it with
         # bittensor.wallet. A name imported directly is reported at its import only.
         result = scan({"requirements.txt": "bittensor>=10,<11\n", "a.py": self.WALLET_CODE})
         found = [(f.line, f.suggestion) for f in result.findings if f.rule == "B-WALLET"]
@@ -569,7 +684,7 @@ class GuideCheckTests(unittest.TestCase):
         self.assertIn("A-DEP-PIN", [f.rule for f in result.findings])
 
     def test_wallet_module_is_not_an_import_target(self) -> None:
-        # In 11.1.0 the name bittensor.wallet is the Wallet class, so
+        # In 11.3 the name bittensor.wallet is the Wallet class, so
         # `import bittensor.wallet as m` binds the class, not the module.
         result = scan(
             {
@@ -595,6 +710,36 @@ class GuideCheckTests(unittest.TestCase):
         other_file = scan({"a.py": self.WALLET_CODE, "b.py": "import bittensor as bt\nbt.Subtensor('x')\n"})
         self.assertEqual({f.path for f in other_file.findings}, {"a.py"})
         self.assertEqual(len(other_file.findings), 10)
+
+    def test_a_service_that_has_only_the_wallet_package_has_nothing_to_migrate(self) -> None:
+        # one repository, two environments: the executor never installs bittensor
+        files = {
+            "miner/requirements.txt": "bittensor==10.5.0\nbittensor-wallet==4.1.0\n",
+            "miner/m.py": "import bittensor as bt\nbt.Subtensor('x')\n",
+            "miner/w.py": "from bittensor_wallet import Keypair\n",
+            "executor/requirements.txt": "bittensor-wallet==3.1.0\nbittensor-cli\n",
+            "executor/src/w.py": "from bittensor_wallet import Keypair\n",
+            "shared/w.py": "from bittensor_wallet import Keypair\n",
+        }
+        self.assertEqual(
+            [(f.rule, f.path) for f in scan(files).findings],
+            [
+                ("A-DEP-PIN", "miner/requirements.txt"),
+                ("B-DEP-SUPERSEDED", "miner/requirements.txt"),
+                ("B-WALLET", "miner/w.py"),
+                ("B-WALLET", "shared/w.py"),  # the miner may load it
+            ],
+        )
+        files["executor/src/w.py"] += "import bittensor\n"  # so it is installed there after all
+        self.assertIn(("B-WALLET", "executor/src/w.py"), [(f.rule, f.path) for f in scan(files).findings])
+
+    def test_what_every_class_has_is_no_finding(self) -> None:
+        # Subtensor.__name__ is Python's, not a member that an SDK can lack
+        use = "Subtensor.__name__\nSubtensor.__init__\nBalance.__doc__\nBalance.from_tao.__name__\ntype(Subtensor.__mro__)\n"
+        for start in ("from bittensor import Balance, Subtensor\n", "import bittensor\nfrom bittensor import Balance, Subtensor\n"):
+            self.assertEqual(pairs(scan({"a.py": start + use})), [])
+        gone = scan({"a.py": "import bittensor as bt\nbt.Axon.__name__\nbt.nothing.__name__\nbt.__version__\n"})
+        self.assertEqual(pairs(gone), [("C-NEURON", 2), ("B-UNKNOWN", 3)])
 
     def test_superseded_requirements(self) -> None:
         result = scan(
@@ -622,7 +767,7 @@ class GuideCheckTests(unittest.TestCase):
             {
                 "pyproject.toml": '[project]\ndependencies = ["bittensor==10.5.0"]\n',
                 "uv.lock": stale,
-                "tools/uv.lock": '[[package]]\nname = "bittensor"\nversion = "11.1.2"\n',
+                "tools/uv.lock": '[[package]]\nname = "bittensor"\nversion = "11.3.17"\n',
                 "a.py": "import bittensor as bt\nbt.Subtensor('x')\n",
             }
         )
@@ -633,25 +778,25 @@ class GuideCheckTests(unittest.TestCase):
         # a lock in a project that neither imports nor pins bittensor has nothing to migrate
         self.assertEqual(pairs(scan({"uv.lock": stale})), [])
 
-    def test_lock_on_bittensor_11_3_is_outside_the_target(self) -> None:
-        # 11.3's http_auth refuses requests the generated 11.1 server verifies
+    def test_lock_on_an_older_11_is_outside_the_target(self) -> None:
+        # the generated code and the adapter were checked with 11.3.16, not with 11.1
         result = scan(
             {
                 "requirements.txt": "bittensor==10.5.0\n",
-                "uv.lock": '[[package]]\nname = "bittensor"\nversion = "11.3.16"\n',
+                "uv.lock": '[[package]]\nname = "bittensor"\nversion = "11.1.0"\n',
                 "a.py": "import bittensor as bt\nbt.Subtensor('x')\n",
             }
         )
         locks = [f for f in result.findings if f.rule == "B-DEP-LOCK"]
         self.assertEqual([(f.path, f.line) for f in locks], [("uv.lock", 2)])
-        self.assertIn("11.3.16", locks[0].message)
-        self.assertIn("bittensor>=11.1,<11.2", locks[0].suggestion)
+        self.assertIn("11.1.0", locks[0].message)
+        self.assertIn("bittensor>=11.3.16,<11.4", locks[0].suggestion)
 
     def test_a_pin_that_already_excludes_10_is_not_reopened(self) -> None:
         # a project already pinned to 11 has nothing to cap: its findings are breakages
         result = scan(
             {
-                "requirements.txt": "bittensor==11.1.0\n",
+                "requirements.txt": "bittensor==11.3.16\n",
                 "a.py": "import bittensor as bt\nbt.logging.info('x')\n",
             }
         )
@@ -706,7 +851,7 @@ class GuideCheckTests(unittest.TestCase):
         self.assertIn("explorer_url", result.findings[1].message)
 
     def test_a_template_is_offered_only_when_the_call_fits_the_11_signature(self) -> None:
-        # 11.1.0 namespace reads take block by keyword only, and neurons.uid needs a netuid:
+        # 11.3.16 namespace reads take block by keyword only, and neurons.uid needs a netuid:
         # copying such a call's arguments into the template would give code that fails.
         result = scan(
             {
@@ -733,7 +878,7 @@ class GuideCheckTests(unittest.TestCase):
         )
 
     def test_members_whose_meaning_changed_in_11(self) -> None:
-        # subtensor.neurons and subtensor.weights are 10.x methods but 11.1.0 namespaces, and
+        # subtensor.neurons and subtensor.weights are 10.x methods but 11.3.16 namespaces, and
         # query_map takes one (pallet, item) pair where 10.x took module and name. The names
         # exist in both versions, so only a 10.x-style use is reported.
         result = scan(
@@ -763,13 +908,13 @@ class GuideCheckTests(unittest.TestCase):
             ],
         )
         neurons, weights, query_map = (f.message for f in result.findings[:3])
-        self.assertIn("Subtensor.neurons changed in bittensor 11.1.0", neurons)
+        self.assertIn("Subtensor.neurons changed in bittensor 11.3", neurons)
         self.assertIn(".raw", neurons)
         self.assertIn("sum to 1", weights)
         self.assertIn('("SubtensorModule", name)', query_map)
 
     def test_the_guides_read_and_transaction_rows(self) -> None:
-        # rows of the guide's read and transaction tables, with the differences the 11.1.0
+        # rows of the guide's read and transaction tables, with the differences the 11.3.16
         # source shows: return types and units, and unstake_all's wider reach
         result = scan(
             {
@@ -841,7 +986,7 @@ class GuideCheckTests(unittest.TestCase):
         self.assertIn("async with bittensor.Subtensor(network) as client:", finding.message)
 
     def test_rows_quoted_from_the_guide_say_so(self) -> None:
-        # rows whose 11.1.0 target the source confirms get a template; the rest repeat the
+        # rows whose 11.3.16 target the source confirms get a template; the rest repeat the
         # guide's target and say that the guide is the source
         result = scan(
             {
@@ -854,6 +999,7 @@ class GuideCheckTests(unittest.TestCase):
                     "d = st.get_existential_deposit(block=5)\n"
                     "st.add_liquidity(wallet, 1, 10, 0, 1)\n"
                     "st.update_cap_crowdloan(wallet, 3, 100)\n"
+                    "st.announce_coldkey_swap(wallet, new)\n"
                 )
             }
         )
@@ -866,6 +1012,7 @@ class GuideCheckTests(unittest.TestCase):
                 (6, "use bittensor.Subtensor.balances.existential_deposit"),
                 (7, "Remove the call: the chain no longer has this feature."),
                 (8, "use bittensor.UpdateCrowdloanCap"),
+                (9, "use bittensor.SwapColdkey"),
             ],
         )
         notes = {f.line: f.message for f in result.findings}
@@ -875,6 +1022,7 @@ class GuideCheckTests(unittest.TestCase):
         )
         self.assertIn("takes no block argument", notes[6])
         self.assertIn("The migration guide lists it as removed", notes[7])
+        self.assertIn("no longer takes new announcements", notes[9])
 
     def test_a_call_that_does_not_fit_its_11_target_says_why(self) -> None:
         result = scan(
@@ -890,11 +1038,11 @@ class GuideCheckTests(unittest.TestCase):
             }
         )
         messages = [f.message for f in result.findings]
-        owner = "In 11.1.0 bittensor.Subtensor.neurons.hotkey_owner(hotkey_ss58, *, block)"
+        owner = "In 11.3 bittensor.Subtensor.neurons.hotkey_owner(hotkey_ss58, *, block)"
         self.assertTrue(messages[0].endswith(f"{owner} does not accept block_hash=."), messages[0])
         self.assertTrue(
             messages[1].endswith(
-                "In 11.1.0 bittensor.Subtensor.neurons.uid(hotkey_ss58, netuid, *, block) needs "
+                "In 11.3 bittensor.Subtensor.neurons.uid(hotkey_ss58, netuid, *, block) needs "
                 "netuid, which this call leaves out."
             ),
             messages[1],
@@ -905,11 +1053,11 @@ class GuideCheckTests(unittest.TestCase):
             ),
             messages[2],
         )
-        self.assertNotIn("In 11.1.0", messages[3])  # it fits: the template is the suggestion
+        self.assertNotIn("In 11.3", messages[3])  # it fits: the template is the suggestion
 
 
 class V11CodeTests(unittest.TestCase):
-    """Code already written for 11.1.0 is checked too, one level into the client's namespaces."""
+    """Code already written for 11.3.16 is checked too, one level into the client's namespaces."""
 
     def test_an_invented_namespace_method_is_unknown(self) -> None:
         result = scan(
@@ -917,7 +1065,8 @@ class V11CodeTests(unittest.TestCase):
         )
         self.assertEqual(pairs(result), [("B-UNKNOWN", 3)])
         self.assertEqual(
-            result.findings[0].message, "bittensor.Subtensor.subnets.metagraf is not in bittensor 11.1.0."
+            result.findings[0].message,
+            "bittensor.Subtensor.subnets.metagraf is not in bittensor 11.3.16, and not in 10.5.0 either.",
         )
         self.assertEqual(result.findings[0].confidence, "certain")
 
@@ -934,7 +1083,7 @@ class V11CodeTests(unittest.TestCase):
         self.assertEqual(pairs(result), [("B-SIGNATURE", 3)])
         self.assertEqual(
             result.findings[0].message,
-            "In 11.1.0 bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments) "
+            "In 11.3 bittensor.Subtensor.subnets.metagraph(netuid, block, *, commitments, revealed_encoding) "
             "does not accept colour=.",
         )
 
@@ -974,7 +1123,7 @@ class V11CodeTests(unittest.TestCase):
         self.assertEqual(pairs(result), [("B-UNKNOWN", 4), ("B-UNKNOWN", 6)])
         self.assertEqual(
             [finding.message for finding in result.findings],
-            ["bittensor.Client.subnets.metagraf is not in bittensor 11.1.0."] * 2,
+            ["bittensor.Client.subnets.metagraf is not in bittensor 11.3.16, and not in 10.5.0 either."] * 2,
         )
 
     def test_a_member_called_directly_gets_the_signature_check_once(self) -> None:
@@ -991,7 +1140,7 @@ class V11CodeTests(unittest.TestCase):
         self.assertEqual(pairs(result), [("B-SIGNATURE", 3), ("B-SUBTENSOR", 4)])
         self.assertEqual(
             result.findings[0].message,
-            "In 11.1.0 bittensor.Subtensor.close() takes at most 0 positional argument(s); "
+            "In 11.3 bittensor.Subtensor.close() takes at most 0 positional argument(s); "
             "this call passes 1.",
         )
 
@@ -1002,7 +1151,7 @@ class V11CodeTests(unittest.TestCase):
         self.assertEqual(pairs(result), [("B-SIGNATURE", 3)])
         self.assertEqual(
             result.findings[0].message,
-            "In 11.1.0 bittensor.Subtensor.neurons.uid(hotkey_ss58, netuid, *, block) needs netuid, "
+            "In 11.3 bittensor.Subtensor.neurons.uid(hotkey_ss58, netuid, *, block) needs netuid, "
             "which this call leaves out.",
         )
 
@@ -1012,6 +1161,79 @@ class V11CodeTests(unittest.TestCase):
         )
         self.assertEqual(pairs(result), [("B-UNKNOWN", 3)])
         self.assertEqual(result.findings[0].confidence, "name")
+
+    def test_calling_the_block_property(self) -> None:
+        # `block` is a property on the blocking client and a method on the async one
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "sub = bt.Subtensor()\n"
+                    "now = sub.block()\n"
+                    "ok = sub.block\n"
+                )
+            }
+        )
+        self.assertEqual(pairs(result), [("B-SIGNATURE", 3)])
+        finding = result.findings[0]
+        self.assertEqual((finding.suggestion, finding.v11_ref), ("sub.block", "bittensor.Subtensor.block"))
+        self.assertIn("is a property", finding.message)
+
+    def test_a_block_call_in_code_that_asks_first_is_not_reported(self) -> None:
+        result = scan(
+            {
+                "a.py": (
+                    "import asyncio\n"
+                    "import bittensor as bt\n"
+                    "def head(sub: bt.Subtensor):\n"
+                    "    if not callable(sub.block):\n"
+                    "        return sub.block\n"
+                    "    return sub.block()\n"
+                    "async def wait(subtensor):\n"
+                    "    return await asyncio.wait_for(subtensor.block(), 5)\n"
+                    "def plain(subtensor):\n"
+                    "    return subtensor.block()\n"
+                    "def fake(subtensor):\n"  # known by its name only, and nothing 10.x had
+                    "    return subtensor.finalized_block()\n"
+                )
+            }
+        )
+        self.assertEqual([p for p in pairs(result) if p[0] == "B-SIGNATURE"], [("B-SIGNATURE", 10)])
+
+    def test_a_guarded_or_awaited_block_call_is_not_reported(self) -> None:
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "sub = bt.Subtensor()\n"
+                    "a = sub.block() if callable(sub.block) else sub.block\n"
+                    "b = sub.block if isinstance(sub.block, int) else sub.block()\n"
+                    "if callable(getattr(sub, 'block', None)):\n"
+                    "    c = sub.block()\n"
+                    "async def head(subtensor):\n"
+                    "    async with bt.Subtensor() as client:\n"
+                    "        d = await client.block()\n"
+                    "    return await subtensor.block()\n"
+                )
+            }
+        )
+        self.assertEqual([p for p in pairs(result) if p[0] == "B-SIGNATURE"], [])
+
+    def test_a_constant_of_the_native_package_is_checked(self) -> None:
+        # bittensor.CRYPTO_SR25519 comes from bittensor-core. The index has the name, and a
+        # constant read whole has nothing else to check; what is reached through it does.
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "from bittensor import CRYPTO_ED25519\n"
+                    "kind = bt.CRYPTO_SR25519\n"
+                    "bits = bt.CRYPTO_SR25519.bit_length()\n"
+                )
+            }
+        )
+        self.assertEqual(pairs(result), [])
+        self.assertEqual([item.line for item in result.unchecked], [4])
 
     def test_native_references_are_listed_as_unchecked(self) -> None:
         result = scan(
@@ -1028,8 +1250,69 @@ class V11CodeTests(unittest.TestCase):
         self.assertNotIn("unchecked", to_dict(result))
 
 
+class WrittenFor11Tests(unittest.TestCase):
+    """What a file uses that only bittensor 11 has: such a file must not get bittensor 10's names back."""
+
+    def newer(self, code: str) -> dict[str, int]:
+        return scan_source(SDK, "a.py", f"import bittensor as bt\n{code}").newer
+
+    def test_names_and_members_of_a_client_from_here(self) -> None:
+        self.assertEqual(self.newer("bt.SetWeights\nbt.Subtensor().finalized_block\n"),
+                         {"SetWeights": 2, "Subtensor.finalized_block": 3})
+        self.assertEqual(self.newer("bt.Balance.from_tao(1)\nbt.Subtensor().block\nbt.logging\n"), {})
+
+    def test_what_a_namespace_of_the_client_has(self) -> None:
+        # bittensor 10's client has none, so whose the object is does not matter
+        code = (
+            "def run(sub, self):\n"
+            "    sub.subnets.metagraph(1)\n"
+            "    self.chain_client.prices.alpha_prices()\n"
+            "    await_me(self.sub.weights.weights)\n"
+        )
+        self.assertEqual(
+            self.newer(code),
+            {"subnets.metagraph": 3, "prices.alpha_prices": 4, "weights.weights": 5},
+        )
+        self.assertEqual(self.newer("bt.Subtensor().subnets.metagraph(1)\n")["subnets.metagraph"], 2)
+
+    def test_what_may_be_something_else(self) -> None:
+        for code in (
+            "settings.subtensor.endpoint",  # an object known by nothing but its name
+            "subtensor.finalized_block",
+            "client.finalized_block",
+            "state.balances.get(uid)",  # a dictionary
+            "api.subnets.subnet(1)",  # bittensor 10's own grouped client had these
+            "api.chain.tx_rate_limit()",
+            "x.subnets.metagraph = 1",
+            "x.subnets.nothing",
+            "x.subnets",
+        ):
+            with self.subTest(code):
+                self.assertEqual(self.newer(f"{code}\n"), {})
+
+    def test_a_repository_with_findings_in_such_code_only(self) -> None:
+        new = "import bittensor as bt\nbt.SetWeights\nfrom bittensor_wallet import Keypair\n"
+        old = "import bittensor as bt\nbt.Subtensor().get_current_block()\n"
+        for expected, files in (
+            (True, {"a.py": new}),
+            (False, {"a.py": old}),
+            (False, {"a.py": new.replace("from bittensor_wallet import Keypair\n", "")}),  # no finding at all
+            (False, {"a.py": new, "b.py": old}),
+            (True, {"a.py": new, "b.py": old, "requirements.txt": "bittensor==11.3.7\n"}),
+            (False, {"a.py": new, "b.py": old, "requirements.txt": "bittensor==10.5.0\n"}),
+            (False, {"n/a.py": new, "n/requirements.txt": "x\n", "o/b.py": old, "o/requirements.txt": "x\n"}),
+            (True, {"n/a.py": new, "n/requirements.txt": "x\n", "o/b.py": "import bittensor\n", "o/setup.py": ""}),
+        ):
+            with self.subTest(files):
+                self.assertIs(scan(files).for_11, expected)
+
+    def test_the_grouped_client_of_10_is_named_as_11_names_it(self) -> None:
+        for path in GROUPED:
+            self.assertIsNotNone(SDK.r11(f"bittensor.Subtensor.{path}"), path)
+
+
 class V11RefTests(unittest.TestCase):
-    """Each finding names the 11.1.0 replacement it points at (the task list's target)."""
+    """Each finding names the 11.3 replacement it points at (the task list's target)."""
 
     SOURCE = (
         "import bittensor as bt\n"  # 1

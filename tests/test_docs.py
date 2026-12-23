@@ -1,4 +1,4 @@
-"""README.md, PITCH.md and the migration-report issue template agree with what was measured."""
+"""README.md, docs/, PITCH.md and the migration-report issue template agree with what was measured."""
 
 import json
 import re
@@ -8,11 +8,28 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PITCH = ROOT / "PITCH.md"
 TEMPLATE = ROOT / ".github" / "ISSUE_TEMPLATE" / "migration-report.md"
+DOCS = [ROOT / "docs" / "migration.md", ROOT / "docs" / "audit.md"]
 TOTALS = json.loads((ROOT / "demo-reports" / "real-subnets.json").read_text(encoding="utf-8"))["totals"]
+PROOF = json.loads((ROOT / "demo-reports" / "chain-proof.json").read_text(encoding="utf-8"))
 
 
 def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _anchors(text: str) -> set[str]:
+    """The anchors GitHub gives the headings of a Markdown text."""
+    prose = re.sub(r"```.*?```", "", text, flags=re.S)
+    headings = re.findall(r"^#{1,6} +(.+?) *$", prose, re.M)
+    return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
+
+
+def _test_methods() -> int:
+    return sum(len(re.findall(r"^\s+def test_", _text(path), re.M)) for path in (ROOT / "tests").glob("test_*.py"))
 
 
 def _pin_problems(text: str) -> list[str]:
@@ -30,16 +47,33 @@ class DocsTests(unittest.TestCase):
 
     def test_readme_first_screen_leads_with_migration(self):
         head = "\n".join(self.readme.splitlines()[:45])
-        for text in ("bittensor 11", "migrate apply", "demo-reports/real-subnets.md"):
+        for text in ("bittensor 11", "migrate apply path/to/subnet --adapter", "migrate prove", "demo-reports/real-subnets.md"):
             self.assertIn(text, head)
 
     def test_readme_and_pitch_totals_match_measurement(self):
-        rewritten = f"{TOTALS['rewritten']:,} of {TOTALS['findings']:,}"
-        share = f"{100 * TOTALS['rewritten'] / TOTALS['findings']:.1f}%"
+        for done in (TOTALS["rewritten"], TOTALS["adapter"]["gone"]):
+            count = f"{done:,} of {TOTALS['findings']:,} ({100 * done / TOTALS['findings']:.1f}%)"
+            for name, text in (("README.md", self.readme), ("PITCH.md", self.pitch)):
+                with self.subTest(name, count=count):
+                    self.assertIn(count, _flat(text))
+        adapter = TOTALS["adapter"]
+        self.assertIn(f"| {adapter['tasks']:,} | {TOTALS['tasks']:,} |", self.readme)
+        self.assertIn(f"{adapter['lines']} lines in {adapter['files']} files changed", _flat(self.readme))
+        self.assertEqual([TOTALS["introduced"], TOTALS["broken"], adapter["introduced"], adapter["broken"]], [0] * 4)
+        self.assertIn("| 0 / 0 | 0 / 0 |", self.readme)
+
+    def test_readme_and_pitch_quote_the_chain_proof_as_it_ran(self):
+        counts, total = PROOF["counts"], f"{PROOF['total']:,} comparisons"
+        self.assertEqual((counts["different"], counts["not compared"]), (0, 0))
+        self.assertIn(
+            f"{total}: {counts['same']:,} the same, {counts['same error, other words']} the same error in other words, "
+            f"{counts['known difference']} with a known difference, 0 different, 0 not compared",
+            self.readme,
+        )
         for name, text in (("README.md", self.readme), ("PITCH.md", self.pitch)):
             with self.subTest(name):
-                self.assertIn(rewritten, text)
-                self.assertIn(share, text)
+                self.assertIn(total, _flat(text))
+                self.assertIn(f"{counts['known difference']} known", _flat(text))
 
     def test_action_usage_is_pinned(self):
         self.assertEqual(_pin_problems(self.readme), [])
@@ -63,13 +97,14 @@ class DocsTests(unittest.TestCase):
         self.assertTrue(600 <= words <= 900, words)
 
     def test_pitch_test_count_is_not_overstated(self):
-        match = re.search(r"[Mm]ore than (\d+) unit tests", self.pitch)
-        self.assertIsNotNone(match)
-        methods = sum(len(re.findall(r"^\s+def test_", _text(path), re.M)) for path in (ROOT / "tests").glob("test_*.py"))
-        self.assertLessEqual(int(match.group(1)), methods)
+        for name, text in (("README.md", self.readme), ("PITCH.md", self.pitch)):
+            counts = re.findall(r"[Mm]ore than (\d+) (?:unit )?tests", text)
+            with self.subTest(name):
+                self.assertTrue(counts)
+                self.assertLessEqual(max(map(int, counts)), _test_methods())
 
     def test_docs_have_no_local_urls(self):
-        for path in (ROOT / "README.md", PITCH, TEMPLATE):
+        for path in (ROOT / "README.md", PITCH, TEMPLATE, *DOCS):
             text = _text(path)
             with self.subTest(path.name):
                 self.assertTrue(text)
@@ -84,42 +119,47 @@ class DocsTests(unittest.TestCase):
                                         "in the other six the findings go")),
             "PITCH.md": (self.pitch, ("nothing broke", "broke something", "every bittensor 10 usage",
                                       "(11.2, 12)", "requests (15 of 15 cases)", "for the other six")),
-            "examples/v10-subnet-demo/README.md": (demo, ("call is valid in 11.1",)),
+            "examples/v10-subnet-demo/README.md": (demo, ("call is valid in 11.3",)),
         }
         for name, (text, phrases) in overclaims.items():
-            flat = " ".join(text.split())
             for phrase in phrases:
                 with self.subTest(name, phrase=phrase):
-                    self.assertNotIn(phrase, flat)
+                    self.assertNotIn(phrase, _flat(text))
 
     def test_limits_are_disclosed(self):
         logging_share = f"{TOTALS['logging_rewrites']:,} of the {TOTALS['rewritten']:,}"
         required = {
-            "README.md": (self.readme, (logging_share, "first 10 findings", "11.3", "configure_verifier")),
-            "PITCH.md": (self.pitch, (logging_share, "11.3")),
+            "README.md": (self.readme, (logging_share, "first 10 findings", "11.3", "No outside team has used it yet",
+                                        "leaves out calls that move funds")),
+            "PITCH.md": (self.pitch, (logging_share, "11.3", "No outside team has used it yet")),
+            "docs/migration.md": (_text(DOCS[0]), ("configure_verifier", "What the adapter leaves out",
+                                                   "A clean scan means that no usage of bittensor 10 was found")),
         }
         for name, (text, phrases) in required.items():
-            flat = " ".join(text.split())
             for phrase in phrases:
                 with self.subTest(name, phrase=phrase):
-                    self.assertIn(phrase, flat)
+                    self.assertIn(phrase, _flat(text))
 
     def test_action_section_says_whether_cross_repo_use_was_checked(self):
         start = self.readme.index("### With the GitHub Action")
-        section = " ".join(self.readme[start:self.readme.index("\n### ", start + 1)].split())
-        self.assertTrue("has not been verified" in section or "ci-crossrepo-check.md" in section)
+        self.assertIn("ci-crossrepo-check.md", self.readme[start:self.readme.index("\n## ", start)])
 
     def test_relative_links_point_to_files(self):
-        docs = [ROOT / "README.md", PITCH, ROOT / "demo-reports" / "README.md",
+        docs = [ROOT / "README.md", PITCH, *DOCS, *sorted((ROOT / "demo-reports").rglob("*.md")),
+                ROOT / "examples" / "chain-proof" / "README.md", ROOT / "examples" / "v10-subnet" / "README.md",
                 ROOT / "examples" / "v10-subnet-demo" / "README.md"]
         for doc in docs:
+            self.assertTrue(_text(doc), doc)
             prose = re.sub(r"`[^`\n]*`", "", re.sub(r"```.*?```", "", _text(doc), flags=re.S))
             for target in re.findall(r"\]\(([^)\s]+)\)", prose):
-                path = target.split("#", 1)[0]
-                if not path or re.match(r"[a-z]+:", path):
+                if re.match(r"[a-z]+:", target):
                     continue
+                path, _, anchor = target.partition("#")
+                file = doc.parent / path if path else doc
                 with self.subTest(doc=doc.name, link=target):
-                    self.assertTrue((doc.parent / path).exists())
+                    self.assertTrue(file.exists())
+                    if anchor and file.suffix == ".md":
+                        self.assertIn(anchor, _anchors(_text(file)))
 
     def test_issue_template_front_matter(self):
         text = _text(TEMPLATE)

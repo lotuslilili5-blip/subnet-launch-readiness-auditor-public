@@ -1,0 +1,1067 @@
+"""Ask a chain the same questions through the bittensor 10 API and write down the answers.
+
+`migrate prove` runs this script twice at one block, under bittensor 10.5.0 and
+under 11.3, and compares the two files it writes. Both runs import
+`bittensor_v10` from this folder. Under 10.5.0 that module hands every name to
+the installed SDK, so that run is answered by v10 itself.
+
+It only reads. No wallet is opened and no key of yours is used.
+
+    python probes.py --network local --netuid 2 --out v10.json
+    python probes.py --network local --inputs v10.json --out v11.json
+"""
+
+import argparse
+import ast
+import asyncio
+import contextlib
+import dataclasses
+import datetime
+import importlib
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import typing
+import warnings
+from pathlib import Path
+
+# A valid address nobody holds the key for: blake2b-256 of "slra: nobody".
+NOBODY = "5DSp6Tq3Neby2p7V9XDTwB5nPS9msJtUNUXKeiQBegK6t4XJ"
+MISSING_NETUID = 9999
+
+# Helpers that take the client. They were written for the blocking one.
+WITH_CLIENT = (
+    "process_weights_for_netuid(np.arange(6), np.arange(6, dtype='float32'), netuid, client)",
+    "process_weights_for_netuid(np.array([1, 3]), np.array([0.9, 0.1]), netuid, client, exclude_quantile=20000)",
+    "process_weights_for_netuid(np.array([1, 3]), np.array([0.9, 0.1]), netuid, client, client.metagraph(netuid))",
+    "process_weights_for_netuid(np.arange(6), np.zeros(6), netuid, client)",
+)
+
+# Every row is v10 code: a call on the client. The runner adds `block=block`.
+# The names come from the inputs, which the first run picks and the second reuses.
+READS = (
+    # Any storage item, constant or runtime API, by name
+    "get_hyperparameter('Tempo', netuid)",
+    "get_hyperparameter('Kappa', netuid)",
+    "get_hyperparameter('Tempo', missing)",
+    "query_constant('Balances', 'ExistentialDeposit')",
+    "query_constant('SubtensorModule', 'InitialTempo')",
+    "query_map('SubtensorModule', 'Uids', [netuid])",
+    "query_map('SubtensorModule', 'NetworksAdded')",
+    "query_map_subtensor('Keys', [netuid])",
+    "query_map_subtensor('Weights', [netuid])",
+    "query_map_subtensor('Axons', [netuid])",
+    "query_module('System', 'Account', [coldkey])",
+    "query_module('Timestamp', 'Now')",
+    "query_subtensor('Owner', [hotkey])",
+    "query_subtensor('ValidatorTrust', [netuid])",
+    "query_subtensor('SubnetTAO', [netuid])",
+    "query_subtensor('Axons', [netuid, miner])",
+    "query_subtensor('Uids', [netuid, nobody])",
+    "query_subtensor('SubnetIdentitiesV3', [netuid])",
+    "query_subtensor('TokenSymbol', [netuid])",
+    "query_subtensor('SubnetMovingPrice', [netuid])",
+    "query_runtime_api('SubnetInfoRuntimeApi', 'get_subnet_state', [netuid])",
+    "query_runtime_api('NeuronInfoRuntimeApi', 'get_neuron_lite', [netuid, uid])",
+    "state_call('SubnetRegistrationRuntimeApi_get_network_registration_cost', '0x')",
+    # Neurons and registration
+    "neurons(netuid)",
+    "neurons(missing)",
+    "neurons_lite(netuid)",
+    "neurons_lite(missing)",
+    "neuron_for_uid(uid, netuid)",
+    "neuron_for_uid(miner_uid, netuid)",
+    "neuron_for_uid(None, netuid)",
+    "neuron_for_uid(999, netuid)",
+    "get_neuron_for_pubkey_and_subnet(hotkey, netuid)",
+    "get_neuron_for_pubkey_and_subnet(nobody, netuid)",
+    "get_uid_for_hotkey_on_subnet(hotkey, netuid)",
+    "get_uid_for_hotkey_on_subnet(nobody, netuid)",
+    "get_netuids_for_hotkey(hotkey)",
+    "get_netuids_for_hotkey(nobody)",
+    "is_hotkey_registered(hotkey)",
+    "is_hotkey_registered(nobody)",
+    "is_hotkey_registered(hotkey, netuid)",
+    "is_hotkey_registered(nobody, netuid)",
+    "is_hotkey_registered_any(hotkey)",
+    "is_hotkey_registered_on_subnet(hotkey, netuid)",
+    "is_hotkey_registered_on_subnet(nobody, netuid)",
+    "is_hotkey_delegate(hotkey)",
+    "is_hotkey_delegate(nobody)",
+    "does_hotkey_exist(hotkey)",
+    "does_hotkey_exist(nobody)",
+    "get_hotkey_owner(hotkey)",
+    "get_hotkey_owner(nobody)",
+    "get_owned_hotkeys(coldkey)",
+    "get_owned_hotkeys(nobody)",
+    "get_neuron_certificate(hotkey, netuid)",
+    "get_all_neuron_certificates(netuid)",
+    "query_identity(coldkey)",
+    "query_identity(second_coldkey)",
+    "query_identity(nobody)",
+    # Weights, bonds and epochs
+    "weights(netuid)",
+    "weights(netuid, 1)",
+    "weights(missing)",
+    "bonds(netuid)",
+    "bonds(netuid, 1)",
+    "blocks_since_last_step(netuid)",
+    "blocks_since_last_update(netuid, uid)",
+    "blocks_since_last_update(netuid, miner_uid)",
+    "blocks_until_next_epoch(netuid)",
+    "get_next_epoch_start_block(netuid)",
+    "get_last_epoch_block(netuid)",
+    "get_pending_epoch_at(netuid)",
+    "get_subnet_epoch_index(netuid)",
+    "get_epoch_schedule_state(netuid)",
+    "get_admin_freeze_window()",
+    "is_in_admin_freeze_window(netuid)",
+    "get_last_bonds_reset(netuid, hotkey)",
+    "get_last_commitment_bonds_reset_block(netuid, uid)",
+    "get_timelocked_weight_commits(netuid)",
+    "commit_reveal_enabled(netuid)",
+    "get_subnet_reveal_period_epochs(netuid)",
+    "weights_rate_limit(netuid)",
+    "min_allowed_weights(netuid)",
+    "max_weight_limit(netuid)",
+    "max_weight_limit(missing)",
+    "get_mechanism_count(netuid)",
+    "get_mechanism_emission_split(netuid)",
+    "get_mechanism_emission_split(other_netuid)",
+    # Subnets
+    "subnet(netuid)",
+    "subnet(0)",
+    "subnet(missing)",
+    "all_subnets()",
+    "subnet_exists(netuid)",
+    "subnet_exists(missing)",
+    "subnetwork_n(netuid)",
+    "is_subnet_active(netuid)",
+    "is_subnet_active(other_netuid)",
+    "get_subnet_info(netuid)",
+    "get_subnet_info(missing)",
+    "get_all_subnets_info()",
+    "get_all_subnets_netuid()",
+    "get_total_subnets()",
+    "get_subnet_hyperparameters(netuid)",
+    "get_subnet_hyperparameters(missing)",
+    "get_subnet_owner_hotkey(netuid)",
+    "get_subnet_validator_permits(netuid)",
+    "get_subnet_price(netuid)",
+    "get_subnet_price(0)",
+    "get_subnet_prices()",
+    "get_subnet_burn_cost()",
+    "get_start_call_delay()",
+    "get_metagraph_info(netuid)",
+    "get_metagraph_info(netuid, 1)",
+    "get_metagraph_info(netuid, 0, [0, 2, 52, 53, 54])",
+    "get_metagraph_info(missing)",
+    "get_all_metagraphs_info()",
+    "get_all_metagraphs_info(True)",
+    "tempo(netuid)",
+    "tempo(missing)",
+    "difficulty(netuid)",
+    "recycle(netuid)",
+    "immunity_period(netuid)",
+    "tx_rate_limit()",
+    "get_activity_cutoff_factor_milli(netuid)",
+    "get_max_activity_cutoff_factor_milli()",
+    "get_min_activity_cutoff_factor_milli()",
+    "get_max_tempo()",
+    "get_min_tempo()",
+    "get_max_epochs_per_block()",
+    "get_owner_hyperparam_rate_limit()",
+    "get_ema_tao_inflow(netuid)",
+    "get_all_ema_tao_inflow()",
+    # Stake, balances and delegates
+    "get_balance(coldkey)",
+    "get_balance(nobody)",
+    "get_balances(coldkey, nobody)",
+    "get_existential_deposit()",
+    "get_stake(coldkey, hotkey, netuid)",
+    "get_stake(nobody, hotkey, netuid)",
+    "get_stake_for_coldkey_and_hotkey(coldkey, hotkey)",
+    "get_stake_info_for_coldkey(coldkey)",
+    "get_stake_info_for_coldkey(nobody)",
+    "get_stake_info_for_coldkeys([coldkey, nobody])",
+    "get_stake_for_hotkey(hotkey, netuid)",
+    "get_hotkey_stake(hotkey, netuid)",
+    "get_stake_weight(netuid)",
+    "get_staking_hotkeys(coldkey)",
+    "get_staking_hotkeys(nobody)",
+    "get_auto_stakes(coldkey)",
+    "get_stake_availability_for_coldkeys([coldkey, nobody])",
+    "get_stake_availability_for_coldkeys([coldkey], [netuid])",
+    "get_stake_add_fee(tao, netuid)",
+    "get_unstake_fee(netuid, alpha)",
+    "get_stake_movement_fee(netuid, other_netuid, alpha)",
+    "sim_swap(0, netuid, tao)",
+    "sim_swap(netuid, 0, alpha)",
+    "sim_swap(netuid, other_netuid, alpha)",
+    "get_children(hotkey, netuid)",
+    "get_children(second, netuid)",
+    "get_children(nobody, netuid)",
+    "get_children_pending(hotkey, netuid)",
+    "get_children_pending(second, netuid)",
+    "get_parents(hotkey, netuid)",
+    "get_parents(miner, netuid)",
+    "get_delegates()",
+    "get_delegated(coldkey)",
+    "get_delegate_by_hotkey(hotkey)",
+    "get_delegate_by_hotkey(nobody)",
+    "get_delegate_identities()",
+    "get_delegate_take(hotkey)",
+    "get_delegate_take(second)",
+    "get_delegate_take(nobody)",
+    # Commitments
+    "get_commitment(netuid, uid)",
+    "get_commitment(netuid, miner_uid)",
+    "get_commitment_metadata(netuid, miner)",
+    "get_commitment_metadata(netuid, nobody)",
+    "get_all_commitments(netuid)",
+    "get_revealed_commitment(netuid, uid)",
+    "get_revealed_commitment_by_hotkey(netuid, hotkey)",
+    "get_all_revealed_commitments(netuid)",
+    # Blocks
+    "get_block_info()",
+    "get_timestamp()",
+    "filter_netuids_by_registered_hotkeys([netuid, 0, other_netuid], [netuid], [])",
+)
+# Calls that take no block or name it themselves.
+PLAIN = (
+    "get_block_hash(block)",
+    "get_block_hash(block + 10_000_000)",
+    "determine_block_hash(block)",
+    "get_minimum_required_stake()",
+    "is_fast_blocks()",
+)
+METAGRAPHS = (
+    "metagraph(netuid)",
+    "metagraph(netuid, lite=False)",
+    "metagraph(netuid, mechid=1, lite=False)",
+    "metagraph(missing)",
+)
+METAGRAPH_FIELDS = (
+    "netuid mechid network lite n block version uids S AS TS C T I E D Tv B W weights bonds stake "
+    "alpha_stake tao_stake total_stake ranks trust consensus validator_trust incentive emission "
+    "dividends active last_update validator_permit hotkeys coldkeys addresses axons neurons name "
+    "symbol network_registered_at num_uids max_uids identities identity pruning_score "
+    "block_at_registration tao_dividends_per_hotkey alpha_dividends_per_hotkey last_step tempo "
+    "blocks_since_last_step owner_hotkey owner_coldkey hparams pool emissions mechanism_count "
+    "emissions_split"
+).split()
+# Too much data for one question on a public chain; asked with --all.
+HEAVY = frozenset(
+    ("get_all_metagraphs_info()", "get_all_metagraphs_info(True)", "get_delegates()")
+    + ("is_hotkey_delegate(hotkey)", "is_hotkey_delegate(nobody)")
+)
+
+# No chain needed. `tmp` is an empty folder; key material is the public //Alice test key.
+OBJECTS = (
+    "Balance(1_500_000_000)",
+    "Balance(1.5)",
+    "Balance.from_tao(1.5)",
+    "Balance.from_tao(0.1 + 0.2)",
+    "Balance.from_float(1.25, netuid=3)",
+    "Balance.from_rao(7)",
+    "Balance.from_rao(7, netuid=2)",
+    "Balance.from_rao(-5)",
+    "tao(1.5)",
+    "rao(7)",
+    "str(Balance.from_tao(1234567.891))",
+    "repr(Balance.from_tao(0))",
+    "str(Balance.from_tao(1.5).set_unit(1))",
+    "str(Balance.from_rao(1).set_unit(64))",
+    "[Balance.get_unit(n) for n in range(0, 130)]",
+    "Balance.from_tao(1.5).tao",
+    "Balance.from_tao(1.5).rao",
+    "int(Balance.from_tao(1.5))",
+    "float(Balance.from_tao(1.5))",
+    "bool(Balance(0))",
+    "Balance.from_tao(1) + Balance.from_rao(5)",
+    "Balance.from_tao(1) + 5",
+    "5 + Balance.from_tao(1)",
+    "Balance.from_tao(1) - Balance.from_tao(3)",
+    "5 - Balance.from_tao(1)",
+    "Balance.from_tao(1) * 1.5",
+    "2 * Balance.from_tao(1)",
+    "Balance.from_tao(1) * Balance.from_rao(2)",
+    "Balance.from_tao(1) / 3",
+    "Balance.from_tao(1) / Balance.from_tao(4)",
+    "3 / Balance.from_rao(2)",
+    "Balance.from_tao(1) // 3",
+    "10_000_000_000 // Balance.from_tao(3)",
+    "-Balance.from_tao(1)",
+    "+Balance.from_tao(1)",
+    "abs(Balance.from_rao(-5))",
+    "Balance.from_tao(1) == 1_000_000_000",
+    "Balance.from_tao(1) == Balance.from_tao(1).set_unit(5)",
+    "Balance.from_tao(1) == None",
+    "Balance.from_tao(1) != 'x'",
+    "Balance.from_tao(1) < Balance.from_tao(2)",
+    "Balance.from_tao(1) >= 1_000_000_000",
+    "Balance.from_tao(1) > 0.5",
+    "Balance.from_tao(1) + Balance.from_rao(1, netuid=2)",
+    "Balance.from_tao(1) + 'x'",
+    "sum([Balance.from_tao(1), Balance.from_tao(2)], Balance(0))",
+    "max(Balance.from_tao(1), Balance.from_tao(2))",
+    "sorted([Balance.from_rao(3), Balance.from_rao(1)])",
+    "Balance.from_tao(1).to_dict()",
+    "f'{Balance.from_tao(1)}'",
+    "check_balance_amount(1.5)",
+    "check_balance_amount(None)",
+    "utils.u16_normalized_float(32767)",
+    "utils.u64_normalized_float(2**63)",
+    "utils.ss58_to_vec_u8(ALICE)",
+    "utils.strtobool('yes')",
+    "utils.strtobool('0')",
+    "utils.strtobool('maybe')",
+    "utils.is_valid_ss58_address(ALICE)",
+    "utils.is_valid_ss58_address(ALICE[:-1] + 'x')",
+    "utils.is_valid_ss58_address('')",
+    "utils.is_valid_bittensor_address_or_public_key(ALICE)",
+    "utils.is_valid_bittensor_address_or_public_key('nope')",
+    "utils.is_valid_bittensor_address_or_public_key(b'\\x01' * 32)",
+    "utils.get_mechid_storage_index(5, 0)",
+    "utils.get_mechid_storage_index(5, 1)",
+    "utils.hex_to_bytes('0x0102')",
+    "utils.get_hash('x')",
+    "utils.get_hash('é', encoding='latin-1')",
+    "utils.ss58_address_to_bytes(ALICE)",
+    "utils.ss58_to_hex(ALICE)",
+    "utils.hex_to_ss58('0x' + '11' * 32)",
+    "utils.float_to_u64(0.25)",
+    "utils.float_to_u64(1)",
+    "utils.float_to_u64(1.5)",
+    "utils.get_netuid_and_mechid_by_storage_index(4101)",
+    "utils.get_mechid_storage_index(5, 99)",
+    "utils.decode_hex_identity_dict({'name': '0x6162', 'web': b'cd', 'info': {'Raw3': 'xyz'}})",
+    "utils.get_explorer_url_for_network('finney', '0xab', settings.NETWORK_EXPLORER_MAP)",
+    "utils.validate_chain_endpoint('ws://x:1')",
+    "utils.validate_chain_endpoint('http://x:1')",
+    "utils.validate_max_attempts(0, ExtrinsicResponse(False, 'n'))",
+    "utils.determine_chain_endpoint_and_network('archive')",
+    "utils.determine_chain_endpoint_and_network('local')",
+    "utils.determine_chain_endpoint_and_network('nonsense')",
+    "utils.format_error_message({'type': 'Module', 'name': 'TooFast', 'docs': ['Too fast.']})",
+    "utils.format_error_message({'code': 1010, 'message': 'Invalid Transaction', 'data': 'x'})",
+    "utils.format_error_message({'code': 1010, 'message': 'Invalid', 'data': 'Custom error: 6'})",
+    "utils.format_error_message(ValueError('odd'))",
+    "utils.format_error_message('text')",
+    "utils.determine_chain_endpoint_and_network('finney')",
+    "utils.determine_chain_endpoint_and_network('test')",
+    "utils.determine_chain_endpoint_and_network('ws://127.0.0.1:9944')",
+    "utils.determine_chain_endpoint_and_network('10.0.0.1:9944')",
+    "utils.determine_chain_endpoint_and_network(None)",
+    "utils.networking.int_to_ip(134744072)",
+    "utils.networking.int_to_ip(42540766411282592856903984951653826561)",
+    "utils.networking.ip_to_int('8.8.8.8')",
+    "utils.networking.ip_to_int('2001:db8::1')",
+    "utils.networking.ip_version('8.8.8.8')",
+    "utils.networking.ip_version('2001:db8::1')",
+    "utils.networking.ip__str__(4, '8.8.8.8', 80)",
+    "utils.networking.ip_to_int('nope')",
+    "utils.networking.get_formatted_ws_endpoint_url('127.0.0.1:9944')",
+    "utils.weight_utils.normalize_max_weight(np.array([0.1, 0.2, 0.7], dtype=np.float32), 0.4)",
+    "utils.weight_utils.normalize_max_weight(np.zeros(3, dtype=np.float32), 0.4)",
+    "utils.weight_utils.normalize_max_weight(np.arange(50, dtype=np.float32), 0.05)",
+    "utils.weight_utils.convert_weights_and_uids_for_emit(np.array([0, 3]), np.array([0.2, 0.8]))",
+    "utils.weight_utils.convert_weights_and_uids_for_emit(np.array([0, 3]), np.array([-1.0, 1]))",
+    "utils.weight_utils.convert_weights_and_uids_for_emit(np.array([0]), np.array([0.2, 0.8]))",
+    "utils.weight_utils.convert_weights_and_uids_for_emit([0, 1, 2], [0, 0.5, 0.25])",
+    "utils.weight_utils.generate_weight_hash(alice.ss58_address, 2, [0, 3], [10, 65535], 7, [1, 2])",
+    "utils.weight_utils.generate_weight_hash(alice.ss58_address, 2, [0, 3], [0.2, 0.8], 7, [1, 2])",
+    "utils.weight_utils.generate_weight_hash(alice.ss58_address, 2, [0, 3], [1, 65536], 7, [1, 2])",
+    "utils.weight_utils.generate_weight_hash(alice.ss58_address, 2, list(range(100)), [5] * 100, 7, [1])",
+    "utils.weight_utils.convert_weight_uids_and_vals_to_tensor(5, [0, 3], [10, 30])",
+    "utils.weight_utils.convert_bond_uids_and_vals_to_tensor(5, [0, 3], [10, 30])",
+    "utils.weight_utils.convert_root_weight_uids_and_vals_to_tensor(4, [0, 2], [10, 30], [0, 1, 2])",
+    "utils.weight_utils.process_weights(np.arange(6), np.array([0, 1, 2, 3, 4, 5], dtype=np.float32), 6, 1, 1.0)",
+    "utils.weight_utils.process_weights(np.arange(6), np.array([0, 1, 2, 3, 4, 5], dtype=np.float32), 6, 1, 0.3, 13107)",
+    "utils.weight_utils.process_weights(np.arange(3), np.zeros(3, dtype=np.float32), 6, 1, 0.5)",
+    "utils.weight_utils.process_weights(np.arange(3), np.array([0, 0, 1], dtype=np.float32), 6, 2, 0.5)",
+    "utils.weight_utils.convert_and_normalize_weights_and_uids([0, 1], [0.2, 0.6])",
+    "utils.weight_utils.convert_and_normalize_weights_and_uids(np.array([4, 1]), np.array([2, 6]))",
+    "utils.weight_utils.generate_weight_hash(ALICE, 2, [0, 1], [10, 65535], 10005000, [1, 2])",
+    "utils.weight_utils.convert_maybe_split_to_u16([1, 3])",
+    "utils.weight_utils.convert_maybe_split_to_u16([])",
+    "settings.version_as_int",
+    "settings.NETWORKS",
+    "settings.NETWORK_MAP",
+    "settings.REVERSE_NETWORK_MAP",
+    "settings.DEFAULT_PERIOD",
+    "settings.DEFAULT_NETWORK",
+    "settings.FINNEY_ENTRYPOINT",
+    "settings.BLOCKTIME",
+    "settings.TAO_SYMBOL",
+    "settings.RAO_SYMBOL",
+    "settings.TAO_APP_BLOCK_EXPLORER",
+    "settings.ROOT_TAO_STAKE_WEIGHT",
+    "settings.DEFAULTS",
+    "Keypair.create_from_uri('//Alice').ss58_address",
+    "Keypair.create_from_uri('//Alice').public_key",
+    "Keypair.create_from_uri('//Alice').crypto_type",
+    "Keypair.create_from_uri('//Alice').ss58_format",
+    "str(Keypair.create_from_uri('//Alice'))",
+    "Keypair(ss58_address=ALICE).public_key",
+    "Keypair(ss58_address=ALICE).ss58_address",
+    "Keypair(public_key='0x' + '11' * 32).ss58_address",
+    "Keypair(ss58_address='nope')",
+    "Keypair(ALICE).ss58_address",
+    "Keypair(ALICE, '0x' + '11' * 32).ss58_address",
+    "Keypair(public_key='11' * 32).public_key",
+    "Keypair()",
+    "Keypair(private_key='0x' + '33' * 32)",
+    "Keypair(ss58_address='')",
+    "Keypair(public_key='11' * 31)",
+    "Keypair(public_key=b'1' * 32)",
+    "Keypair(ALICE, crypto_type=0).crypto_type",
+    "Keypair.create_from_uri('//Alice', 0).ss58_address",
+    "Keypair.create_from_uri('nonsense')",
+    "Keypair.create_from_mnemonic('a b')",
+    "Keypair.create_from_mnemonic(WORDS, 42)",
+    "Keypair.create_from_seed(b'2' * 32)",
+    "Keypair.create_from_private_key('0x33')",
+    "Keypair.generate_mnemonic(13)",
+    "alice.private_key",
+    "alice.seed_hex",
+    "bool(alice), alice == alice, hash(alice) == hash(Keypair.create_from_uri('//Alice'))",
+    "alice.verify(bytearray(b'text'), bytearray(alice.sign(bytearray(b'text'))))",
+    "alice.verify('text', alice.sign('<Bytes>text</Bytes>'))",
+    "alice.verify('text', alice.sign('text').hex())",
+    "alice.verify('text', b'short')",
+    "alice.verify('text', None)",
+    "alice.verify('text', '0xzz')",
+    "alice.verify(5, alice.sign('text'))",
+    "alice.sign(5)",
+    "alice.sign('0xzz')",
+    "alice.encrypt(b'x')",
+    "Keypair.create_from_uri('//Alice', 0).decrypt(Keypair.create_from_uri('//Alice', 0).encrypt(b'x'))",
+    "Keypair.create_from_uri('//Bob', 0).decrypt(Keypair.encrypt_for(Keypair.create_from_uri('//Bob', 0).ss58_address, b'x'))",
+    "Keypair.create_from_mnemonic(WORDS).ss58_address",
+    "Keypair.create_from_seed('0x' + '22' * 32).ss58_address",
+    "Keypair.create_from_uri(WORDS + '//hard/soft').ss58_address",
+    "len(Keypair.generate_mnemonic().split())",
+    "len(Keypair.generate_mnemonic(24).split())",
+    "type(alice.sign('text')).__name__, len(alice.sign('text'))",
+    "alice.verify('text', alice.sign('text'))",
+    "alice.verify('text', '0x' + alice.sign('text').hex())",
+    "alice.verify(b'text', alice.sign('text'))",
+    "alice.verify('0x74657874', alice.sign(b'text'))",
+    "alice.verify('other', alice.sign('text'))",
+    "alice.verify('text', SIGNED_BY_V10)",
+    "Keypair(ss58_address=ALICE).verify('text', '0x' + SIGNED_BY_V10.hex())",
+    "Keypair(ss58_address=ALICE).sign('text')",
+    "alice == Keypair.create_from_uri('//Alice')",
+    "AxonInfo(0, '8.8.8.8', 80, 4, 'hot', 'cold')",
+    "str(AxonInfo(0, '8.8.8.8', 80, 4, 'hot', 'cold'))",
+    "AxonInfo(0, '8.8.8.8', 80, 4, 'hot', 'cold').is_serving",
+    "AxonInfo(0, '0.0.0.0', 80, 4, 'hot', 'cold').is_serving",
+    "AxonInfo(0, '8.8.8.8', 80, 4, 'hot', 'cold').ip_str()",
+    "AxonInfo(0, '8.8.8.8', 80, 4, 'hot', 'cold').to_string()",
+    "AxonInfo.from_string(AxonInfo(0, '8.8.8.8', 80, 4, 'hot', 'cold').to_string())",
+    "AxonInfo(0, '8.8.8.8', 80, 4, 'h', 'c') == AxonInfo(9, '8.8.8.8', 80, 4, 'h', 'c')",
+    "NeuronInfo.get_null_neuron()",
+    "NeuronInfoLite.get_null_neuron()",
+    "bool(ExtrinsicResponse(True, 'done'))",
+    "list(ExtrinsicResponse(True, 'done'))",
+    "ExtrinsicResponse(False, 'no')[1]",
+    "ExtrinsicResponse(False, 'no') == (False, 'no')",
+    "len(ExtrinsicResponse(True, 'done'))",
+    "str(ExtrinsicResponse(True, 'done'))",
+    "ExtrinsicResponse(True, 'done').as_dict()",
+    "ExtrinsicResponse(True, 5)",
+    "issubclass(errors.NotDelegateError, errors.StakeError)",
+    "issubclass(errors.StakeError, errors.ChainError)",
+    "[c.__name__ for c in errors.ChainError.__mro__[:3]]",
+    "errors.ChainError.from_error({'name': 'TxRateLimitExceeded', 'docs': ['Slow down.']})",
+    "errors.ChainError.from_error({'name': 'Unheard', 'docs': ['Odd.']})",
+    "utils.epoch_schedule.blocks_until_next_auto_epoch(1000, 360, 1010)",
+    "utils.epoch_schedule.blocks_until_next_auto_epoch(1000, 0, 1010)",
+    "utils.epoch_schedule.is_in_admin_freeze_window(tempo=360, pending_epoch_at=0, last_epoch_block=1000, block_number=1355, admin_freeze_window=10)",
+    "str(Wallet())",
+    "repr(Wallet(name='c', hotkey='h', path=tmp))",
+    "Wallet('c', 'h', tmp).to_string()",
+    "Wallet().path, Wallet(path='~/abc').path",
+    "Wallet('x', 'y', '~/abc').coldkey_file.path",
+    "Wallet('x', 'y', 'near').hotkeypub_file.path",
+    "Wallet('a/b', 'h', tmp).coldkey_file.path",
+    "Wallet(name='c', hotkey='h', path=tmp).coldkeypub.ss58_address",
+    "Wallet(name='c', hotkey='h', path=tmp).coldkeypub.sign('x')",
+    "Wallet(name='c', hotkey='h', path=tmp).hotkey.ss58_address",
+    "Wallet(name='c', hotkey='h', path=tmp).coldkey.ss58_address",
+    "Wallet(name='c', hotkey='h', path=tmp).get_coldkey().ss58_address",
+    "Wallet(name='c', hotkey='h', path=tmp).unlock_hotkey().ss58_address",
+    "Wallet(config=config('--wallet.name', 'c', '--wallet.hotkey', 'h', '--wallet.path', tmp)).hotkey_str",
+    "str(Wallet('own', config=config('--wallet.name', 'c', '--wallet.path', tmp)))",
+    "str(Wallet(config=Config()))",
+    "Wallet('missing', 'h', tmp).hotkey",
+    "Wallet('missing', 'h', tmp).coldkeypub",
+    "Wallet('missing', 'h', tmp).get_hotkey()",
+    "Wallet('missing', 'h', tmp).unlock_hotkey()",
+    "Wallet('missing', 'h', tmp).unlock_coldkey()",
+    "Wallet('missing', 'h', tmp).hotkey_file.get_keypair()",
+    "Wallet('missing', 'h', tmp).hotkey_file.data",
+    "str(Wallet('missing', 'h', tmp).hotkey_file)",
+    "str(Wallet('c', 'h', tmp).coldkey_file)",
+    "made('n1', 'create_new_coldkey', use_password=False, suppress=True)",
+    "made('n2', 'create_new_hotkey', use_password=False, suppress=True)",
+    "made('n3', 'create_new_hotkey', n_words=13, suppress=True)",
+    "made('n4', 'create_if_non_existent', False, False, suppress=True)",
+    "made('n4', 'create_if_non_existent', False, False, suppress=True)",
+    "made('n5', 'create_coldkey_from_uri', '//Bob', use_password=False)",
+    "Wallet('n5', 'h', tmp).coldkeypub.ss58_address",
+    "made('n6', 'create_hotkey_from_uri', '//Bob')",
+    "made('n7', 'regenerate_hotkey', mnemonic=WORDS, suppress=True)",
+    "Wallet('n7', 'h', tmp).hotkey.ss58_address",
+    "made('n8', 'regenerate_coldkey', mnemonic=WORDS, use_password=False, suppress=True)",
+    "Wallet('n8', 'h', tmp).coldkey.ss58_address",
+    "made('n9', 'regenerate_coldkeypub', ss58_address=ALICE)",
+    "made('n9', 'regenerate_hotkeypub', public_key='0x' + '11' * 32)",
+    "made('n9', 'regenerate_hotkey')",
+    "made('p1', 'set_coldkey', alice, encrypt=False)",
+    "made('p1', 'set_coldkey', alice, encrypt=False)",
+    "made('p1', 'set_hotkey', alice)",
+    "made('p1', 'set_hotkey', alice, overwrite=True)",
+    "Keyfile(tmp + '/one/key').set_keypair(alice, encrypt=False), Keyfile(tmp + '/one/key').keypair.ss58_address",
+    "Keyfile(tmp + '/one/key').is_readable(), Keyfile(tmp + '/one/key').is_writable()",
+    "Keyfile('~/some/key').path",
+    "config()",
+    "config('--wallet.name', 'me', '--logging.debug', '--subtensor.network', 'test', '--axon.port', '9')",
+    "config('--netuid', '7').netuid",
+    "config('--wallet.name', 'me').wallet.name",
+    "config().is_set('wallet.name')",
+    "config('--wallet.name', 'me').is_set('wallet.name')",
+    "config('--wallet.name', 'me').to_dict()['wallet']",
+    "str(config('--wallet.name', 'me'))",
+    "said('info', 'a', 'b', 'c')",
+    "said('warning', '[red]hot[/red] :white_heavy_check_mark:')",
+    "said('error', 'x', prefix='P', suffix='S')",
+    "said('success', {'a': 1})",
+    "said('critical', 'x')",
+    "said('debug', 'x')",
+    "said('debug', 'x', level='debug')",
+    "said('trace', 'x', level='trace')",
+    "said('info', 'x', level='warning')",
+    "said('exception', 'x')",
+    "said('info', 'multi\\nline')",
+    "said('info', None)",
+    "said('success', 'x', prefix='[blue]P[/blue]')",
+    "said('debug', 'x', level='trace')",
+    "said('error', 'x', level='warning')",
+    "levels()",
+    "errors.SynapseDendriteNoneException().message",
+    "errors.StakeError('x').args",
+    "utils.format_error_message({'type': 'Module', 'name': 'NotRegistered'})",
+    "chain_data.utils.decode_revealed_commitment(('0x0c616263', 9))",
+    "chain_data.utils.decode_metadata({'info': {'fields': [{'Raw3': '0x616263'}]}})",
+    "chain_data.utils.process_stake_data([(ALICE, 5)])",
+    "UnlockStatus(True, 'x')",
+    "SelectiveMetagraphIndex.all_indices()[:3], SelectiveMetagraphIndex(5)",
+    "logging.get_config()",
+    "logging.current_state_value",
+    # Limits, addresses, folders and formats
+    "RAOPERTAO, U16_MAX, U32_MAX, U64_MAX, GLOBAL_MAX_SUBNET_COUNT, SS58_FORMAT, SS58_ADDRESS_LENGTH",
+    "DEFAULT_PERIOD, DEFAULT_MEV_PROTECTION, READ_ONLY, V_7_2_0, ALLOWED_DELTA, NANOSECONDS_IN_SECOND, BT_DOCS_LINK",
+    "DEFAULT_ENDPOINT, FINNEY_TEST_ENTRYPOINT, ARCHIVE_ENTRYPOINT, LATENT_LITE_ENTRYPOINT, LOCAL_ENTRYPOINT",
+    "[str(folder) for folder in (HOME_DIR, USER_BITTENSOR_DIR, WALLETS_DIR, MINERS_DIR)]",
+    "units is UNITS, UNITS",
+    "DENDRITE_ERROR_MAPPING, DENDRITE_DEFAULT_ERROR",
+    "METAGRAPH_STATE_DICT_NDARRAY_KEYS, SELECTIVE_METAGRAPH_COMMITMENTS_OFFSET",
+    "BITTENSOR_LOGGER_NAME, DATE_FORMAT, BASE_LOG_FORMAT, TRACE_LOG_FORMAT, DEFAULT_LOG_FORMAT, DEFAULT_TRACE_FORMAT",
+    "DEFAULT_LOG_FILE_NAME, DEFAULT_LOG_BACKUP_COUNT, DEFAULT_MAX_ROTATING_LOG_FILE_SIZE",
+    "LOG_FORMATS, LOG_TRACE_FORMATS, SUCCESS_LEVEL_NUM, TRACE_LEVEL_NUM, emoji_map, color_map, log_level_color_prefix",
+    # Which `except` catches what, and what a class holds
+    "bases(ChainError, ChainConnectionError, ChainTransactionError, ChainQueryError, BlacklistedException)",
+    "bases(DelegateTakeTooHigh, DelegateTakeTooLow, DelegateTxRateLimitExceeded, DuplicateChild, HotKeyAccountNotExists)",
+    "bases(IdentityError, InvalidChild, MetadataError, NominationError, NonAssociatedColdKey, NotDelegateError)",
+    "bases(NotEnoughStakeToSetChildkeys, NotRegisteredError, NotVerifiedException, PriorityException, ProportionOverflow)",
+    "bases(RegistrationError, RegistrationNotPermittedOnRootSubnet, RunException, StakeError, SubnetNotExists, TakeError)",
+    "bases(TooManyChildren, TransferError, TxRateLimitExceeded, UnknownSynapseError, UnstakeError, InternalServerError)",
+    "bases(SynapseException, SynapseParsingError, SynapseDendriteNoneException, PostProcessException)",
+    "bases(InvalidRequestNameError, MaxAttemptsException, MaxSuccessException, BalanceTypeError, BalanceUnitMismatchError)",
+    "bases(ChainFeatureDisabledWarning, ExternalIPNotFound, InvalidConfigFile, DefaultMunch, Certificate)",
+    "bases(ConfigurationError, KeyFileError, PasswordError, WalletError)",
+    "bases(BlockNotFound, ExtrinsicNotFound, MaxRetriesExceeded, StateDiscardedError, StorageFunctionNotFound)",
+    "bases(SubstrateRequestException)",
+    "fields(AxonInfo, PrometheusInfo, NeuronInfo, NeuronInfoLite, StakeInfo, SubnetInfo, SubnetState, IPInfo)",
+    "fields(DelegateInfo, DelegatedInfo, DelegateInfoLite, DynamicInfo, ChainIdentity, SubnetIdentity, WeightCommitInfo)",
+    "fields(SubnetHyperparameters, MetagraphInfo, SimSwapResult, BlockInfo, ExtrinsicResponse, EpochScheduleState)",
+    "fields(CommitmentOfResponse, DynamicInfoResponse, NeuronCertificateResponse, SubnetIdentityResponse)",
+    "LoggingConfig._fields, FixedPoint.__name__, AxonServeCallParams.__name__, PrometheusServeCallParams.__name__",
+    # Small helpers
+    "Certificate('0xab'), Certificate({'algorithm': 1, 'public_key': '0xab'})",
+    "DefaultMunch(None, {'a': {'b': 1}}).a.b, DefaultMunch(None, {'a': 1}).c, DefaultMunch(5).c",
+    "cast_int('7'), cast_int(None), cast_float('0.5'), cast_float(None)",
+    "cast_shape(None), cast_shape([2, 3]), cast_shape('[2, 3]')",
+    "cast_shape(5)",
+    "get_size({'a': [1, 2]}) > get_size({}) > 0",
+    "decode_block(bytes([1, 2, 0, 0]))",
+    "decode_revealed_commitment_with_hotkey((ALICE, [('0x0c616263', 5), ('0x1068657921', 6)]))",
+    "get_selective_metagraph_commitments({'commitments': [(ALICE, tuple(b'fourteen bytes then text'))]})",
+    "get_selective_metagraph_commitments({})",
+    "process_nested([{'a': 1}, None], str), process_nested({'a': 1}, str), process_nested((), str), process_nested(5, str)",
+    "chain_error_from_substrate_exception(SubstrateRequestException({'code': 1010, 'data': 'Custom error: 6'}))",
+    "chain_error_from_substrate_exception(SubstrateRequestException({'code': 1010, 'data': 'Custom error: 9999'}))",
+    "chain_error_from_substrate_exception(SubstrateRequestException('text'))",
+    "ss58_decode(ALICE), ss58_encode(ss58_decode(ALICE), 42), ss58_encode('0x' + '01' * 32)",
+    "ss58_decode('nope')",
+    "unlock_key(Wallet('c', 'h', tmp), 'hotkey'), unlock_key(Wallet('c', 'h', tmp)), unlock_key(Wallet('no', 'h', tmp))",
+    "unlock_key(Wallet('c', 'h', tmp), 'nope')",
+    "warned(deprecated_message, 'old', 'use new'), warned(deprecated_message, 'old', category=FutureWarning)",
+    "get_function_name(), get_caller_name(1)",
+    "allowed_nonce_window_ns(10**18, 3.5), allowed_nonce_window_ns(10**18), calculate_diff_seconds(10**18, 3.5, 10**17)",
+    "fixed_to_float({'bits': 3 << 62}), fixed_to_float({'bits': 3 << 30}, 32), fixed_to_float({'bits': -(1 << 62)})",
+    "convert_uids_and_weights([1, 2], [0.5, 1]), convert_uids_and_weights(np.array([1]), np.array([0.5]))",
+    "get_save_dir('finney', 1), get_save_dir('finney', 1, ['/', 'x'])",
+    "latest_block_path(tmp)",
+    "no_parse_cli(), event_loop_is_running()",
+    "'bittensor' in set(all_logger_names()), any(one.name == 'bittensor' for one in all_loggers())",
+    "get_max_logger_name_length() > 8",
+)
+
+# Every one of these derives a key from a password, which takes seconds.
+PASSWORDS = (
+    "made('p2', 'set_coldkey', alice, coldkey_password='pw')",
+    "Wallet('p2', 'h', tmp).coldkey_file.is_encrypted()",
+    "Wallet('p2', 'h', tmp).coldkey_file.data[:5]",
+    "Wallet('p2', 'h', tmp).get_coldkey('pw').ss58_address",
+    "Wallet('p2', 'h', tmp).get_coldkey('no')",
+    "Wallet('p2', 'h', tmp).coldkey_file.get_keypair('no')",
+    "Wallet('p2', 'h', tmp).coldkey_file.decrypt('no')",
+    "with_password('p2', 'pw', 'unlock_coldkey')",
+    "with_password('p2', 'pw', 'coldkey')",
+    "with_password('p2', 'no', 'unlock_coldkey')",
+    "with_password('p2', 'no', 'coldkey')",
+    "Wallet('p2', 'h', tmp).coldkey_file.decrypt('pw'), Wallet('p2', 'h', tmp).coldkey.ss58_address",
+    "Wallet('p2', 'h', tmp).coldkey_file.encrypt('new'), Wallet('p2', 'h', tmp).get_coldkey('new').ss58_address",
+)
+
+# What a miner and a validator put on the wire. These need aiohttp, fastapi and uvicorn.
+MESSAGES = (
+    "Echo(text='hi', numbers=[1, 2]).to_headers()",
+    "filled().to_headers()",
+    "Synapse().to_headers()",
+    "Echo(text='hi', numbers=[1, 2]).body_hash",
+    "Echo(text='other', numbers=[1, 2]).body_hash",
+    "Synapse().body_hash",
+    "Hashed(prompt='x', extra='counts').body_hash",
+    "Hashed(prompt='x').body_hash",
+    "Hashed(prompt='x').required_hash_fields",
+    "Echo.from_headers(filled().to_headers())",
+    "Echo.from_headers({**filled().to_headers(), 'bt_header_axon_ip': 'nonsense'})",
+    "Echo.from_headers({'bt_header_input_obj_text': 'not base64'})",
+    "Echo.from_headers({})",
+    "Synapse.from_headers({'timeout': '3', 'name': 'Echo', 'bt_header_dendrite_nonce': '5'})",
+    "Synapse.parse_headers_to_inputs({'bt_header_axon_status_code': '200', 'bt_header_dendrite_version': '7'})",
+    "Echo(text='hi').model_dump()",
+    "filled().model_dump()",
+    "Echo(text='hi').deserialize()",
+    "Echo()",
+    "Echo(text=5)",
+    "Echo(text='hi', timeout='3').timeout",
+    "Echo(text='hi', timeout='soon')",
+    "Echo(text='hi', dendrite={'ip': '1.2.3.4', 'port': '80', 'status_code': '200'}).dendrite",
+    "Echo(text='hi', total_size='5').total_size",
+    "[getattr(Echo(text='hi'), name) for name in STATES]",
+    "[[getattr(with_status(code), name) for name in STATES] for code in (200, 401, 403, 408, 500, None)]",
+    "TerminalInfo()",
+    "TerminalInfo(status_code='200', process_time='0.1', nonce='5', version='7', port='80')",
+    "TerminalInfo(status_code='x')",
+    "[errors.BlacklistedException().message, errors.NotVerifiedException().message, errors.PriorityException().message]",
+    "errors.BlacklistedException('no', filled()).synapse.text",
+    "[e.__name__ for e in errors.UnknownSynapseError.__mro__[:3]]",
+)
+
+ALICE = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
+WORDS = "bottom drive obey lake curtain smoke basket hold race lonely fit walk"
+# //Alice over b"text", made by bittensor-wallet 4.1.0.
+SIGNED_BY_V10 = bytes.fromhex(
+    "dafa1412a58acd9aac93f109756d88680e4087f206b37df64bcb4c96fdd4135e"
+    "c44b50f6d808c0f9f87c8066e4dc177218c7d7bb05725b948f8df8fd1f5aa089"
+)
+
+
+def describe(value, depth=0):
+    """A value as JSON that keeps what a caller can see: class, unit, dtype, exact floats."""
+    kind = type(value).__name__
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if depth > 12:
+        return {"deep": kind}
+    module = type(value).__module__.partition(".")[0]
+    if module == "numpy":
+        if hasattr(value, "shape") and value.shape != ():
+            return {
+                "array": str(value.dtype),
+                "shape": list(value.shape),
+                "values": [describe(item, depth + 1) for item in value.tolist()],
+            }
+        return {"numpy": str(value.dtype), "value": describe(value.item(), depth + 1)}
+    if kind == "Balance":
+        return {"Balance": int(value.rao), "unit": value.unit, "netuid": value.netuid}
+    if isinstance(value, int):
+        return value if type(value) is int else {kind: int(value)}
+    if isinstance(value, float):
+        return {"float": repr(value)}
+    if isinstance(value, (bytes, bytearray)):
+        return {"bytes": bytes(value).hex()}
+    if isinstance(value, datetime.datetime):
+        return {"datetime": value.isoformat()}
+    if isinstance(value, dict):
+        items = [[describe(k, depth + 1), describe(v, depth + 1)] for k, v in value.items()]
+        return {"dict": items} if type(value) is dict else {"dict": items, "class": kind}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        items = sorted(value, key=repr) if isinstance(value, (set, frozenset)) else value
+        items = [describe(item, depth + 1) for item in items]
+        return items if type(value) is list else {kind: items}
+    if isinstance(value, type):
+        return {"class": value.__name__}
+    if hasattr(value, "value_serialized"):  # what a storage query returns
+        return {"value": describe(value.value, depth + 1)}
+    if hasattr(value, "records") and hasattr(value, "__iter__"):  # what a map query returns
+        return {"map": [describe(pair, depth + 1) for pair in value]}
+    if dataclasses.is_dataclass(value):
+        names = [field.name for field in dataclasses.fields(value)]
+        extra = [name for name in getattr(value, "__dict__", {}) if name not in names]
+        return {
+            "object": kind,
+            "fields": {n: describe(getattr(value, n), depth + 1) for n in names + sorted(extra)},
+        }
+    if hasattr(value, "ss58_address"):
+        return {"object": kind, "address": value.ss58_address}
+    shown = getattr(value, "__dict__", None)
+    if shown:
+        shown = {k: describe(v, depth + 1) for k, v in shown.items() if not k.startswith("_")}
+        return {"object": kind, "fields": shown}
+    return {"object": kind, "text": str(value)}
+
+
+def failure(error):
+    text = str(error).splitlines()
+    return {"error": type(error).__name__, "message": text[0][:300] if text else ""}
+
+
+def answer(value):
+    kind = type(value).__name__
+    if hasattr(value, "value_serialized"):
+        kind = "ScaleType"  # bittensor 10 numbers the classes of these: scale_info::43
+    if isinstance(value, dict) and "jsonrpc" in value:
+        value = {name: part for name, part in value.items() if name != "id"}  # a random id
+    return {"type": kind, "value": describe(value)}
+
+
+def pick_inputs(subtensor, netuid, block):
+    """Addresses that make the questions worth asking, taken from the subnet itself."""
+    neurons = subtensor.neurons_lite(netuid, block=block)
+    if not neurons:
+        raise SystemExit(f"netuid {netuid} has no neurons at block {block}")
+    ranked = sorted(neurons, key=lambda n: (-n.dividends, -n.total_stake.rao, n.uid))
+    first, second = ranked[0], ranked[1 % len(ranked)]
+    serving = [n for n in neurons if n.axon_info.is_serving and n.uid not in (first.uid, second.uid)]
+    miner = (serving or ranked[::-1])[0]
+    others = [n for n in subtensor.get_all_subnets_netuid(block=block) if n not in (0, netuid)]
+    return {
+        "netuid": netuid,
+        "other_netuid": others[0] if others else 0,
+        "missing": MISSING_NETUID,
+        "uid": first.uid,
+        "hotkey": first.hotkey,
+        "coldkey": first.coldkey,
+        "second": second.hotkey,
+        "second_coldkey": second.coldkey,
+        "miner_uid": miner.uid,
+        "miner": miner.hotkey,
+        "nobody": NOBODY,
+    }
+
+
+def scope_of(bt, inputs, block):
+    alpha = bt.Balance.from_tao(2).set_unit(inputs["netuid"])
+    return dict(inputs, block=block, tao=bt.Balance.from_tao(1), alpha=alpha)
+
+
+def ask(client, call, scope):
+    """Run one row. The text comes from the tables above, never from outside."""
+    return eval(f"client.{call}", {"client": client, "__builtins__": {}}, dict(scope))
+
+
+def at_block(call, by_hash=False):
+    place = "block_hash=block_hash)" if by_hash else "block=block)"
+    return call[:-1] + (place if call.endswith("()") else f", {place}")
+
+
+def chain_rows(everything, by_hash=False):
+    for call in READS:
+        if everything or call not in HEAVY:
+            yield call, at_block(call, by_hash)
+    for call in PLAIN:
+        yield call, call
+
+
+def metagraph_rows(call, metagraph):
+    for name in METAGRAPH_FIELDS:
+        try:
+            yield f"{call}.{name}", answer(getattr(metagraph, name))
+        except Exception as error:
+            yield f"{call}.{name}", failure(error)
+
+
+def run_blocking(bt, options, scope):
+    results = {}
+    with bt.Subtensor(options.network) as subtensor:
+        for call, text in chain_rows(options.all):
+            try:
+                results[call] = answer(ask(subtensor, text, scope))
+            except Exception as error:
+                results[call] = failure(error)
+        for call in METAGRAPHS:
+            try:
+                metagraph = ask(subtensor, at_block(call), scope)
+            except Exception as error:
+                results[call] = failure(error)
+            else:
+                results.update(metagraph_rows(call, metagraph))
+        import numpy
+
+        results.update(run_rows(bt, WITH_CLIENT, {**scope, "np": numpy, "client": subtensor}))
+    return results
+
+
+async def run_async(bt, options, scope):
+    async def drain(value):
+        if hasattr(value, "records") and hasattr(value, "__aiter__"):
+            return {"map": [describe(pair) async for pair in value]}
+        return None
+
+    async def one(call, text):
+        try:
+            value = await ask(subtensor, text, scope)
+            pairs = await drain(value)
+            if pairs is not None:
+                return call, {"type": "QueryMapResult", "value": pairs}
+            return call, answer(value)
+        except Exception as error:
+            return call, failure(error)
+
+    results = {}
+    async with bt.AsyncSubtensor(options.network) as subtensor:
+        scope["block_hash"] = await subtensor.get_block_hash(scope["block"])
+        for call, text in chain_rows(options.all, options.by_hash):
+            if call.startswith("sim_swap("):  # the one read that never took a block number here
+                text = at_block(call, by_hash=True)
+            results.update([await one(call, text)])
+        for call in METAGRAPHS:
+            try:
+                metagraph = await ask(subtensor, at_block(call), scope)
+            except Exception as error:
+                results[call] = failure(error)
+            else:
+                results.update(metagraph_rows(call, metagraph))
+    return results
+
+
+def object_scope(bt, tmp):
+    import numpy
+
+    alice = bt.Keypair.create_from_uri("//Alice")
+    first = bt.Wallet(name="c", hotkey="h", path=tmp)
+    first.set_coldkey(alice, encrypt=False, overwrite=True)
+    first.set_coldkeypub(alice, encrypt=False, overwrite=True)
+    first.set_hotkey(bt.Keypair.create_from_uri("//Alice//h"), encrypt=False, overwrite=True)
+
+    def made(name, method, *args, **kwargs):
+        """What one writing call returns and which files the wallet then has."""
+        result = getattr(bt.Wallet(name, "h", tmp), method)(*args, **kwargs)
+        root = Path(tmp, name)
+        files = sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_file())
+        return type(result).__name__, files
+
+    def with_password(name, password, member):
+        """A key read with a password from the environment."""
+        file = bt.Wallet(name, "h", tmp).coldkey_file
+        file.save_password_to_env(password)
+        try:
+            key = getattr(bt.Wallet(name, "h", tmp), member)
+            return (key() if callable(key) else key).ss58_address
+        finally:
+            file.remove_password_from_env()
+
+    def config(*argv):
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--netuid", type=int, default=1)
+        bt.Wallet.add_args(parser)
+        bt.Subtensor.add_args(parser)
+        bt.logging.add_args(parser)
+        return bt.Config(parser, args=list(argv))
+
+    def said(method, *args, level="info", **kwargs):
+        """What one logging call prints, with the time and place masked."""
+        stream = io.StringIO()
+        bt.logging.on()
+        getattr(bt.logging, f"set_{level}")()
+        time.sleep(0.02)  # a listener thread does the printing
+        with contextlib.redirect_stdout(stream):
+            handler = bt.logging._handlers[0]
+            old = handler.setStream(stream)
+            try:
+                getattr(bt.logging, method)(*args, **kwargs)
+                time.sleep(0.02)
+            finally:
+                handler.setStream(old)
+                bt.logging.set_info()
+        text = re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}", "<time>", stream.getvalue())
+        return re.sub(r"\S+\.py:\d+", "<place>", text)
+
+    def bases(*classes):
+        """What catches or accepts an instance of each class."""
+        return [[base.__name__ for base in one.__mro__] for one in classes]
+
+    def fields(*classes):
+        """The names of what an instance of each class holds."""
+        found = []
+        for one in classes:
+            if dataclasses.is_dataclass(one):
+                found.append([one.__name__, *(field.name for field in dataclasses.fields(one))])
+            else:
+                found.append([one.__name__, *sorted(one.__required_keys__ | one.__optional_keys__)])
+        return found
+
+    def warned(function, *args, **kwargs):
+        """The warnings one call gives."""
+        with warnings.catch_warnings(record=True) as seen:
+            function(*args, **kwargs)
+        return [(one.category.__name__, str(one.message)) for one in seen]
+
+    def levels():
+        seen = []
+        for name in ("set_debug", "set_trace", "set_warning", "set_info", "set_default", "off", "on"):
+            getattr(bt.logging, name)()
+            seen.append((name, bt.logging.get_level(), bt.logging.current_state_value))
+        bt.logging.set_info()
+        return seen
+
+    return {
+        "np": numpy, "tmp": tmp, "ALICE": ALICE, "WORDS": WORDS,
+        "SIGNED_BY_V10": SIGNED_BY_V10, "alice": alice, "made": made, "with_password": with_password,
+        "config": config, "said": said, "levels": levels, "bases": bases, "fields": fields, "warned": warned,
+    }
+
+
+def message_scope(bt):
+    class Echo(bt.Synapse):
+        text: str
+        numbers: list = []
+
+    class Hashed(bt.Synapse):
+        prompt: str = ""
+        extra: str = ""
+        required_hash_fields: typing.ClassVar[typing.Tuple[str, ...]] = ("prompt",)
+
+    def filled():
+        """A message as it travels: both ends known, every header set."""
+        end = {"ip": "1.2.3.4", "port": 80, "version": 7, "nonce": 5, "uuid": "u", "hotkey": ALICE}
+        sender = {**end, "signature": "0x" + "ab" * 64, "status_code": 200, "process_time": 0.5}
+        return Echo(text="hi", numbers=[1], timeout=3, dendrite=sender, axon=end)
+
+    def with_status(code):
+        return Echo(text="hi", dendrite={"status_code": code}, axon={"status_code": code})
+
+    states = ("is_success", "is_failure", "is_timeout", "is_blacklist", "failed_verification")
+    return {"Echo": Echo, "Hashed": Hashed, "filled": filled, "with_status": with_status, "STATES": states}
+
+
+def without_sizes(value):
+    """Sizes in bytes of Python objects change with the version of Python."""
+    if isinstance(value, dict):
+        if set(value) == {"dict"}:
+            return {"dict": [[k, 0 if k in ("header_size", "total_size") else without_sizes(v)] for k, v in value["dict"]]}
+        return {k: 0 if k in ("header_size", "total_size") else without_sizes(v) for k, v in value.items()}
+    return [without_sizes(item) for item in value] if isinstance(value, list) else value
+
+
+def run_rows(bt, rows, own):
+    results = {}
+    for number, row in enumerate(rows):
+        try:
+            names = {n.id for n in ast.walk(ast.parse(row)) if isinstance(n, ast.Name)}
+            sdk = {n: getattr(bt, n) for n in names - set(own) if hasattr(bt, n)}
+            found = answer(eval(row, {**sdk, **own}))
+        except Exception as error:
+            found = failure(error)
+        results[row if row not in results else f"{row} #{number}"] = found
+    return results
+
+
+def run_objects(bt, everything):
+    with tempfile.TemporaryDirectory() as tmp:
+        results = run_rows(bt, OBJECTS + PASSWORDS if everything else OBJECTS, object_scope(bt, tmp))
+        return json.loads(json.dumps(results).replace(tmp, "<tmp>"))
+
+
+def run_messages(bt):
+    return {row: without_sizes(found) for row, found in run_rows(bt, MESSAGES, message_scope(bt)).items()}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+    parser.add_argument("--network", default="finney", help="network name or ws:// address")
+    parser.add_argument("--netuid", type=int)
+    parser.add_argument("--block", type=int, help="default: two blocks behind the head")
+    parser.add_argument("--inputs", type=Path, help="reuse block and inputs of an earlier output")
+    parser.add_argument("--client", choices=("blocking", "async"), default="blocking")
+    parser.add_argument("--by-hash", action="store_true", help="give the async client the block's hash")
+    parser.add_argument("--module", default="bittensor_v10", help=argparse.SUPPRESS)
+    parser.add_argument("--all", action="store_true", help="also ask the slow questions")
+    parser.add_argument("--no-chain", action="store_true", help="only the checks that need no chain")
+    parser.add_argument("--no-objects", action="store_true", help="only the checks on the chain")
+    parser.add_argument("--messages", action="store_true", help="also the messages between miners and validators")
+    parser.add_argument("--out", type=Path, required=True)
+    options = parser.parse_args(argv)
+
+    os.environ["BT_NO_PARSE_CLI_ARGS"] = "0"
+    sys.argv = sys.argv[:1]
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    bt = importlib.import_module(options.module)
+    started = time.monotonic()
+    earlier = json.loads(options.inputs.read_text()) if options.inputs else {}
+    block = options.block or earlier.get("block")
+    inputs = earlier.get("inputs")
+    results = {} if options.no_objects else run_objects(bt, options.all)
+    if options.messages:
+        results.update(run_messages(bt))
+    if not options.no_chain:
+        if inputs is None:
+            if options.netuid is None:
+                parser.error("--netuid or --inputs is needed")
+            with bt.Subtensor(options.network) as subtensor:
+                block = block or subtensor.get_current_block() - 2
+                inputs = pick_inputs(subtensor, options.netuid, block)
+        scope = scope_of(bt, inputs, block)
+        if options.client == "async":
+            results.update(asyncio.run(run_async(bt, options, scope)))
+        else:
+            results.update(run_blocking(bt, options, scope))
+    home = json.dumps(os.path.expanduser("~"))[1:-1]  # each run has its own
+    results = json.loads(json.dumps(results).replace(home, "<home>"))
+    report = {
+        "sdk": bt.__version__,
+        "python": ".".join(map(str, sys.version_info[:3])),
+        "client": options.client,
+        "network": options.network,
+        "block": block,
+        "inputs": inputs,
+        "seconds": round(time.monotonic() - started, 1),
+        "results": results,
+    }
+    options.out.write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
+    failed = sum("error" in row for row in results.values())
+    print(f"{report['sdk']}: {len(results)} answers, {failed} of them errors, {report['seconds']} s")
+
+
+if __name__ == "__main__":
+    main()

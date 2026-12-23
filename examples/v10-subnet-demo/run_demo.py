@@ -6,21 +6,29 @@
     python3 examples/v10-subnet-demo/run_demo.py --keep DIR --until tasks
                                                              stop before the AI step, keep DIR
     python3 examples/v10-subnet-demo/run_demo.py --target DIR --report-dir OUT
-                                                             scan, apply and list tasks for another tree
+                                                             steps 1 to 5 for another tree
 
-The example (examples/v10-subnet) is copied to ``before/`` (the code before the
-migration) and ``work/`` (a git repository the migration changes, one commit
-per step). Each step runs ``python3 -m auditor migrate ...`` from the directory
-that holds both, so the reports name ``work`` and ``before``:
+The example (examples/v10-subnet) is copied three times: ``before`` stays as it
+is, ``adapter`` and ``work`` are git repositories that the two ways of migrating
+change, one commit per step. Each step runs ``python3 -m auditor migrate ...``
+from the directory that holds all three, so the reports name them:
 
-1. ``scan work``                                         expect 1
-2. ``apply work --write --scaffold``                     expect 1
-3. ``tasks work --baseline before --out MIGRATION_TASKS.md``   expect 1
-4. the AI step: ``git apply ai-step.patch`` (the change an AI coding tool made
+1. ``scan before``                                       expect 1
+
+With the adapter, which keeps the code on the bittensor 10 API:
+
+2. ``apply adapter --adapter --write``                   expect 0
+3. ``verify adapter --baseline before``                  expect 0
+
+To the API of bittensor 11 itself:
+
+4. ``apply work --write --scaffold``                     expect 1
+5. ``tasks work --baseline before --out MIGRATION_TASKS.md``   expect 1
+6. the AI step: ``git apply ai-step.patch`` (the change an AI coding tool made
    from MIGRATION_TASKS.md, recorded once)
-5. ``apply work --write`` (pins bittensor now that nothing else is left)   expect 0
-6. ``verify work --baseline before``                     expect 0
-7. ``tasks work --baseline before``                      expect 0
+7. ``apply work --write`` (pins bittensor now that nothing else is left)   expect 0
+8. ``verify work --baseline before``                     expect 0
+9. ``tasks work --baseline before``                      expect 0
 
 Nothing here imports or runs the subnet's code, installs a package or touches
 a network: git and the auditor are the only programs run.
@@ -42,6 +50,7 @@ REPO = HERE.parents[1]
 EXAMPLE = REPO / "examples" / "v10-subnet"
 OUTPUT = HERE / "output"
 PATCH = HERE / "ai-step.patch"
+COPIES = ("adapter", "work")  # the two ways of migrating
 IGNORE = shutil.ignore_patterns(".git", "__pycache__", "*.pyc")
 GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull,
@@ -58,23 +67,23 @@ GIT_ENV = {
 class Demo:
     def __init__(self, base: Path) -> None:
         self.base = base
-        self.work = base / "work"
         self.env = {**os.environ, **GIT_ENV, "PYTHONPATH": str(REPO)}
         self.results: list[tuple[str, int | None, int | None, bool]] = []  # (step, exit, expected, ok)
         self.outputs: dict[str, str] = {}
 
     def prepare(self, source: Path) -> None:
         shutil.copytree(source, self.base / "before", ignore=IGNORE)
-        shutil.copytree(source, self.work, ignore=IGNORE)
-        self.git("init", "-q", "-b", "main")
-        self.commit("bittensor 10 code")
+        for copy in COPIES:
+            shutil.copytree(source, self.base / copy, ignore=IGNORE)
+            self.git(copy, "init", "-q", "-b", "main")
+            self.commit(copy, "bittensor 10 code")
 
-    def git(self, *args: str) -> None:
-        subprocess.run(["git", *args], cwd=self.work, env=self.env, check=True, capture_output=True)
+    def git(self, copy: str, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.base / copy, env=self.env, check=True, capture_output=True)
 
-    def commit(self, message: str) -> None:
-        self.git("add", "-A")
-        self.git("commit", "-q", "--allow-empty", "-m", message)
+    def commit(self, copy: str, message: str) -> None:
+        self.git(copy, "add", "-A")
+        self.git(copy, "commit", "-q", "--allow-empty", "-m", message)
 
     def auditor(self, title: str, args: list[str], expected: int | None, output: str | None = None) -> int:
         done = subprocess.run(
@@ -89,12 +98,13 @@ class Demo:
         return done.returncode
 
     def ai_step(self) -> None:
-        done = subprocess.run(["git", "apply", str(PATCH)], cwd=self.work, env=self.env, capture_output=True, text=True)
+        done = subprocess.run(["git", "apply", str(PATCH)], cwd=self.base / "work", env=self.env,
+                              capture_output=True, text=True)
         if done.stderr:
             sys.stderr.write(done.stderr)
         self.results.append(("AI step: git apply ai-step.patch", done.returncode, 0, done.returncode == 0))
         if done.returncode == 0:
-            self.commit("AI step: the tasks of MIGRATION_TASKS.md")
+            self.commit("work", "AI step: the tasks of MIGRATION_TASKS.md")
 
     def collect(self, *names: str) -> None:
         for name in names:
@@ -108,39 +118,44 @@ def normalised(text: str, base: Path) -> str:
     return re.sub(r"Python 3\.\d+", "Python 3.x", text)
 
 
+def both_ways(demo: Demo, *, scan: int | None, adapter: int | None, work: int | None) -> None:
+    """The steps up to the task list, with the exit code that each has to have (None: any)."""
+    demo.auditor("scan before", ["scan", "before"], scan, "1-scan.md")
+    demo.auditor(
+        "apply adapter --adapter --write", ["apply", "adapter", "--adapter", "--write"], adapter, "2-adapter-apply.md",
+    )
+    demo.commit("adapter", "migrate apply --adapter --write")
+    demo.auditor(
+        "verify adapter --baseline before", ["verify", "adapter", "--baseline", "before"], adapter, "3-adapter-verify.md",
+    )
+    demo.auditor("apply work --write --scaffold", ["apply", "work", "--write", "--scaffold"], work, "4-apply.md")
+    demo.commit("work", "migrate apply --write --scaffold")
+    demo.auditor(
+        "tasks work --baseline before --out MIGRATION_TASKS.md",
+        ["tasks", "work", "--baseline", "before", "--out", "MIGRATION_TASKS.md"], work,
+    )
+    demo.collect("MIGRATION_TASKS.md", "migration_tasks.json")
+
+
 def run_demo(base: Path, *, until: str | None) -> Demo:
     demo = Demo(base)
     demo.prepare(EXAMPLE)
-    demo.auditor("scan work", ["scan", "work"], 1, "1-scan.md")
-    demo.auditor("apply work --write --scaffold", ["apply", "work", "--write", "--scaffold"], 1, "2-apply.md")
-    demo.commit("migrate apply --write --scaffold")
-    demo.auditor(
-        "tasks work --baseline before --out MIGRATION_TASKS.md",
-        ["tasks", "work", "--baseline", "before", "--out", "MIGRATION_TASKS.md"], 1,
-    )
-    demo.collect("MIGRATION_TASKS.md", "migration_tasks.json")
+    both_ways(demo, scan=1, adapter=0, work=1)
     if until == "tasks":
         return demo
     demo.ai_step()
-    demo.auditor("apply work --write (the bittensor pin)", ["apply", "work", "--write"], 0, "4-apply-pin.md")
-    demo.commit("migrate apply --write: the bittensor pin")
-    demo.auditor("verify work --baseline before", ["verify", "work", "--baseline", "before"], 0, "5-verify.md")
-    demo.auditor("tasks work --baseline before", ["tasks", "work", "--baseline", "before"], 0, "6-tasks-after.md")
+    demo.auditor("apply work --write (the bittensor pin)", ["apply", "work", "--write"], 0, "7-apply-pin.md")
+    demo.commit("work", "migrate apply --write: the bittensor pin")
+    demo.auditor("verify work --baseline before", ["verify", "work", "--baseline", "before"], 0, "8-verify.md")
+    demo.auditor("tasks work --baseline before", ["tasks", "work", "--baseline", "before"], 0, "9-tasks-after.md")
     return demo
 
 
 def run_target(target: Path, base: Path, report_dir: Path) -> Demo:
-    """Scan, apply --write --scaffold and tasks for a copy of ``target`` (its .git left out); no AI step."""
+    """The steps up to the task list for a copy of ``target`` (its .git left out); no AI step."""
     demo = Demo(base)
     demo.prepare(target)
-    demo.auditor("scan work", ["scan", "work"], None, "1-scan.md")
-    demo.auditor("apply work --write --scaffold", ["apply", "work", "--write", "--scaffold"], None, "2-apply.md")
-    demo.commit("migrate apply --write --scaffold")
-    demo.auditor(
-        "tasks work --baseline before --out MIGRATION_TASKS.md",
-        ["tasks", "work", "--baseline", "before", "--out", "MIGRATION_TASKS.md"], None,
-    )
-    demo.collect("MIGRATION_TASKS.md", "migration_tasks.json")
+    both_ways(demo, scan=None, adapter=None, work=None)
     report_dir.mkdir(parents=True, exist_ok=True)
     for name, text in demo.outputs.items():
         (report_dir / name).write_text(normalised(text, base), encoding="utf-8")
@@ -176,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--keep", metavar="DIR", help="run in DIR (new or empty) and keep it")
     parser.add_argument("--until", choices=["tasks"], help="stop after the task list, before the AI step")
     parser.add_argument("--update", action="store_true", help="rewrite output/ with this run's outputs")
-    parser.add_argument("--target", metavar="DIR", help="run scan, apply and tasks on a copy of DIR instead")
+    parser.add_argument("--target", metavar="DIR", help="run the steps up to the task list on a copy of DIR instead")
     parser.add_argument("--report-dir", metavar="OUT", help="with --target: where the reports go")
     args = parser.parse_args(argv)
     if shutil.which("git") is None:
