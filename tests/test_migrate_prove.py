@@ -67,6 +67,8 @@ class ProveCase(unittest.TestCase):
         self, sdk: str, results: dict, *, fails: str = "", sleeps: float = 0, lacks: tuple[str, ...] = ()
     ) -> Path:
         """A program that answers like an interpreter with that SDK."""
+        if os.name == "nt":
+            self.skipTest("it starts by its #! line; bittensor's wallet has no package for Windows either")
         path = self.root / f"python-{sdk}"
         parts: dict[str, dict] = {"chain": {}, "no chain": {}}
         for call, found in results.items():
@@ -522,6 +524,7 @@ class ProbesTests(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    @unittest.skipIf(os.name == "nt", "HOME does not name the home folder there")
     def test_the_home_folder_is_not_named(self) -> None:
         """Each run has its own, so an answer that names it would differ."""
         with tempfile.TemporaryDirectory() as folder:

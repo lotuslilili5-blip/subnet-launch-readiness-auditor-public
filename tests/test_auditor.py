@@ -10,7 +10,7 @@ from auditor.report import to_dict, to_markdown
 ROOT = Path(__file__).resolve().parents[1]
 
 def write(root, rel, text):
-    p = root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+    p = root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding="utf-8")
 
 def good_repo(root: Path):
     write(root, "README.md", """# Demo Subnet

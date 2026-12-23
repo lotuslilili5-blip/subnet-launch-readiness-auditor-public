@@ -46,6 +46,7 @@ import os
 import sys
 from pathlib import Path
 
+from auditor.invocation import started_as
 from auditor.model import AuditError
 from auditor.remote import cloned_repo, is_url
 
@@ -85,7 +86,7 @@ class _Parser(argparse.ArgumentParser):
 
 def _parser() -> _Parser:
     parser = _Parser(
-        prog="auditor migrate",
+        prog=f"{started_as()} migrate",
         description="Bittensor 10 → 11 migration assistant. It never imports or runs the target's code. "
         "Only prove runs bittensor itself: both official SDKs, each in an environment of its own.",
     )

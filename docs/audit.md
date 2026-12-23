@@ -11,28 +11,29 @@ runtime tests and monitoring for live behaviour.
 
 ## Usage
 
-Python 3.11 or newer, from the root of this repository. Auditing a local path
-needs no package and no network. A GitHub URL also needs git and network access.
-Use a fixed local checkout to reproduce a specific revision.
+[One line](../README.md#try-it) installs the command; in a clone of this repository
+`python3 -m auditor` is the same one. It needs Python 3.11 or newer. Auditing a
+local path needs no network, a GitHub URL needs network access and git. Use a fixed
+local checkout to reproduce a specific revision.
 
 ```bash
-python3 -m auditor path/to/subnet
-python3 -m auditor path/to/subnet --json
-python3 -m auditor path/to/subnet --threshold 80 --output report.md
-python3 -m auditor path/to/archived-repo --archived
+subnet-auditor path/to/subnet
+subnet-auditor path/to/subnet --json
+subnet-auditor path/to/subnet --threshold 80 --output report.md
+subnet-auditor path/to/archived-repo --archived
 # Nonstandard shared entrypoint, named explicitly:
-python3 -m auditor path/to/subnet --entrypoint scripts/cli.py
+subnet-auditor path/to/subnet --entrypoint scripts/cli.py
 # Separate role entries (optionally PATH:FUNC):
-python3 -m auditor path/to/subnet \
+subnet-auditor path/to/subnet \
   --miner-entrypoint miners/cli/upload.py:upload \
   --validator-entrypoint validator/scoring/weights.py
 # https GitHub URL (shallow clone to a temp dir, cleaned up after):
-python3 -m auditor https://github.com/<owner>/<repo>
+subnet-auditor https://github.com/<owner>/<repo>
 ```
 
 Only plain `https://github.com/<owner>/<repo>` URLs are accepted; URLs with
 embedded credentials, other schemes or other hosts are refused. A target
-directory named `migrate` is still audited by `python3 -m auditor migrate`.
+directory named `migrate` is still audited by `subnet-auditor migrate`.
 
 **Exit codes.** `0` gate passed. `1` below the threshold. `2` a hard fail:
 hardcoded key material outside tests, fixtures and documentation, or no evidence
@@ -125,7 +126,7 @@ file that dispatches both roles), with `--miner-entrypoint PATH[:FUNC]` and
 `--validator-entrypoint PATH[:FUNC]` (separate files, optionally naming the entry function such as
 a click group), or declared in `pyproject.toml` `[project.scripts]` (the target function is then
 the entry). For a monorepo, audit each subnet subproject by passing its path directly (e.g.
-`python3 -m auditor apps/my-subnet`). Automatic entry discovery skips subprojects with their own
+`subnet-auditor apps/my-subnet`). Automatic entry discovery skips subprojects with their own
 `pyproject.toml`; other checks can still span a whole tree. Python package `__main__.py` files can
 be shared dispatchers. Dynamic registration may lack static evidence: check it by hand before
 interpreting a hard fail.
@@ -154,7 +155,8 @@ python3 -m auditor examples/fixtures/missing-validator --threshold 80 --json
 
 The [GitHub Action](../README.md#with-the-github-action) is the short way. This repository's own
 `.github/workflows/readiness.yml` runs the tests, a report-only self-audit at 70 (this tool has no
-subnet roles, so it must fail for exactly that reason), and the three fixture gates at 80.
+subnet roles, so it must fail for exactly that reason), and the three fixture gates at 80. On Linux,
+macOS and Windows it also installs the command and compares it with the clone.
 
 ### A copied workflow
 

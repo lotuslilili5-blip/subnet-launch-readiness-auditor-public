@@ -5,7 +5,8 @@
 It starts one Axon under bittensor 10.5.0 and one under bittensor 11 with the
 adapter, then asks both the same questions from a Dendrite of either side: four
 pairs. Every answer, refusal and error text has to be the one that bittensor 10
-gives to bittensor 10. Exit 0: all the same, 1: something differs.
+gives to bittensor 10. A question that bittensor 10 itself got no answer to counts
+as not compared. Exit 0: all the same, 1: something is not.
 
 It needs no chain, no real wallet and no network beyond this machine; each SDK
 looks up its public address once, as it always does.
@@ -16,9 +17,11 @@ from __future__ import annotations
 import re
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
-from common import DIFFERENT, SAME, SIDES, Child, Row, arguments, finish, free_port, give, interpreters, load
+from common import DIFFERENT, LOST, SAME, SIDES, Child, Row
+from common import arguments, finish, free_port, give, interpreters, load
 
 # ---- One process per SDK: `interop.py serve SIDE ...` and `interop.py ask SIDE ...`
 
@@ -34,7 +37,8 @@ class Echo(bt.Synapse):
     answer: Optional[str] = None
 
     def deserialize(self):
-        return [self.text, self.numbers, self.answer]
+        found = {"text": self.text, "numbers": self.numbers, "answer": self.answer}
+        return {**found, "status_code": self.dendrite.status_code}
 
 
 class Hashed(bt.Synapse):
@@ -248,9 +252,9 @@ def ask(side: str, ports: list[int]) -> None:
                 *(dendrite(axon, n["Hashed"](prompt=str(i)), **options) for i in range(50))
             )
             # All have one uuid, so the server refuses a request that a newer one overtook on the way.
-            overtaken = "Not Verified with error: Nonce is too old, a newer one was last processed"
-            messages = {m.dendrite.status_message for m in many}
-            out["50 at once"] = ["Success" in messages, sorted(messages - {"Success", overtaken})]
+            overtaken = (401, "Not Verified with error: Nonce is too old, a newer one was last processed")
+            ends = {(m.dendrite.status_code, m.dendrite.status_message) for m in many} - {overtaken}
+            out["50 at once"] = [{"status_code": code, "message": text} for code, text in sorted(ends)]
             streamed = []
             stream = await dendrite(
                 axon, n["Words"](text="one two three"), timeout=5, deserialize=False, streaming=True
@@ -276,8 +280,7 @@ def ask(side: str, ports: list[int]) -> None:
         async with Tampering(wallet=n["alice"]) as dendrite:
             fixed = time.time_ns()
             dendrite.change = spoil(nonce=fixed, signature=None)
-            first = await dendrite(axon, n["Guarded"](), **options)
-            out["own check ignores nonces"] = first.answer
+            out["own check ignores nonces"] = shown(await dendrite(axon, n["Guarded"](), **options))
         async with aiohttp.ClientSession() as session:
             for method, path in (
                 ("GET", "/"),
@@ -315,6 +318,25 @@ def ask(side: str, ports: list[int]) -> None:
 
 # ---- The matrix
 
+# How the questions end that are about a failure; all others end with 200. If bittensor 10 itself ends one in
+# another way, the answer did not come: then all four pairs could say the same, and it would mean nothing.
+CODES = {
+    "timeout": 408,
+    "nobody listens": 503,
+    "error in the miner": 500,
+    "blacklisted": 403,
+    "not served": 404,
+    "own check failed": 401,
+    "addressed to another": 401,
+    "no signature": 401,
+    "wrong signature": 401,
+    "signature is not hex": 401,
+    "no nonce": 401,
+    "old nonce": 401,
+    "signed by another": 401,
+    "changed body": 401,
+}
+
 
 def plain(value: object, port: int) -> object:
     """Without what differs from run to run: ids, ports, nonces, and this machine's public address."""
@@ -329,6 +351,24 @@ def plain(value: object, port: int) -> object:
     value = re.sub(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)\d+\.\d+\.\d+\.\d+\b", "<public address>", value)
     value = re.sub(r"request was \d+\.\d\d seconds", "request was <age> seconds", value)
     return re.sub(r"0x[0-9a-f]{128}\b(?<!0{128})", "<signature>", value)
+
+
+def codes(answer: object) -> Iterator[int | None]:
+    """How each request behind an answer ended for the one who sent it."""
+    if isinstance(answer, list):
+        for one in answer:
+            yield from codes(one)
+    elif isinstance(answer, dict):
+        yield answer.get("dendrite", answer)["status_code"]
+
+
+def judge(pair: str, name: str, one: object, two: object) -> Row:
+    """`one` is what bittensor 10 answered to bittensor 10."""
+    right, ended = CODES.get(name, 200), set(codes(one))
+    if ended - {right}:
+        found = ", ".join(sorted(map(str, ended - {right})))
+        return Row("messages", pair, name, LOST, one, two, f"bittensor 10 itself got {found}, not {right}")
+    return Row("messages", pair, name, SAME if one == two else DIFFERENT, one, two)
 
 
 def run(pythons: dict[str, str]) -> list[Row]:
@@ -347,12 +387,14 @@ def run(pythons: dict[str, str]) -> list[Row]:
         for client in SIDES
         for server in SIDES
     }
-    reference, rows = pairs["client v10, server v10"], []
-    for pair, found in {"servers": started, **pairs}.items():
-        expected = {"v10": started["v10"], "v11": started["v10"]} if pair == "servers" else reference
-        for name in dict.fromkeys([*expected, *found]):
-            one, two = expected.get(name), found.get(name)
-            rows.append(Row("messages", pair, name, SAME if one == two else DIFFERENT, one, two))
+    first, reference = started["v10"], pairs["client v10, server v10"]
+    rows = [
+        Row("messages", "servers", side, SAME if started[side] == first else DIFFERENT, first, started[side])
+        for side in SIDES
+    ]
+    for pair, found in pairs.items():
+        names = dict.fromkeys([*reference, *found])
+        rows += [judge(pair, name, reference.get(name), found.get(name)) for name in names]
     return rows
 
 

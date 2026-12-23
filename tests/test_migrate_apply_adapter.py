@@ -23,6 +23,7 @@ from auditor.migrate.verify import verify_repo
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "v10-subnet"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+GIT += ["-c", "core.autocrlf=false"]  # which Git for Windows sets
 
 INIT = '"""A subnet."""\n'
 CHAIN = """import bittensor as bt
@@ -119,10 +120,10 @@ class WriteTests(AdapterCase):
         code, out, err = run(["migrate", "apply", str(self.root), "--adapter", "--diff", f"{self.tmp}/p"])
         self.assertEqual((self.files(), code, err), (REPO, 0, ""))
         self.assertIn("planned, nothing written", out)
-        subprocess.run(["git", "apply", f"{self.tmp}/p"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([*GIT, "apply", f"{self.tmp}/p"], cwd=self.root, check=True, capture_output=True)
         patched = self.files()
-        subprocess.run(["git", "clean", "-fdq"], cwd=self.root, check=True, capture_output=True)
-        subprocess.run(["git", "checkout", "-q", "."], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([*GIT, "clean", "-fdq"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([*GIT, "checkout", "-q", "."], cwd=self.root, check=True, capture_output=True)
         self.assertEqual(self.files(), REPO)
         code, _out, err = run(["migrate", "apply", str(self.root), "--adapter", "--write"])
         self.assertEqual((code, err), (0, ""))
@@ -204,14 +205,14 @@ class CopyTests(AdapterCase):
         self.write(REPO)
         self.apply()
         core = self.root / "pkg" / adapter.CORE
-        core.write_text(core.read_text().replace("42", "43", 1))
+        core.write_bytes(core.read_bytes().replace(b"42", b"43", 1))
         self.write({"pkg/miner.py": "from pkg.bittensor_v10 import Axon\n\naxon = Axon()\n"})
         result = self.apply()
         self.assertEqual(
             [(copy.path, copy.restored) for copy in result.adapter.copies],
             [("pkg/bittensor_v10.py", True), ("pkg/bittensor_v10_net.py", False)],
         )
-        self.assertEqual(core.read_text(), adapter.text(adapter.CORE))
+        self.assertEqual(self.files()["pkg/bittensor_v10.py"], adapter.text(adapter.CORE))
         self.assertEqual(self.files()["pkg/bittensor_v10_net.py"], adapter.text(adapter.NET))
         self.assertEqual(result.exit_code, 0)
 
@@ -306,6 +307,20 @@ class ReportTests(AdapterCase):
         self.assertEqual(code, 1)
         text = section("print('nothing of bittensor')\n")[1]
         self.assertIn("Not needed: no file here uses a name of bittensor that it has.", text)
+
+    def test_a_file_with_code_for_both_is_not_called_finished(self) -> None:
+        both = (
+            "import bittensor as bt\n\n\ndef new():\n    return bt.Client()\n\n\n"
+            "def old(s: bt.Subtensor):\n    return s.get_hotkey_owner('5F')\n"
+        )
+        self.write({**REPO, "pkg/both.py": both})
+        code, out, _err = run(["migrate", "apply", str(self.root), "--adapter"])
+        why = "it uses Client (line 5), which only bittensor 11 has, so at least part of it is written for 11"
+        self.assertIn(f"- `pkg/both.py`: {why}\n", out)
+        self.assertIn(
+            "`pkg/both.py:9` `return s.get_hotkey_owner('5F')`", out[out.index("## Left for hand work") :]
+        )
+        self.assertEqual(code, 1)
 
     def test_options_that_do_not_go_together(self) -> None:
         self.write(REPO)

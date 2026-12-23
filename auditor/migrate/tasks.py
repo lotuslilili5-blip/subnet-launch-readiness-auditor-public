@@ -16,12 +16,12 @@ from __future__ import annotations
 import ast
 import posixpath
 import re
-import shlex
 import warnings
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from auditor.files import MAX_BYTES, Repo, load_repo
+from auditor.invocation import quoted, started_as
 from auditor.model import Evidence
 from auditor.secrets import safe_snippet
 
@@ -170,7 +170,7 @@ class TaskList:
     @property
     def relist(self) -> str:
         """The command that makes this list again (``acceptance`` with ``tasks`` for ``verify``)."""
-        return self.acceptance.replace("python3 -m auditor migrate verify ", "python3 -m auditor migrate tasks ", 1)
+        return self.acceptance.replace(" migrate verify ", " migrate tasks ", 1)
 
 
 def build_tasks(
@@ -194,7 +194,7 @@ def build_tasks(
     source = _Source(root)
     network = _Network(root, repo, sdk, protocol, plan, source)
     has_scaffold = bool(result.scaffold) or bool(plan.files)
-    apply_cmd = f"python3 -m auditor migrate apply {shlex.quote(label)} --write"
+    apply_cmd = f"{started_as()} migrate apply {quoted(label)} --write"
     offered_paths = {generated.path for generated in plan.files}
     tasks = [
         task for task in _verify_tasks(source, result, apply_cmd)
@@ -228,8 +228,8 @@ def build_tasks(
             "Keep a copy of the code from before the migration and pass it with --baseline, here and to verify: "
             "without it the logging setup, the expected scaffold files and imports of deleted modules are not checked."
         )
-    acceptance = f"python3 -m auditor migrate verify {shlex.quote(label)}" + (
-        f" --baseline {shlex.quote(base_label)}" if base_label else ""
+    acceptance = f"{started_as()} migrate verify {quoted(label)}" + (
+        f" --baseline {quoted(base_label)}" if base_label else ""
     )
     return TaskList(
         target=label,
@@ -240,7 +240,7 @@ def build_tasks(
         scaffold=has_scaffold,
         sdk_from=result.scan.sdk_from,
         sdk_to=result.scan.sdk_to,
-        instead=f"python3 -m auditor migrate apply {shlex.quote(label)} --adapter"
+        instead=f"{started_as()} migrate apply {quoted(label)} --adapter"
         if result.scan.wants_adapter and not result.scaffold
         else "",
     )

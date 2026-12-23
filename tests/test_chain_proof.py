@@ -220,6 +220,75 @@ class SealedWeightsTests(unittest.TestCase):
         self.assertEqual(run.exit_code([], late_numbers=True), 1)
 
 
+class NoAnswerTests(unittest.TestCase):
+    """Two sides that both get no answer look the same, and nothing was compared."""
+
+    PAIR = "client v11, server v10"
+
+    def ended(self, code: int) -> dict:
+        return {"name": "Echo", "answer": None, "dendrite": {"status_code": code, "hotkey": "5F"}}
+
+    def test_two_messages_without_an_answer_are_not_the_same(self) -> None:
+        judge, good = script("interop").judge, self.ended(200)
+        for code in (400, 408, 422, 503, 504):
+            lost = self.ended(code)
+            answers = {
+                "echo": (lost, good),
+                "stream": (["one", lost], ["one", good]),
+                "echo, list of two": (
+                    [{"status_code": 200}, {"status_code": code}],
+                    [{"status_code": 200}] * 2,
+                ),
+            }
+            for name, (bad, right) in answers.items():
+                with self.subTest(code=code, name=name):
+                    self.assertEqual(judge(self.PAIR, name, bad, bad).status, "not compared")
+                    self.assertEqual(judge(self.PAIR, name, bad, right).status, "not compared")
+                    self.assertEqual(judge(self.PAIR, name, right, bad).status, "different")
+                    self.assertEqual(judge(self.PAIR, name, right, right).status, "same")
+
+    def test_a_question_about_a_failure_has_to_end_with_that_failure(self) -> None:
+        interop = script("interop")
+        asked = {name for group in REPORT["groups"] if group["group"] == self.PAIR for name in group["same"]}
+        self.assertLessEqual(set(interop.CODES), asked)
+        self.assertEqual((interop.CODES["timeout"], interop.CODES["nobody listens"]), (408, 503))
+        for name, code in interop.CODES.items():
+            with self.subTest(name=name):
+                right, wrong = self.ended(code), self.ended(200)
+                self.assertEqual(interop.judge(self.PAIR, name, right, right).status, "same")
+                self.assertEqual(interop.judge(self.PAIR, name, wrong, wrong).status, "not compared")
+
+    def test_two_writes_that_lost_the_connection_are_not_the_same(self) -> None:
+        judge = script("writes").judge
+        for kind in ("TimeoutError", "ConnectionClosedError", "ConnectionRefusedError", "MaxRetriesExceeded"):
+            raised = {"raised": kind, "text": "words"}
+            returned = {"success": False, "message": "words", "error": [kind, "words"]}
+            for lost in (raised, returned):
+                with self.subTest(lost=lost):
+                    self.assertEqual(judge("weights, async", "one neuron", lost, lost).status, "not compared")
+        for refused in (
+            {"raised": "SubstrateRequestException", "text": "Invalid Transaction"},
+            {"success": False, "message": "exceeds the rate limit", "error": ["dict", "{}"]},
+            {"success": True, "message": "Success", "error": ["NoneType", "None"]},
+        ):
+            with self.subTest(refused=refused):
+                self.assertEqual(judge("weights, async", "one neuron", refused, refused).status, "same")
+
+    def test_validators_that_both_got_no_reply_do_not_agree(self) -> None:
+        judge = script("subnet").judge
+        scores, miners = "scores of the validator", ("miner10", "miner11")
+        right = {**dict.fromkeys(miners, 0.1), "silent": 0.0}
+        self.assertEqual(judge(scores, right, dict(reversed(right.items()))).status, "same")
+        for wrong in ({}, dict.fromkeys(right, 0.0), {**right, "miner11": 0.0}, {**right, "silent": 0.1}):
+            with self.subTest(wrong=wrong):
+                row = judge(scores, wrong, wrong)
+                self.assertEqual(row.status, "different")
+                self.assertIn("0.1", row.why)  # both sides are alike, so the report has to say what is wrong
+        self.assertEqual(judge("address of the miner on the chain", {"ip": 1}, {"ip": 1}).status, "same")
+        self.assertEqual(judge("address of the miner on the chain", {"ip": 1}, {"ip": 2}).status, "different")
+        self.assertEqual(judge("address of the miner on the chain", {}, {}).status, "different")
+
+
 class NumberServerTests(unittest.TestCase):
     """The chain's nodes ask public servers for random numbers, and wait for one that never answers."""
 

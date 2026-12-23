@@ -1,0 +1,23 @@
+# For `uvx`, `pipx` and `pip`: installs the command `subnet-auditor`. A clone runs without it.
+[build-system]
+requires = ["flit_core>=3.11,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "subnet-auditor"
+description = "Moves a bittensor 10 subnet to bittensor 11 and audits its launch readiness, without running its code."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = []
+dynamic = ["version"]
+
+[project.urls]
+Source = "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public"
+
+[project.scripts]
+subnet-auditor = "auditor.__main__:main"
+
+[tool.flit.module]
+name = "auditor"

@@ -47,6 +47,9 @@ it with what the adapter needs into an environment and name it with
 | Subnet | [`subnet.py`](subnet.py) | the [example subnet](../v10-subnet) with a miner and a validator on each SDK, all four in one subnet: the scores, the weights on the chain, and who answered whom |
 | Messages | [`interop.py`](interop.py) | good and bad requests in all four pairs of old and new validator and miner: what each side sees |
 
+An answer counts only if there is one. Where bittensor 10 itself ran out of time or lost the
+connection, the report says "not compared", also when the adapter did just the same.
+
 `raw.py` and `interop.py` need no wallet, so each also runs on its own. `raw.py` can
 ask any chain, the main network too:
 

@@ -8,11 +8,11 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
-import shlex
 from collections import Counter
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from auditor.invocation import quoted, started_as
 from auditor.secrets import safe_snippet
 
 from . import adapter
@@ -146,8 +146,8 @@ def _what_next(result: ScanResult) -> list[str]:
     """The commands that go on from the scan: both ways to 11 as long as neither is taken."""
     if not result.findings:
         return []
-    target = shlex.quote(result.target)
-    apply, tasks = f"python3 -m auditor migrate apply {target}", f"python3 -m auditor migrate tasks {target}"
+    target = quoted(result.target)
+    apply, tasks = (f"{started_as()} migrate {command} {target}" for command in ("apply", "tasks"))
     lines = ["## What next", ""]
     if all("-DEP-" in finding.rule for finding in result.findings):
         lines.append(f"{_code(apply)} moves the pin; {_code(tasks)} lists what it leaves.")
@@ -476,7 +476,7 @@ def apply_to_markdown(
             "## Left for tasks",
             "",
             f"{summary['left_for_tasks']} findings in tiers B, C and U need hand work: "
-            f"`python3 -m auditor migrate scan {result.target}` lists them with their targets.",
+            f"`{started_as()} migrate scan {quoted(result.target)}` lists them with their targets.",
             "",
         ]
     if result.scaffold is not None:
@@ -735,8 +735,8 @@ def verify_to_markdown(result: VerifyResult, *, limit: int = 50) -> str:
                 lines.append(f"- {rule_id} — {rule.title}: {count}")
         lines += [
             "",
-            f"`python3 -m auditor migrate apply {result.target}` rewrites tier A; "
-            f"`python3 -m auditor migrate scan {result.target}` lists every finding with its 11.3 target.",
+            f"`{started_as()} migrate apply {quoted(result.target)}` rewrites tier A; "
+            f"`{started_as()} migrate scan {quoted(result.target)}` lists every finding with its 11.3 target.",
             "",
         ]
     lines += ["## Logging", "", *_logging_lines(result), ""]

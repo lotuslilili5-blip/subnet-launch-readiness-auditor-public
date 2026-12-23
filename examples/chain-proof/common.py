@@ -186,7 +186,7 @@ def finish(rows: list[Row], out: Path | None) -> int:
         print(f"{group}: " + ", ".join(f"{count} {status}" for status, count in counts.items() if count))
     for row in rows:
         if row.status in (DIFFERENT, LOST):
-            print(f"{row.status}: {row.group}: {row.name} {row.why}")
+            print(f"{row.status}: {row.group}: {row.name}" + (f": {row.why}" if row.why else ""))
             for place, one, two in differences(row.v10, row.v11):
                 print(f"    {place}\n      bittensor 10: {one!r}\n      the adapter:  {two!r}"[:1500])
     return 0 if rows and all(row.status in (SAME, WORDS, KNOWN) for row in rows) else 1

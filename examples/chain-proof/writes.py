@@ -26,7 +26,7 @@ import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import DIFFERENT, KNOWN, LOST, OPEN, SAME, SEALED, SEALERS, SIDES, WORDS, Child, Row
+from common import DIFFERENT, KNOWN, LOST, OPEN, ROOT, SAME, SEALED, SEALERS, SIDES, WORDS, Child, Row
 from common import arguments, differences, finish, give, interpreters, load, without_ids
 
 CLIENTS = ("blocking", "async")
@@ -313,9 +313,21 @@ async def write(side: str, client: str, group: str, wallets: str, network: str) 
 # ---- Both sides
 
 
+def unheard(answer: object) -> bool:
+    """Whether the connection failed. Then the chain said nothing, also when it failed for both sides."""
+    if not isinstance(answer, dict):
+        return False
+    sys.path.insert(0, str(ROOT))
+    from auditor.migrate import prove
+
+    return prove.is_lost({"error": answer["raised"] if "raised" in answer else answer["error"][0]})
+
+
 def judge(group: str, name: str, one: object, two: object) -> Row:
     """`one` is what bittensor 10 gave. Only the wording of an error may be another one."""
     one, two = without_ids(one), without_ids(two)
+    if unheard(one) or unheard(two):
+        return Row("writes", group, name, LOST, one, two, "the connection failed")
     nothing = [
         who for who, answer in zip(("bittensor 10", "the adapter"), (one, two)) if answer in (None, LATE)
     ]

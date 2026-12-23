@@ -1,10 +1,13 @@
 # The bittensor 11 migration, command by command
 
-`python3 -m auditor migrate COMMAND` moves a repository from bittensor 10 to
-bittensor 11.3. It is static: it never imports or runs the repository's code. The
-only commands that use the network are `prove`, which asks a chain, `ai`, which
-calls the model you name, and any command that you give a GitHub URL, which is
-cloned to a temporary folder and deleted afterwards.
+`subnet-auditor migrate COMMAND` moves a repository from bittensor 10 to bittensor
+11.3. [One line](../README.md#try-it) installs it; in a clone of this repository
+`python3 -m auditor` is the same command.
+
+It is static: it never imports or runs the repository's code. The only commands
+that use the network are `prove`, which asks a chain, `ai`, which calls the model
+you name, and any command that you give a GitHub URL, which is cloned to a
+temporary folder and deleted afterwards.
 
 | Command | What it does | Writes |
 |---|---|---|
@@ -32,9 +35,9 @@ cp -r path/to/subnet /tmp/before
 ## scan
 
 ```bash
-python3 -m auditor migrate scan path/to/subnet
-python3 -m auditor migrate scan path/to/subnet --json --output migrate.json
-python3 -m auditor migrate scan https://github.com/<owner>/<repo>
+subnet-auditor migrate scan path/to/subnet
+subnet-auditor migrate scan path/to/subnet --json --output migrate.json
+subnet-auditor migrate scan https://github.com/<owner>/<repo>
 ```
 
 `scan` parses Python files with the standard library's `ast` and reads bittensor
@@ -102,8 +105,8 @@ exists in 11.3.16, without comparing its arguments or result with bittensor 10's
 ## apply --adapter: keep the code
 
 ```bash
-python3 -m auditor migrate apply path/to/subnet --adapter            # dry run: prints the diff
-python3 -m auditor migrate apply path/to/subnet --adapter --write    # needs a clean git work tree
+subnet-auditor migrate apply path/to/subnet --adapter            # dry run: prints the diff
+subnet-auditor migrate apply path/to/subnet --adapter --write    # needs a clean git work tree
 ```
 
 The adapter is `bittensor_v10.py` (9,077 lines) and, for code that uses Axon, Dendrite or
@@ -130,12 +133,13 @@ repository with several separate programs gets one copy for each. Copies share t
 classes, so an object from one is an instance of the other's.
 
 **Code that is written for 11 already.** A file that uses what only bittensor 11 has stays as it
-is. So does every file of a program that was moved to 11 before: with bittensor 10's client from
-the adapter, one file would hand the others a client that they do not know. The files that import
-each other are judged together, by what most of them use; where that decides nothing, by the files
-with the same requirements, and then by those requirements. The report names the file, or the
-requirement, that decided. One thing is left to you: where a program for bittensor 10 hands its client
-to a file written for 11, hand over `client.v11`.
+is. If other lines in it are for 10, they stay in the list of findings, each with what to write
+for 11. Every file of a program that was moved to 11 before stays as well: with bittensor 10's
+client from the adapter, one file would hand the others a client that they do not know. The files
+that import each other are judged together, by what most of them use; where that decides nothing,
+by the files with the same requirements, and then by those requirements. The report names the
+file, or the requirement, that decided. One thing is left to you: where a program for bittensor 10
+hands its client to a file written for 11, hand over `client.v11`.
 
 **The pin last, or not at all.** The pin moves to `bittensor>=11.3.16,<11.4` once nothing else
 is left. With `--keep-pins` no dependency file changes: the adapter runs on bittensor 10
@@ -216,8 +220,8 @@ It is MIT licensed, as bittensor 10.5.0 is, and carries that licence.
 ## apply: the automatic rewrites
 
 ```bash
-python3 -m auditor migrate apply path/to/subnet             # dry run: prints the diff
-python3 -m auditor migrate apply path/to/subnet --write     # needs a clean git work tree
+subnet-auditor migrate apply path/to/subnet             # dry run: prints the diff
+subnet-auditor migrate apply path/to/subnet --write     # needs a clean git work tree
 ```
 
 Without `--adapter`, `apply` rewrites tier A and nothing else: `bt.logging` calls to a module
@@ -283,8 +287,8 @@ miners and validators have to change together. With [the adapter](#apply---adapt
 ## tasks
 
 ```bash
-python3 -m auditor migrate tasks path/to/subnet --baseline /tmp/before
-python3 -m auditor migrate tasks path/to/subnet --baseline /tmp/before --out MIGRATION_TASKS.md
+subnet-auditor migrate tasks path/to/subnet --baseline /tmp/before
+subnet-auditor migrate tasks path/to/subnet --baseline /tmp/before --out MIGRATION_TASKS.md
 ```
 
 `tasks` turns everything that is left (the findings that `apply` does not settle, and anything `verify` would fail)
@@ -302,14 +306,14 @@ Automatic. A tier-A change that `apply` leaves as it is is marked By hand, with 
 
 ```bash
 export ANTHROPIC_API_KEY=...   # read from the environment, never from the command line
-python3 -m auditor migrate ai path/to/subnet --baseline /tmp/before \
+subnet-auditor migrate ai path/to/subnet --baseline /tmp/before \
     --api anthropic --model <model> --task T9          # dry run: prints the diff
-python3 -m auditor migrate ai path/to/subnet --baseline /tmp/before \
+subnet-auditor migrate ai path/to/subnet --baseline /tmp/before \
     --api anthropic --model <model> --phase chain --write
 
 export OPENAI_API_KEY=...      # any OpenAI-compatible chat completions endpoint
-python3 -m auditor migrate ai path/to/subnet --baseline /tmp/before --api openai --model <model>
-python3 -m auditor migrate ai path/to/subnet --baseline /tmp/before --api openai \
+subnet-auditor migrate ai path/to/subnet --baseline /tmp/before --api openai --model <model>
+subnet-auditor migrate ai path/to/subnet --baseline /tmp/before --api openai \
     --base-url "$LOCAL_BASE_URL" --model <local model>   # a local server: plain http, no key
 ```
 
@@ -362,7 +366,7 @@ these tasks is not measured here: `verify` is the check, whatever wrote the chan
 ## verify
 
 ```bash
-python3 -m auditor migrate verify path/to/subnet --baseline /tmp/before
+subnet-auditor migrate verify path/to/subnet --baseline /tmp/before
 ```
 
 `verify` scans the tree again and compiles its Python files with the running Python (`compile`, never run). With `--baseline`, a
@@ -411,9 +415,9 @@ Without a baseline, every file that mentions bittensor must compile, and logging
 ## prove
 
 ```bash
-python3 -m auditor migrate prove path/to/subnet --netuid N                   # the main network
-python3 -m auditor migrate prove --netuid N --network ws://<your node>:9944  # another chain
-python3 -m auditor migrate prove --no-chain                                  # what needs no chain
+subnet-auditor migrate prove path/to/subnet --netuid N                   # the main network
+subnet-auditor migrate prove --netuid N --network ws://<your node>:9944  # another chain
+subnet-auditor migrate prove --no-chain                                  # what needs no chain
 ```
 
 `prove` asks one chain, at one block, the same questions with bittensor 10.5.0 and with the adapter on 11.3, and compares every answer: what

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
+from auditor.invocation import quoted
 from auditor.migrate.adapted import AdapterUse
 from auditor.migrate.deps import DependencyPin
 from auditor.migrate.report import NOTICE, SCHEMA, to_dict, to_json, to_markdown
@@ -50,9 +51,10 @@ class ReportTests(unittest.TestCase):
     def test_what_next_names_both_ways_to_11(self) -> None:
         text = to_markdown(result([finding("C-NEURON", "C", "c.py", 1)], target="my subnet"))
         section = text[text.index("## What next"):]
-        self.assertIn("`python3 -m auditor migrate apply 'my subnet' --adapter`", section)
-        self.assertIn("`python3 -m auditor migrate apply 'my subnet' --scaffold`", section)
-        self.assertIn("`python3 -m auditor migrate tasks 'my subnet'`", section)
+        subnet = quoted("my subnet")
+        self.assertIn(f"`python3 -m auditor migrate apply {subnet} --adapter`", section)
+        self.assertIn(f"`python3 -m auditor migrate apply {subnet} --scaffold`", section)
+        self.assertIn(f"`python3 -m auditor migrate tasks {subnet}`", section)
 
     def test_what_next_is_the_task_list_once_the_adapter_is_there(self) -> None:
         use = AdapterUse(("bittensor_v10.py",), ("a.py",), (), ())

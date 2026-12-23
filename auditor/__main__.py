@@ -1,8 +1,10 @@
-"""CLI: python3 -m auditor <path|https://github.com/owner/repo> [options]"""
+"""CLI: python3 -m auditor <path|https://github.com/owner/repo> [options]; `subnet-auditor` when installed."""
 from __future__ import annotations
-import argparse, dataclasses, sys
+import argparse, codecs, dataclasses, io, json, sys
 from pathlib import Path
+from auditor import __version__
 from auditor.audit import run_audit
+from auditor.invocation import INSTALLED, started_as
 from auditor.model import AuditError
 from auditor.remote import cloned_repo, is_url
 from auditor.report import to_json, to_markdown
@@ -13,15 +15,29 @@ class _Parser(argparse.ArgumentParser):
         raise AuditError("invalid arguments (see --help)")
 
 
+def _escaped(error: UnicodeError) -> tuple[str, int]:
+    # The JSON spelling, so that a JSON report stays JSON.
+    if not isinstance(error, UnicodeEncodeError):
+        raise error
+    return json.dumps(error.object[error.start:error.end])[1:-1], error.end
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else list(argv)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # A file or terminal that is not UTF-8 gets the characters it lacks as \u escapes.
+        codecs.register_error("slra-escaped", _escaped)
+        sys.stdout.reconfigure(errors="slra-escaped")
     if len(args) >= 2 and args[0] == "migrate":
         # `migrate scan ...` and `migrate --help` go to the migration assistant;
         # anything else (e.g. a target directory named "migrate") is audited.
         from auditor.migrate import command
         if args[1] in command.SUBCOMMANDS or args[1] in ("-h", "--help"):
             return command.main(args[1:])
-    p = _Parser(prog="auditor", description="Subnet launch readiness auditor (static; offline for local paths).")
+    p = _Parser(prog=started_as(),
+                description="Subnet launch readiness auditor (static; offline for local paths).",
+                epilog=f"bittensor 10 to 11 migration: {started_as()} migrate --help")
+    p.add_argument("--version", action="version", version=f"{INSTALLED} {__version__}")
     p.add_argument("path", help="local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)")
     p.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     p.add_argument("--threshold", type=float, default=70.0, help="minimum percent (default 70)")

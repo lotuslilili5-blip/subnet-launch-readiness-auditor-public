@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -31,6 +32,12 @@ class DemoTests(unittest.TestCase):
             "8. verify work --baseline before: exit 0 (expected 0) ok",
         ):
             self.assertIn(line, lines)
+
+    def test_demo_replays_where_the_encoding_is_not_utf_8(self):
+        # As on Windows, where a pipe has the encoding of the system.
+        done = subprocess.run([sys.executable, str(DEMO), "--until", "tasks"], cwd=ROOT, capture_output=True, text=True,
+                              timeout=600, env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_the_outputs_are_those_of_the_steps_and_the_readme_links_each(self):
         folder = ROOT / "examples" / "v10-subnet-demo"

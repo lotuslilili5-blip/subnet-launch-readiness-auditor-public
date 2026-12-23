@@ -41,7 +41,8 @@ def text(name: str) -> str:
 
 @functools.lru_cache(maxsize=None)
 def data(name: str) -> bytes:
-    return (HERE / name).read_bytes()
+    """The file as this tool writes it, whatever line endings the tool's own checkout has."""
+    return (HERE / name).read_bytes().replace(b"\r\n", b"\n")
 
 
 @functools.lru_cache(maxsize=None)

@@ -72,6 +72,25 @@ jobs:
           path: readiness-report.json
           if-no-files-found: ignore
 
+  # The one-line install of the README, from this commit: the installed command
+  # has to do exactly what this folder does. Then the example and the tests.
+  every-system:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pipx install --python python .
+      - run: python tools/check_install.py
+      - run: python examples/v10-subnet-demo/run_demo.py
+      - run: python -m unittest discover
+        if: ${{ !cancelled() }}
+
   # The composite action in action.yml, used the way another repository
   # would use it: a gate that passes, a report-only run, a gate that fails,
   # and the two migrate commands.

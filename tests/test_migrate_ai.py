@@ -177,7 +177,7 @@ class AiTests(unittest.TestCase):
     def test_a_requirement_goes_only_when_the_task_says_so(self):
         pins = "bittensor==10.5.0\nbittensor-wallet==2.0.0\nnumpy\n"
         for root in (self.root, self.baseline):
-            (root / "requirements.txt").write_text(pins)
+            (root / "requirements.txt").write_text(pins, newline="\n")
         both = answer(("bittensor==10.5.0\nbittensor-wallet==2.0.0\n", ""))  # the pin goes with it
         own = answer(("bittensor-wallet==2.0.0\n", ""))
         script = Script(both, own)
@@ -216,7 +216,7 @@ class AiTests(unittest.TestCase):
 
     def test_a_task_on_the_second_of_two_identical_lines_is_that_line(self):
         for root in (self.root, self.baseline):
-            (root / "app.py").write_text(APP + self.TWIN)
+            (root / "app.py").write_text(APP + self.TWIN, newline="\n")
         first = answer(("-> int:\n    meta = " + OLD_CALL + "\n    return meta.n.item()\n\n",
                         "-> int:\n    meta = " + NEW_CALL + "\n    return meta.n.item()\n\n"))
         second = answer(("def stake2(subtensor: bt.Subtensor, netuid: int) -> int:\n    meta = " + OLD_CALL,

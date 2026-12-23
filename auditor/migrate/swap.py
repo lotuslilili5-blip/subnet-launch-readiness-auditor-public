@@ -25,7 +25,7 @@ from .scan import Finding, Sdk, SourceScan, _identity, scan_source
 
 NOTHING = "it takes none of the names that the adapter has"
 STAR = "a star import hides which names of bittensor it uses"
-NEWER = "it uses {name} (line {line}), which only bittensor 11 has, so it is written for 11 already"
+NEWER = "it uses {name} (line {line}), which only bittensor 11 has, so at least part of it is written for 11"
 COMMENT = "the import on line {line} has to be split, and a comment inside it would be lost"
 LATE = "sys.path is right only below line {after}, and the import on line {line} cannot be moved there"
 NEEDED = "sys.path is right only below line {after}, and {name} is used before that, on line {line}"

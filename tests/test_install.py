@@ -1,0 +1,215 @@
+"""An installed copy: `uvx --from git+...`, `pipx install git+...` or `pip install git+...` gives `subnet-auditor`.
+
+CI installs it for real and compares it with this folder (readiness.yml). What needs no network is here:
+the package is what it says, and the commands that the tool suggests start the copy that suggests them.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import auditor
+from auditor.__main__ import main
+from auditor.invocation import quoted
+from auditor.migrate.scaffold import plan_scaffold
+from auditor.migrate.scan import load_sdk
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+NAME, MODULE = "subnet-auditor", "python3 -m auditor"
+STARTED = {
+    "/home/me/.local/bin/subnet-auditor": NAME,
+    "/venv/Scripts/subnet-auditor.exe": NAME,
+    "/src/auditor/__main__.py": MODULE,
+    "-c": MODULE,
+    "": MODULE,
+}
+
+
+def run(started: str, *arguments: object) -> str:
+    """What the tool prints when it is started like that."""
+    out = io.StringIO()
+    argv = [str(argument) for argument in arguments]
+    with mock.patch.object(sys, "argv", [started, *argv]), contextlib.redirect_stdout(out):
+        try:
+            main(argv)
+        except SystemExit as end:
+            assert not end.code, end.code
+    return out.getvalue()
+
+
+def printed(encoding: str, *arguments: object) -> str:
+    """What the tool writes where there is only this encoding."""
+    out = io.TextIOWrapper(io.BytesIO(), encoding=encoding)
+    with mock.patch.object(sys, "stdout", out):
+        try:
+            main([str(argument) for argument in arguments])
+        except SystemExit as end:
+            assert not end.code, end.code
+        out.flush()
+    return out.buffer.getvalue().decode(encoding)
+
+
+class PackageTests(unittest.TestCase):
+    def test_the_command_starts_the_tool(self) -> None:
+        self.assertEqual(PROJECT["project"]["scripts"], {NAME: "auditor.__main__:main"})
+        module, _, function = PROJECT["project"]["scripts"][NAME].partition(":")
+        self.assertIs(getattr(importlib.import_module(module), function), main)
+
+    def test_it_brings_no_other_package(self) -> None:
+        self.assertEqual(PROJECT["project"]["dependencies"], [])
+
+    def test_it_holds_the_tool_and_not_the_tests_or_examples(self) -> None:
+        self.assertEqual(PROJECT["tool"]["flit"]["module"]["name"], "auditor")
+
+    def test_the_readme_asks_for_the_same_python(self) -> None:
+        self.assertEqual(PROJECT["project"]["requires-python"], ">=3.11")
+        self.assertIn("Python 3.11 or newer", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+    def test_the_version_is_the_one_of_the_code(self) -> None:
+        self.assertEqual(PROJECT["project"]["dynamic"], ["version"])
+        self.assertEqual(run(MODULE, "--version"), f"{NAME} {auditor.__version__}\n")
+
+    def test_the_readme_has_the_line_that_installs_it(self) -> None:
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        address = f"git+{PROJECT['project']['urls']['Source']}"
+        self.assertIn(f"uvx --from {address} {NAME} migrate scan ", text)
+        self.assertIn(f"pipx install {address}\n", text)
+
+
+class SuggestedCommandTests(unittest.TestCase):
+    """A command in a report is there to be copied."""
+
+    def setUp(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.subnet = folder / "subnet"
+        shutil.copytree(ROOT / "examples" / "v10-subnet", self.subnet)
+
+    def test_they_start_the_copy_that_suggests_them(self) -> None:
+        asked = {
+            ("scan",): "migrate apply",
+            ("apply",): "migrate scan",
+            ("verify",): "migrate apply",
+            ("tasks",): "migrate verify",
+            ("tasks", "--json"): "migrate verify",
+        }
+        for started, name in STARTED.items():
+            for (command, *options), suggested in asked.items():
+                with self.subTest(started=started, command=command, options=options):
+                    text = run(started, "migrate", command, self.subnet, *options)
+                    self.assertIn(f"{name} {suggested} ", text)
+                    other = MODULE if name == NAME else f"{NAME} "
+                    self.assertNotIn(other, text)
+
+    def test_the_command_that_lists_the_tasks_again(self) -> None:
+        for started, name in STARTED.items():
+            with self.subTest(started=started):
+                text = run(started, "migrate", "tasks", self.subnet)
+                self.assertIn(f"`{name} migrate tasks {quoted(str(self.subnet))}`", text)
+
+    def test_a_folder_is_quoted_as_the_system_needs_it(self) -> None:
+        # cmd.exe knows only double quotes, and a backslash needs none.
+        for system, spaced, plain in (
+            ("posix", "'my subnet'", "subnet"),
+            ("nt", '"my subnet"', "C:\\me\\subnet"),
+        ):
+            with self.subTest(system=system), mock.patch.object(os, "name", system):
+                self.assertEqual((quoted("my subnet"), quoted(plain)), (spaced, plain))
+
+    def test_a_folder_with_a_space_is_one_argument(self) -> None:
+        subnet = self.subnet.rename(self.subnet.with_name("my subnet"))
+        for command in ("scan", "apply", "verify", "tasks"):
+            with self.subTest(command=command):
+                suggested = re.findall(
+                    rf"`{NAME} migrate \w+ ([^`]+)`", run(NAME, "migrate", command, subnet)
+                )
+                self.assertTrue(suggested)
+                self.assertEqual([a for a in suggested if not a.startswith(quoted(str(subnet)))], [])
+
+    def test_the_help_shows_how_it_was_started(self) -> None:
+        for started, name in STARTED.items():
+            with self.subTest(started=started):
+                self.assertIn(f"usage: {name} [-h]", run(started, "--help"))
+                self.assertIn(f"usage: {name} migrate scan [-h]", run(started, "migrate", "scan", "--help"))
+
+    def test_generated_files_are_the_same_however_it_was_started(self) -> None:
+        # `verify` compares them with what it would generate itself, maybe on another computer.
+        made = []
+        for started in STARTED:
+            with mock.patch.object(sys, "argv", [started]):
+                made.append([(file.path, file.text) for file in plan_scaffold(self.subnet, load_sdk()).files])
+        self.assertTrue(made[0])
+        self.assertEqual(made, [made[0]] * len(STARTED))
+
+
+class WindowsCheckoutTests(unittest.TestCase):
+    """Git for Windows ends the lines of its checkouts with \\r\\n, those of the tool too when pipx installs it."""
+
+    def test_the_tool_writes_the_same_adapter(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        for path in (ROOT / "auditor").rglob("*"):
+            if path.suffix in (".py", ".json"):
+                copy = folder / "windows" / path.relative_to(ROOT)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        ended = {}
+        for tool in (ROOT, folder / "windows"):
+            work = folder / f"for-{tool.name}"
+            shutil.copytree(ROOT / "examples" / "v10-subnet", work / "subnet")
+            ended[tool] = [
+                subprocess.run(
+                    [sys.executable, "-B", "-m", "auditor", "migrate", *command.split()],
+                    cwd=work,
+                    env={**os.environ, "PYTHONPATH": str(tool)},
+                    capture_output=True,
+                )
+                for command in ("apply subnet --adapter --write --force", "verify subnet")
+            ]
+            self.assertEqual([run.returncode for run in ended[tool]], [0, 0], tool)
+        here, there = ([run.stdout for run in runs] for runs in ended.values())
+        self.assertEqual(here, there)
+
+
+class TerminalTests(unittest.TestCase):
+    """The reports have an arrow and a dash. A file that Windows writes for `> report.md` may have no place for them."""
+
+    def test_a_character_that_is_missing_is_escaped(self) -> None:
+        subnet = ROOT / "examples" / "v10-subnet"
+        for encoding in ("ascii", "cp437", "cp1252"):
+            for arguments in (("migrate", "--help"), ("migrate", "scan", subnet)):
+                with self.subTest(encoding=encoding, arguments=arguments):
+                    text, escaped = printed("utf-8", *arguments), printed(encoding, *arguments)
+                    self.assertIn("\\u2192", escaped)
+                    self.assertEqual(
+                        re.sub(r"\\u([0-9a-f]{4})", lambda found: chr(int(found[1], 16)), escaped), text
+                    )
+
+    def test_a_json_report_says_the_same(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        subnet = folder / "sous-r\N{LATIN SMALL LETTER E WITH ACUTE}seau \N{ROCKET}"
+        shutil.copytree(ROOT / "examples" / "fixtures" / "complete", subnet)
+        text = printed("utf-8", subnet, "--json")
+        self.assertIn(subnet.name, text)
+        for encoding in ("ascii", "cp437", "cp1252"):
+            with self.subTest(encoding=encoding):
+                self.assertEqual(json.loads(printed(encoding, subnet, "--json")), json.loads(text))
+
+
+if __name__ == "__main__":
+    unittest.main()

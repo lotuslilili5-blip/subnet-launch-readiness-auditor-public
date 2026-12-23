@@ -67,7 +67,7 @@ GIT_ENV = {
 class Demo:
     def __init__(self, base: Path) -> None:
         self.base = base
-        self.env = {**os.environ, **GIT_ENV, "PYTHONPATH": str(REPO)}
+        self.env = {**os.environ, **GIT_ENV, "PYTHONPATH": str(REPO), "PYTHONIOENCODING": "utf-8"}
         self.results: list[tuple[str, int | None, int | None, bool]] = []  # (step, exit, expected, ok)
         self.outputs: dict[str, str] = {}
 
@@ -88,7 +88,7 @@ class Demo:
     def auditor(self, title: str, args: list[str], expected: int | None, output: str | None = None) -> int:
         done = subprocess.run(
             [sys.executable, "-m", "auditor", "migrate", *args], cwd=self.base, env=self.env,
-            capture_output=True, text=True, timeout=600,
+            capture_output=True, encoding="utf-8", timeout=600,
         )
         if done.stderr:
             sys.stderr.write(done.stderr)

@@ -3,14 +3,15 @@
 **Move a bittensor 10 subnet to bittensor 11 with one command, and keep your code.**
 
 ```bash
-python3 -m auditor migrate apply path/to/subnet --adapter --write
+pipx install git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
+subnet-auditor migrate apply path/to/subnet --adapter --write
 ```
 
 bittensor 11 has no Axon, no Dendrite, no Synapse and no `bt.logging`, and its
 `Subtensor` is another one, so code written for bittensor 10 no longer runs.
-This command changes import lines and requirements, and nothing else in your
-files. It adds the *adapter* to your repository, one file or two, which carries
-bittensor 10's API over to bittensor 11.3:
+The second command changes import lines and requirements, and nothing else in
+your files. It adds the *adapter* to your repository, one file or two, which
+carries bittensor 10's API over to bittensor 11.3:
 
 ```diff
 -import bittensor as bt
@@ -26,8 +27,8 @@ bittensor 10's API over to bittensor 11.3:
 - **Nothing new to depend on.** The files are plain Python, MIT licensed, and
   yours. They run on bittensor 10 too: change the imports today, the version later.
 - **Check it on your own subnet**, read only and without a wallet:
-  `python3 -m auditor migrate prove path/to/subnet --netuid N` asks the chain the
-  same questions through both versions and compares every answer.
+  `subnet-auditor migrate prove path/to/subnet --netuid N` asks the chain the same
+  questions through both versions and compares every answer.
 
 Measured on nine public subnet repositories at pinned commits
 ([table and method](demo-reports/real-subnets.md)):
@@ -48,27 +49,42 @@ and needs only Python's standard library.
 
 ## Try it
 
-Python 3.11 or newer and git; nothing to install.
+It needs git and Python 3.11 or newer. With [uv](https://docs.astral.sh/uv/), one
+line shows what bittensor 11 breaks in a public repository and leaves nothing
+installed:
 
 ```bash
-git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-cd auditor-tool
-python3 examples/v10-subnet-demo/run_demo.py                 # an example subnet, migrated in both ways, offline
-python3 -m auditor migrate scan path/to/subnet               # what bittensor 11 breaks, line by line
-python3 -m auditor migrate apply path/to/subnet --adapter    # dry run: prints the diff, writes nothing
+uvx --from git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public subnet-auditor migrate scan https://github.com/RaoFoundation/bittensor-subnet-template
+```
+
+For your own subnet install the command, with `pipx install` as above or with
+`uv tool install` and the same address:
+
+```bash
+subnet-auditor migrate scan path/to/subnet               # what bittensor 11 breaks, line by line
+subnet-auditor migrate apply path/to/subnet --adapter    # dry run: prints the diff, writes nothing
 ```
 
 Then, in a clean git work tree:
 
 ```bash
-cp -r path/to/subnet /tmp/before                                         # to compare with
-python3 -m auditor migrate apply path/to/subnet --adapter --write        # review with git diff
-python3 -m auditor migrate verify path/to/subnet --baseline /tmp/before  # nothing left, nothing added, all compiles
-python3 -m auditor migrate prove path/to/subnet --netuid N               # the same answers for your subnet
+cp -r path/to/subnet /tmp/before                                     # to compare with
+subnet-auditor migrate apply path/to/subnet --adapter --write        # review with git diff
+subnet-auditor migrate verify path/to/subnet --baseline /tmp/before  # nothing left, nothing added, all compiles
+subnet-auditor migrate prove path/to/subnet --netuid N               # the same answers for your subnet
 ```
 
 `prove` is the one command that installs something: the two official SDKs, from
 PyPI, into a cache folder of its own.
+
+A clone needs no installation: `python3 -m auditor` is the same command there. It
+also has an example subnet, which this script migrates in both ways, offline:
+
+```bash
+git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
+cd auditor-tool
+python3 examples/v10-subnet-demo/run_demo.py
+```
 
 ## Two ways to bittensor 11
 
@@ -96,7 +112,7 @@ and [`docs/migration.md`](docs/migration.md) describes every command.
 | The adapter on Python 3.10, 3.11, 3.12, 3.13 and 3.14: the questions that need no chain | the same answers on each |
 | The generated server and client (`--scaffold`) under bittensor 11.3 | 15 of 15 cases as expected: valid requests are answered; unsigned, altered, replayed, wrongly addressed, unregistered and permit-less ones are refused |
 | Nine public repositories, both ways | [the table above](demo-reports/real-subnets.md); `examples/real-subnets/measure.py` reproduces it |
-| This repository | more than 700 unit tests, on every push |
+| This repository, on every push | on Linux, macOS and Windows: more than 800 unit tests, the example subnet migrated in both ways, and the installed command, which does the same as a clone (43 tests of `prove` are skipped on Windows: bittensor's wallet has no package for it) |
 
 [CI](.github/workflows/chain-proof.yml) repeats the chain proof whenever the adapter
 changes and every week, with 11.3.16 and with the newest release of 11.3, because
@@ -134,7 +150,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@c3ab542ea8b3b8d13796bed16014f40e71961915
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
         with:
           command: migrate-scan   # or audit, migrate-tasks
           fail: "false"           # report without failing the job
@@ -169,7 +185,7 @@ the action ([how it works](docs/audit.md#a-copied-workflow)).
 ## Launch readiness audit
 
 ```bash
-python3 -m auditor path/to/subnet --threshold 80
+subnet-auditor path/to/subnet --threshold 80
 ```
 
 20 static checks, a score from 0 to 100 with the file and line of each piece of
@@ -182,7 +198,7 @@ layouts and the limits: [`docs/audit.md`](docs/audit.md).
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `c3ab542ea8b3b8d13796bed16014f40e71961915` in this repository. Public case:
+Auditor: `<commit SHA>` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Python 3.11 or newer and git; checked
 with 3.11.18 and 3.13.18. Nothing is installed, no login is needed, and no code of
@@ -191,11 +207,11 @@ the public case is run.
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout c3ab542ea8b3b8d13796bed16014f40e71961915
+git -C auditor-tool checkout <commit SHA>
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
-python3 -m unittest discover               # more than 700 tests, about a minute; ends with: OK
+python3 -m unittest discover               # more than 800 tests, about a minute; ends with: OK
 
 # 1. bittensor 11 migration
 python3 examples/v10-subnet-demo/run_demo.py

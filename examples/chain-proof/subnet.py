@@ -45,6 +45,13 @@ SOURCE = ROOT / "examples" / "v10-subnet"
 VALIDATORS = {"v10": "val10", "v11": "val11"}
 MINERS = {"v10": "miner10", "v11": "miner11"}
 HERE = "127.0.0.2"  # the chain refuses 127.0.0.1 as an address
+# Two validators that both got no reply would agree as well. So this is what has to come out: 0.1 is what the
+# example gives for the first right answer, and 65535 is the most that the chain can store.
+EXPECTED = {
+    "scores of the validator": {**dict.fromkeys(MINERS.values(), 0.1), "silent": 0.0},
+    "weights of the validator on the chain": dict.fromkeys(MINERS.values(), 65535),
+    "validators that the miner answered": sorted(VALIDATORS.values()),
+}
 
 
 def read(wallets: str, network: str, seconds: str) -> None:
@@ -139,6 +146,14 @@ def migrate(folder: Path) -> list[str]:
     return changes
 
 
+def judge(name: str, one: object, two: object) -> Row:
+    """`one` is what came of it on bittensor 10."""
+    right = EXPECTED.get(name, one)
+    good = one == two == right and bool(one)
+    why = f"both should be {right}" if name in EXPECTED and not good else ""
+    return Row("subnet", "example subnet", name, SAME if good else DIFFERENT, one, two, why)
+
+
 def run(pythons: dict[str, str], wallets: Path, network: str) -> tuple[list[Row], list[str]]:
     neurons: dict[str, Neuron] = {}
     with tempfile.TemporaryDirectory(prefix="slra-subnet-") as made:
@@ -183,27 +198,20 @@ def run(pythons: dict[str, str], wallets: Path, network: str) -> tuple[list[Row]
         side: sorted(name for name, key in chain["keys"].items() if f"characters for {key}" in logs[wallet])
         for side, wallet in MINERS.items()
     }
-    rows = []
-
-    def compare(name: str, one: object, two: object, expected: object = None) -> None:
-        good = one == two and (expected is None or one == expected) and bool(one)
-        rows.append(Row("subnet", "example subnet", name, SAME if good else DIFFERENT, one, two))
-
-    compare(
-        "scores of the validator",
-        *({names[str(uid)]: score for uid, score in sorted(scores[side].items())} for side in SIDES),
-    )
-    compare(
-        "weights of the validator on the chain",
-        *({names[str(uid)]: weight for uid, weight in chain["weights"][side]} for side in SIDES),
-    )
-    compare("validators that the miner answered", asked["v10"], asked["v11"], sorted(VALIDATORS.values()))
     unlike = {"block", "port"}
-    compare(
-        "address of the miner on the chain",
-        *({k: v for k, v in chain["axons"][side].items() if k not in unlike} for side in SIDES),
-    )
-    return rows, changes
+    found = {
+        "scores of the validator": [
+            {names[str(uid)]: score for uid, score in sorted(scores[side].items())} for side in SIDES
+        ],
+        "weights of the validator on the chain": [
+            {names[str(uid)]: weight for uid, weight in chain["weights"][side]} for side in SIDES
+        ],
+        "validators that the miner answered": [asked[side] for side in SIDES],
+        "address of the miner on the chain": [
+            {key: value for key, value in chain["axons"][side].items() if key not in unlike} for side in SIDES
+        ],
+    }
+    return [judge(name, *both) for name, both in found.items()], changes
 
 
 def main() -> int:

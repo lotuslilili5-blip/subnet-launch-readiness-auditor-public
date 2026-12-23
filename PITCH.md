@@ -19,9 +19,9 @@ breaks, however long, solves neither.
 
 ## What it does
 
-`python3 -m auditor migrate apply PATH --adapter --write` changes import lines and
+`subnet-auditor migrate apply PATH --adapter --write` changes import lines and
 requirements and adds an adapter to the repository: one or two plain Python files
-that carry bittensor 10's API over to 11.3.
+that carry bittensor 10's API over to 11.3. The tool itself installs with one line.
 
 - **The code stays.** No rewrite, no new package to depend on, no lock-in.
 - **No flag day.** Requests and weights keep bittensor 10's format, so migrated
@@ -55,7 +55,7 @@ line for each piece of evidence. Audit, scan and task list run as a GitHub Actio
   bittensor 10.5.0 wheel and shows that nothing else is in it but a list of edits
   and our own part. One command repeats the chain proof, one the measurement, one
   the example subnet. CI repeats the chain proof every week with the newest 11.3.
-- **More than 700 unit tests** run on every push.
+- **More than 800 unit tests** run on every push, on Linux, macOS and Windows.
 
 ## Who it is for
 
@@ -68,8 +68,8 @@ line for each piece of evidence. Audit, scan and task list run as a GitHub Actio
 
 - **Channels**: the Bittensor developer community, and subnet teams' repositories,
   where we open a report or a pull request once the maintainers agree.
-- **Funnel**: a scan with nothing to install, a dry run on the team's own code,
-  `prove` on its own subnet, then one small pull request.
+- **Funnel**: a scan in one line, a dry run on the team's own code, `prove` on its
+  own subnet, then one small pull request.
 - **Partners**: the first subnet teams to migrate, and the SDK maintainers.
 - **Metrics**: repositories scanned, migration pull requests merged, Action installs.
 
