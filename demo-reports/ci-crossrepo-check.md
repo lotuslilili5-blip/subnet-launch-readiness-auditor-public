@@ -3,16 +3,16 @@
 On 2026-12-23 a workflow in a separate repository (a private one, owned by
 the same account) used the action and the copied-workflow example of
 `lotuslilili5-blip/subnet-launch-readiness-auditor-public`, both pinned to
-commit `c3ab542ea8b3b8d13796bed16014f40e71961915`, on the archived subnet
+commit `930ce61a715b723e49f3495e89c9fe406e4aef8f`, on the archived subnet
 template, `RaoFoundation/bittensor-subnet-template` at
-`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 51344138925,
+`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 51359616693,
 on `ubuntu-latest` and triggered by a push, passed both of its jobs. The
 run's log is not public, because that repository is not; the workflow is
 below, so that the same check can be run from any repository.
 
 | Job and step | What happened |
 |---|---|
-| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@c3ab542ea8b3b8d13796bed16014f40e71961915` |
+| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f` |
 | `audit`, with `fail: "false"` | output `exit-code` 1; the report says `Static gate: below threshold 80.00 (exit 1) — 75.40/100`; the step passed |
 | `migrate-tasks`, with `fail: "false"` | output `exit-code` 1 and a non-empty `migration_tasks.json`; the step passed |
 | `migrate-scan`, with `fail` left at `true` | exit 1 failed the step, as it should (the job allows it with `continue-on-error`); 10 findings were annotated, with the notice "254 more findings are in the report but not annotated" |
@@ -51,20 +51,20 @@ jobs:
           ref: 539b77c30d60dea236ab1c48a3bde7f495caf516
           path: subnet
       - id: audit
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@c3ab542ea8b3b8d13796bed16014f40e71961915
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f
         with:
           command: audit
           path: subnet
           fail: "false"
       - id: tasks
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@c3ab542ea8b3b8d13796bed16014f40e71961915
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f
         with:
           command: migrate-tasks
           path: subnet
           fail: "false"
       - id: scan
         continue-on-error: true
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@c3ab542ea8b3b8d13796bed16014f40e71961915
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f
         with:
           command: migrate-scan
           path: subnet
@@ -99,7 +99,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: lotuslilili5-blip/subnet-launch-readiness-auditor-public
-          ref: c3ab542ea8b3b8d13796bed16014f40e71961915
+          ref: 930ce61a715b723e49f3495e89c9fe406e4aef8f
           path: auditor-tool
       - uses: actions/setup-python@v7
         with:
