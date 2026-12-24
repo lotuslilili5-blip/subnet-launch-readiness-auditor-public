@@ -1,8 +1,12 @@
 """Scoring: category subscores, hard-fail gate, threshold exit code."""
 from __future__ import annotations
+import gc
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from auditor.checks import run_checks
-from auditor.files import load_repo
+from auditor.entrypoint import NO_PROGRAM
+from auditor.files import Repo, load_repo
 from auditor.migrate.adapted import own_code
 from auditor.model import CATEGORIES, SCORED_MAX, AuditError, CategoryScore, Report
 
@@ -24,6 +28,18 @@ def _resolve_entry(root: Path, value: str | Path, flag: str,
     if not entry_path.is_file() or entry_path.suffix.lower() != ".py":
         raise AuditError(f"{flag} is not a Python file in the target")
     return rel, func
+
+
+@contextmanager
+def _collector_paused() -> Iterator[None]:
+    """Syntax trees hold no reference cycles; looking for cycles while they are built takes half the time."""
+    running = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if running:
+            gc.enable()
 
 
 def run_audit(path: str | Path, threshold: float = 70.0, *, archived: bool = False,
@@ -48,13 +64,17 @@ def run_audit(path: str | Path, threshold: float = 70.0, *, archived: bool = Fal
             raise AuditError(f"entrypoint is outside the target repository: {entrypoint}")
         if not entry_path.is_file() or entry_path.suffix.lower() != ".py":
             raise AuditError(f"entrypoint is not a Python file in the target: {entrypoint}")
-    role_entries: dict[str, tuple[Path, str | None]] = {}
+    role_entries: dict[str, tuple[Path, str | None] | tuple[None, None]] = {}
     for role, value in (("miner", miner_entrypoint), ("validator", validator_entrypoint)):
-        if value is not None:
+        if str(value).lower() == "none" and value is not None:
+            role_entries[role] = NO_PROGRAM
+        elif value is not None:
             role_entries[role] = _resolve_entry(root, value, f"--{role}-entrypoint", True)
-    # the migration adapter's files are this tool's: they say nothing about the subnet
-    repo = own_code(load_repo(root), unchanged_only=True)
-    checks = tuple(run_checks(repo, entry_rel, role_entries))
+    with _collector_paused():
+        # the migration adapter's files are this tool's: they say nothing about the subnet
+        own = own_code(load_repo(root), unchanged_only=True)
+        repo = Repo(own.root, own.files, any_newline=True)
+        checks = tuple(run_checks(repo, entry_rel, role_entries))
     categories: list[CategoryScore] = []
     total = 0.0
     for cid, title, weight, scored in CATEGORIES:

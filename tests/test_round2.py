@@ -149,7 +149,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_scores_and_thresholds_are_distinct_from_maintenance(self):
         for fixture, score, code in (("complete", 97.22, 0), ("below", 75.0, 1),
-                                     ("missing-validator", 89.81, 2)):
+                                     ("missing-validator", 87.82, 2)):
             with self.subTest(fixture=fixture):
                 target = FIXTURES / fixture
                 plain = run_audit(target, 80)

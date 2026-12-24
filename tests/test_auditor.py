@@ -233,6 +233,7 @@ A demo subnet that scores miner responses for launch readiness testing.
         # Shared-dispatcher commands in a fenced block under a Run heading.
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); good_repo(root)
+            write(root, "scripts/neuron.py", "def main():\n    pass\n")
             write(root, "README.md", """# Demo Subnet
 
 A demo subnet that scores miner responses for launch readiness testing.

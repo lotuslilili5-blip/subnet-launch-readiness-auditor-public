@@ -8,8 +8,8 @@ from __future__ import annotations
 import ast
 import re
 import warnings
-from dataclasses import dataclass
-from pathlib import Path
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 
 from auditor.files import Repo, line_at
 
@@ -49,6 +49,28 @@ JSON_RE = re.compile(
 HEX_BODY = r"(?:0x)?[0-9a-fA-F]{64}(?:[0-9a-fA-F]{64})?"
 WORD = r"[a-z]{3,8}"
 PHRASE_RE = re.compile(rf"(?P<value>(?:{WORD} ){{11}}{WORD}(?: (?:{WORD} ){{11}}{WORD})?)")
+QUOTED_PHRASE_RE = re.compile(rf"""["']{PHRASE_RE.pattern}""")
+
+# Phrases that every wallet library prints in its documentation: no secret, but no key for a live wallet either.
+# Built from parts, so that this file holds none in one piece.
+PUBLISHED_PHRASES = {
+    " ".join(["abandon"] * 11 + ["about"]),
+    " ".join(["abandon"] * 23 + ["art"]),
+    " ".join(["zoo"] * 11 + ["wrong"]),
+    " ".join(["test"] * 11 + ["junk"]),
+    "bottom drive obey lake curtain smoke " + "basket hold race lonely fit walk",
+    "legal winner thank year wave sausage " + "worth useful legal winner thank yellow",
+    "letter advice cage absurd amount doctor " + "acoustic avoid letter advice cage above",
+}
+
+# None of these is in the word list of such phrases (BIP-39): a text with one of them is a sentence.
+SENTENCE_WORDS = frozenset(
+    "after and are both could did does for from had has how most not our should than the their them these those "
+    "was were with would your".split()
+)
+
+# Words near a phrase that make it a mnemonic.
+PHRASE_CONTEXT_RE = re.compile(r"(?i)mnemonic|seed[\s_-]*phrase|secret[\s_-]*phrase|hotkey|coldkey")
 
 PLACEHOLDER_RE = re.compile(
     r"(?i)(your[-_ ]|example|changeme|change[-_ ]?me|placeholder|todo|fixme|"
@@ -68,6 +90,9 @@ DEV_URIS = {
     "//Ferdie",
 }
 
+# A file without this holds no string that is a dev URI (the second form is `"//" "Alice"`).
+DEV_URI_WORDS = re.compile(r"""["']\s*//(?:[A-Za-z]|["'])""")
+
 # Names that make a quoted dev URI on the same line count as key material.
 URI_CONTEXT_RE = re.compile(r"(?i)wallet|hotkey|mnemonic|seed|secret|coldkey")
 
@@ -77,43 +102,101 @@ class SecretFinding:
     path: str
     line: int
     kind: str
+    published: bool = False  # a development account or test phrase that everybody knows
 
 
-def scan_secrets(repo: Repo) -> tuple[SecretFinding, ...]:
-    found: list[SecretFinding] = []
-    seen: set[tuple[str, int]] = set()
+# Binary files that usually hold a private key; what is in them is not read.
+KEY_FILES = {".p12", ".pfx", ".pk8", ".p8", ".key", ".jks", ".keystore", ".kdbx"}
+ENCRYPTED_WALLET = "$NACL"  # how a coldkey file with a password begins
+
+# Every kind of finding has one of these near it (and a name with an underscore holds the shorter one).
+NAME_WORDS = tuple(name for name in SECRET_NAMES if not any(other in name for other in SECRET_NAMES if other != name))
+KEY_WORDS = tuple(word.encode() for word in (*NAME_WORDS, "phrase", "hotkey", "coldkey", "-----begin"))
+
+
+@dataclass(frozen=True)
+class Search:
+    """What the search for keys found, and which files it could not look into."""
+
+    findings: tuple[SecretFinding, ...]
+    scanned: int
+    binary: int
+    unread: tuple[str, ...]
+
+
+def scan_secrets(repo: Repo) -> Search:
+    found: dict[tuple[str, int], SecretFinding] = {}
+    scanned = binary = 0
+    unread: list[str] = []
     for rel in repo.files:
-        text = repo.text(rel)
-        if text is None:
-            continue
         path = rel.as_posix()
-        for finding in _scan_text(path, text):
-            key = (finding.path, finding.line)
-            if key in seen:
-                continue
-            seen.add(key)
-            found.append(finding)
-        if rel.suffix.lower() == ".py":
-            for finding in _scan_dev_uris(path, text):
-                key = (finding.path, finding.line)
-                if key in seen:
-                    continue
-                seen.add(key)
-                found.append(finding)
-    found.sort(key=lambda item: (item.path, item.line, item.kind))
-    return tuple(found)
+        text = repo.text(rel)
+        findings: list[SecretFinding] = []
+        if text is not None:
+            scanned += 1
+            findings = _scan_text(path, text)
+            if text.startswith(ENCRYPTED_WALLET):
+                findings.append(SecretFinding(path, 1, "wallet-file"))
+        elif b"\0" in (head := repo.head(rel)):
+            binary += 1
+            if head.startswith(ENCRYPTED_WALLET.encode()):
+                findings.append(SecretFinding(path, 1, "wallet-file"))
+            elif rel.suffix.lower() in KEY_FILES:
+                findings.append(SecretFinding(path, 0, "key-file"))
+        elif (data := repo.large(rel)) is not None:
+            scanned += 1
+            findings = _scan_large(path, data)
+            text = data.decode("utf-8", errors="replace") if rel.suffix.lower() == ".py" else None
+        else:
+            unread.append(path)
+        if text is not None and rel.suffix.lower() == ".py" and DEV_URI_WORDS.search(text):
+            findings.extend(_scan_dev_uris(path, text, repo.tree(rel)))
+        for finding in findings:
+            found.setdefault((finding.path, finding.line), finding)
+    ordered = sorted(found.values(), key=lambda item: (item.path, item.line, item.kind))
+    return Search(tuple(ordered), scanned, binary, tuple(unread))
+
+
+def _scan_large(path: str, data: bytes) -> list[SecretFinding]:
+    """The same search in a file of many megabytes, only around the words that a finding needs."""
+    lowered = data.lower()
+    spans: list[list[int]] = []
+    for start, end in sorted(span for word in KEY_WORDS for span in _around(lowered, word)):
+        if spans and start <= spans[-1][1]:
+            spans[-1][1] = max(end, spans[-1][1])
+        else:
+            spans.append([start, end])
+    found = []
+    for start, end in spans:
+        before = data.count(b"\n", 0, start)
+        for item in _scan_text(path, data[start:end].decode("utf-8", errors="replace")):
+            found.append(replace(item, line=before + item.line))
+    return found
+
+
+def _around(data: bytes, word: bytes) -> Iterator[tuple[int, int]]:
+    """The parts of ``data`` from 4,000 bytes before the word to 10,000 bytes after it."""
+    after = len(word) + 10_000
+    at = data.find(word)
+    while at >= 0:
+        start = at
+        while (further := data.rfind(word, at + 1, at + after)) > at:
+            at = further
+        yield max(0, start - 4_000), at + after
+        at = data.find(word, at + 1)
 
 
 def _scan_text(path: str, text: str) -> list[SecretFinding]:
     found: list[SecretFinding] = []
     claimed: set[int] = set()
+    lowered = text.lower()
 
-    for match in PEM_RE.finditer(text):
+    for match in PEM_RE.finditer(text) if "-----begin" in lowered else ():
         line = line_at(text, match.start())
         found.append(SecretFinding(path, line, "pem"))
         claimed.add(line)
 
-    for regex in (ASSIGN_RE, JSON_RE):
+    for regex in (ASSIGN_RE, JSON_RE) if any(name in lowered for name in NAME_WORDS) else ():
         for match in regex.finditer(text):
             line = line_at(text, match.start())
             if line in claimed:
@@ -121,29 +204,38 @@ def _scan_text(path: str, text: str) -> list[SecretFinding]:
             kind = _classify_value(match.group("name"), match.group("value"))
             if kind is None:
                 continue
-            found.append(SecretFinding(path, line, kind))
+            phrase = " ".join(match.group("value").split())
+            found.append(SecretFinding(path, line, kind, kind == "secret-uri" or phrase in PUBLISHED_PHRASES))
             claimed.add(line)
 
-    lines = text.splitlines()
+    # Whole texts are searched once first: hardly any holds both a phrase and such a word.
+    lines = text.splitlines() if QUOTED_PHRASE_RE.search(text) and PHRASE_CONTEXT_RE.search(text) else []
     for index, line_text in enumerate(lines):
         line_no = index + 1
         if line_no in claimed:
             continue
-        if not PHRASE_RE.search(line_text):
+        if not QUOTED_PHRASE_RE.search(line_text):
             continue
         window = "\n".join(lines[max(0, index - 3) : index + 4])
-        if not re.search(r"(?i)mnemonic|seed[\s_-]*phrase|secret[\s_-]*phrase|hotkey|coldkey", window):
+        if not PHRASE_CONTEXT_RE.search(window):
             continue
         # Ignore lines that only name the concept without a quoted phrase.
-        candidates = re.finditer(rf"""["']{PHRASE_RE.pattern}""", line_text)
-        # Skip only repeated synthetic filler. A single placeholder-like
+        candidates = QUOTED_PHRASE_RE.finditer(line_text)
+        # Skip only one word repeated: that is filler. A single placeholder-like
         # word must never clear an otherwise suspicious phrase.
-        values = (match.group("value") for match in candidates)
-        if all(len(set(value.split())) == 1 and _is_placeholder(value) for value in values):
+        values = [value for match in candidates if _may_be_phrase(value := match.group("value"))]
+        if not values:
             continue
-        found.append(SecretFinding(path, line_no, "mnemonic"))
+        published = all(value in PUBLISHED_PHRASES for value in values)
+        found.append(SecretFinding(path, line_no, "mnemonic", published))
         claimed.add(line_no)
     return found
+
+
+def _may_be_phrase(value: str) -> bool:
+    """Whether 12 or 24 words can be a phrase: not one word again and again, and not a sentence."""
+    words = set(value.split())
+    return len(words) > 1 and not words & SENTENCE_WORDS
 
 
 def _classify_value(name: str, raw_value: str) -> str | None:
@@ -154,7 +246,7 @@ def _classify_value(name: str, raw_value: str) -> str | None:
     phrase = bool(re.fullmatch(rf"(?:{WORD} ){{11}}{WORD}(?: (?:{WORD} ){{11}}{WORD})?", value))
     hex_key = bool(re.fullmatch(HEX_BODY, value))
     if phrase:
-        return "mnemonic"
+        return "mnemonic" if _may_be_phrase(value) else None
     if hex_key:
         return "hex-seed"
     compact = " " not in raw_value.strip() and "\n" not in raw_value
@@ -186,9 +278,9 @@ def _is_placeholder(value: str) -> bool:
     return False
 
 
-def _scan_dev_uris(path: str, text: str) -> list[SecretFinding]:
+def _scan_dev_uris(path: str, text: str, tree: ast.Module | None = None) -> list[SecretFinding]:
     try:
-        tree = ast.parse(text)
+        tree = tree or ast.parse(text)
     except SyntaxError:
         return []
     docstring_lines = _docstring_lines(tree)
@@ -205,7 +297,7 @@ def _scan_dev_uris(path: str, text: str) -> list[SecretFinding]:
         source = lines[node.lineno - 1] if 0 < node.lineno <= len(lines) else ""
         if not URI_CONTEXT_RE.search(source):
             continue
-        found.append(SecretFinding(path, node.lineno, "secret-uri"))
+        found.append(SecretFinding(path, node.lineno, "secret-uri", published=True))
     return found
 
 
@@ -235,6 +327,8 @@ def kind_label(kind: str) -> str:
         "hex-seed": "hex seed",
         "private-key": "private key",
         "secret-uri": "dev secret URI",
+        "key-file": "private key file",
+        "wallet-file": "encrypted wallet key",
     }
     return labels.get(kind, "key material")
 
@@ -318,14 +412,3 @@ def has_key_material(text: str) -> bool:
     with warnings.catch_warnings():  # parsing a target file must not print its SyntaxWarnings
         warnings.simplefilter("ignore")
         return bool(_scan_dev_uris("", text))
-
-
-def contains_secret_value(text: str, value: str) -> bool:
-    """Test helper used by nothing in production paths. Kept unused on purpose? """
-    del text, value
-    return False
-
-
-# Silence unused-import lint for Path if a caller wants it. Path is part of the
-# public typing surface for tests that import the module.
-_ = Path

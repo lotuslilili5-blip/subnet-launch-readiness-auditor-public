@@ -112,7 +112,7 @@ and [`docs/migration.md`](docs/migration.md) describes every command.
 | The adapter on Python 3.10, 3.11, 3.12, 3.13 and 3.14: the questions that need no chain | the same answers on each |
 | The generated server and client (`--scaffold`) under bittensor 11.3 | 15 of 15 cases as expected: valid requests are answered; unsigned, altered, replayed, wrongly addressed, unregistered and permit-less ones are refused |
 | Nine public repositories, both ways | [the table above](demo-reports/real-subnets.md); `examples/real-subnets/measure.py` reproduces it |
-| This repository, on every push | on Linux, macOS and Windows: more than 800 unit tests, the example subnet migrated in both ways, and the installed command, which does the same as a clone (43 tests of `prove` are skipped on Windows: bittensor's wallet has no package for it) |
+| This repository, on every push | on Linux, macOS and Windows: more than 1000 unit tests, the example subnet migrated in both ways, and the installed command, which does the same as a clone (43 tests of `prove` are skipped on Windows: bittensor's wallet has no package for it) |
 
 [CI](.github/workflows/chain-proof.yml) repeats the chain proof whenever the adapter
 changes and every week, with 11.3.16 and with the newest release of 11.3, because
@@ -150,7 +150,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
         with:
           command: migrate-scan   # or audit, migrate-tasks
           fail: "false"           # report without failing the job
@@ -191,14 +191,29 @@ subnet-auditor path/to/subnet --threshold 80
 20 static checks, a score from 0 to 100 with the file and line of each piece of
 evidence, and exit codes for CI: 0 passed, 1 below the threshold, 2 a hard fail,
 3 a tool or input error. A missing miner or validator entrypoint, or a hardcoded
-key, is a hard fail at any score. What each check looks for, the entrypoint
-layouts and the limits: [`docs/audit.md`](docs/audit.md).
+key, is a hard fail at any score. Programs are found by their name and by what
+starts them: scripts, pm2 and compose files, console commands, the documentation.
+What each check looks for, the entrypoint layouts and the limits:
+[`docs/audit.md`](docs/audit.md).
+
+We ran it on real public repositories at pinned commits and compared every
+verdict below with the code by hand:
+
+| Repository | Score | Did not pass |
+|---|---:|---|
+| BitMind-AI/bitmind-subnet (SN34) | 97.22 | a `.gitignore` pattern that Git does not expand |
+| taoshidev/vanta-network (SN8) | 92.46 | wallets in `.gitignore`, 2 of 187 links |
+| macrocosm-os/data-universe (SN13) | 81.34 | CI, wallets in `.gitignore`, 1 of 107 links |
+
+These are our own runs, not reviews that the teams asked for. An earlier version
+gave wrong hard fails on 10 of 30 repositories; [the report](demo-reports/real-audits.md)
+says what was wrong and what the audit still cannot tell.
 
 > Static readiness only; a high score is not a launch guarantee.
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `930ce61a715b723e49f3495e89c9fe406e4aef8f` in this repository. Public case:
+Auditor: `<commit SHA>` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Python 3.11 or newer and git; checked
 with 3.11.18 and 3.13.18. Nothing is installed, no login is needed, and no code of
@@ -207,11 +222,11 @@ the public case is run.
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 930ce61a715b723e49f3495e89c9fe406e4aef8f
+git -C auditor-tool checkout <commit SHA>
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
-python3 -m unittest discover               # more than 800 tests, about a minute; ends with: OK
+python3 -m unittest discover               # more than 1000 tests, about a minute; ends with: OK
 
 # 1. bittensor 11 migration
 python3 examples/v10-subnet-demo/run_demo.py
@@ -225,9 +240,9 @@ python3 -m auditor examples/fixtures/complete --threshold 80 --json; echo "exit=
 python3 -m auditor examples/fixtures/below --threshold 80 --json; echo "exit=$?"
 # 75.00, exit=1, hard_fail=false
 python3 -m auditor examples/fixtures/missing-validator --threshold 80 --json; echo "exit=$?"
-# 89.81, exit=2, hard_fail=true (validator entrypoint missing)
+# 87.82, exit=2, hard_fail=true (validator entrypoint missing)
 python3 -m auditor ../target --threshold 80 --archived --json; echo "exit=$?"
-# 75.40, exit=1, hard_fail=false (archived banner; score unchanged by the flag)
+# 79.37, exit=1, hard_fail=false (archived banner; score unchanged by the flag)
 ```
 
 With a few more minutes, these two install the official SDKs from PyPI into

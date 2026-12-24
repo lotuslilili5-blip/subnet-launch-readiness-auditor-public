@@ -118,3 +118,8 @@ def make_check(
 
 def evidence(path: str, line: int, message: str) -> Evidence:
     return Evidence(path=path, line=max(0, int(line)), message=message)
+
+
+def miss(check_id: str, name: str, category: str, summary: str) -> Check:
+    """Nothing was found: a fail about the whole repository."""
+    return make_check(check_id, name, category, FAIL, summary, [evidence(".", 0, summary)])

@@ -27,6 +27,8 @@ subnet-auditor path/to/subnet --entrypoint scripts/cli.py
 subnet-auditor path/to/subnet \
   --miner-entrypoint miners/cli/upload.py:upload \
   --validator-entrypoint validator/scoring/weights.py
+# This repository holds no miner program, by design:
+subnet-auditor path/to/subnet --miner-entrypoint none
 # https GitHub URL (shallow clone to a temp dir, cleaned up after):
 subnet-auditor https://github.com/<owner>/<repo>
 ```
@@ -37,7 +39,8 @@ directory named `migrate` is still audited by `subnet-auditor migrate`.
 
 **Exit codes.** `0` gate passed. `1` below the threshold. `2` a hard fail:
 hardcoded key material outside tests, fixtures and documentation, or no evidence
-of a miner or validator entrypoint. `3` a tool or input error (an invalid path or
+of a miner or validator entrypoint and no sign of one that this tool cannot read
+([below](#entrypoint-layouts)). `3` a tool or input error (an invalid path or
 URL): no report is produced, so CI can never take it for a hard fail.
 
 **The score** is `points / 90 x 100`: Docs 25, Structure 25, Tests/CI 20 and
@@ -52,11 +55,30 @@ same threshold and revision.
 
 ## The 20 checks
 
-README, setup, miner and validator documentation, versioned dependencies,
-LICENSE, links, miner and validator entrypoint evidence (by syntax tree, in
-reachable code only), protocol, reward logic, tests, CI, mechanism
-documentation, anti-gaming, `set_weights`, the deployment's NetUID, hardcoded
-keys, `.gitignore` coverage of wallets, and an activity hint.
+Every check passes, warns or fails. A warning means that something is there which
+a person should look at: a weaker sign, or code that this tool cannot read. Go,
+Rust, JavaScript and other code is counted, not analysed: where a repository is
+mainly written in one of them, the checks of the code warn and say so.
+
+| Check | What passes |
+|---|---|
+| README description | a paragraph that says what the subnet is |
+| README setup, miner, validator | a command that installs the repository or runs the role, in the README or in a document that it leads to |
+| Dependencies | every declared requirement carries a version, itself or in a lock file |
+| Licence | a licence file with a licence's text; a licence that is only named warns |
+| Links | relative links in the documentation lead to files that exist |
+| Miner and validator entrypoint | a program for the role that reaches the network ([layouts](#entrypoint-layouts)) |
+| Protocol | code that defines how miners and validators talk to each other |
+| Reward logic | a function that calculates scores or weights |
+| Tests | tests with an assertion; vendored and always skipped ones do not count |
+| CI | a workflow that starts a test program, directly or through a script, a make target or a tool such as `uv run` |
+| Mechanism docs | a document or section that explains scores or rewards |
+| Anti-gaming | code that looks for cheating or decides by it |
+| `set_weights` | a call that sets weights, of bittensor 10 or 11 |
+| NetUID | a number or an environment variable for the subnet's NetUID |
+| Hardcoded keys | no key material in the scanned text |
+| `.gitignore` | Git would ignore the coldkeys and hotkeys of a wallet folder |
+| Activity | a hint, not scored: the age of the last commit |
 
 Matches carry file and line numbers. For absence or summary evidence (a missing
 file, a count over the repository, a CI file with no test command) the line number
@@ -67,24 +89,34 @@ Command evidence omits raw input and external link destinations.
 reads and cannot certify that there are no secrets. Key material found only in test
 code (`tests/`, `test_*.py`, Rust code after `#[cfg(test)]`), fixtures (`fixtures/`,
 `testdata/`) or documentation (`docs/`, `.md`/`.rst`) is a warning to review by hand,
-because published test vectors and example configs live there. Key material
-anywhere else is a hard fail, and the report lists both kinds.
+because published test vectors and example configs live there. The published
+development keys (`//Alice` and the like) are only counted there. Key material
+anywhere else is a hard fail, and the report lists both kinds, without the value.
 
-**Documentation.** README miner and validator documentation passes only with a
-documented run command (a code block, or a command line under a role or run
-heading); a heading, a line of a directory tree or a mention in prose is a warning.
-Relative links are checked for existence on disk (missing ones warn); external links
+**Documentation.** A command counts by what it does. One that only configures,
+registers or checks a miner does not run it, and installing `pip` or `pm2` does not
+set up a subnet. A document that shows the command but that the README does not
+lead to is a warning, and so is a command for a file that is not there. External links
 are never fetched.
 
-**Protocol.** The check accepts the old Synapse, btauth and HTTP surface and its
-newer equivalents: wire-format definitions (dataclass message types,
-`parse_*`/`format_*` codecs) in `protocol.py` or modules directly under a
-`protocol/` package, and signed requests. Those are imports of
-`bittensor.http_auth` or calls to `http_auth.sign`/`http_auth.verify` (btauth/1), or a
-non-stub function that calls `.sign(...)` and builds request headers naming both a
-signature and the signing hotkey (for example `X-Signature`/`X-Hotkey` or Epistula's
-`Epistula-Request-Signature`/`Epistula-Signed-By`). Header names, comments or a
-signing call alone do not count.
+**Dependencies.** `requirements*.txt` with what they include, `pyproject.toml`,
+`setup.py`, `setup.cfg` and `Pipfile` are read. A lock file settles the versions for
+the project beside it, but not for a `requirements.txt`, which `pip` reads alone. A Git
+branch is no version; a tag or a commit is one.
+
+**Protocol.** The clearest evidence is shown: a Synapse class, message types or
+codecs in a protocol module, requests signed with the hotkey (`bittensor.http_auth`,
+or a function that signs and builds headers with a signature and the hotkey),
+commitments on the chain, a service's routes, or an API schema. Header names, comments,
+a health page or a client of somebody else's service do not count.
+
+**Mechanism and anti-gaming.** "Writing your own incentive mechanism" explains no
+mechanism, and "rate limit" or "duplicate" in a log is no control. Anti-gaming is judged
+by the names of functions, classes, conditions and errors: it shows that a control exists,
+not that it works.
+
+**`.gitignore`** is read by Git's own rules. `~/.bittensor/` does nothing there, because
+Git does not expand `~`: that is a warning.
 
 **Archived repositories.** An offline audit cannot tell whether a repository is
 archived on its host. Pass `--archived` when you know it: the report puts a
@@ -95,45 +127,45 @@ separately.
 
 ## Entrypoint layouts
 
-`miner.py`/`validator.py` (also plural `miners.py`/`validators.py`, `run_*`,
-`start_*`, a package's `__main__`) are found in the root, `neurons/`, `scripts/`, a
-Python package or `src/`, along with shared dispatchers such as `scripts/neuron.py` or
-`scripts/cli.py` that take a `miner` or `validator` subcommand. A top-level role
-directory (`miner/`, `miners/`, `validator/`, `validators/`) also counts when it holds
-`main.py`, `__main__.py`, `run.py`, `app.py`, `asgi.py`, `wsgi.py` or `server.py`, with or
-without `__init__.py`. A module-level `app = <call>` served by uvicorn counts as an
-entry, and so does a module-level object built by a call that the `__main__` guard uses
-(`app = factory_app()` then `uvicorn.run(app)`).
+A program is found in three ways:
 
-Evidence must be reachable from the actual entry. An empty `main` (only `pass`, a
-docstring or `raise NotImplementedError`) never passes, an uncalled helper whose name
-contains `protocol` is not evidence, and a shared dispatcher must prove each role in
-reachable code (an argparse choice or `add_parser`, a role comparison, or a Miner or
-Validator handler that is referenced): a docstring or a usage line in the README alone does
-not prove dispatch.
+1. **By its name.** `miner.py`/`validator.py` (also `miners.py`, `run_miner.py`,
+   `start_miner.py`, `miner_main.py`) in the root, `neurons/`, `scripts/`, a Python package or
+   `src/`; a role folder (`miner/`, `validators/`) with `main.py`, `run.py`, `cli.py`, `app.py`,
+   `server.py`, `service.py` or `__main__.py`, also one with its own `pyproject.toml`; and a
+   console command of `pyproject.toml` that is named after the role.
+2. **By the command that starts it.** Shell scripts, pm2 files, compose files, Dockerfiles,
+   systemd and supervisor units, Procfiles, Makefiles, justfiles, Taskfiles and the commands
+   in the documentation are read as text, never run. A start that names the role leads to the
+   Python file behind it, whatever that file is called.
+3. **As a shared dispatcher.** `neuron.py`, `cli.py`, `main.py` or `app.py` that takes `miner` or
+   `validator` as a subcommand: argparse, click, typer, a comparison, `match` or a table of
+   handlers. Each role has to be proved in reachable code; a docstring or a usage line is no proof.
 
-The auditor also recognizes a literal handler table called via `routes[role](...)` or
-`routes.get(role)(...)`, literal `match role` cases, and `if role in ("miner",)` branches.
-Both roles must share a selector in one reachable scope. Supported selectors include
-`role`, `args.role`, `command`, `subcommand`, `cmd`, `mode` and `sys.argv[1]`. These forms need
-calls to non-empty functions defined in the same file: a table on its own, a lookup without a
-call or an unused helper provides no evidence. Dispatch nested in `try`/`except`, `with` or a
-plain `if` block is recognized; plainly dead branches (`if False:`, `if 1 == 2:`) are not. Check
-dynamic tables, imported callbacks and guarded patterns by hand.
+**What a pass needs.** From the entry (a `main`, a `__main__` guard, a served app, a command's
+function), reachable code has to use a wallet, the metagraph, an axon or dendrite, the
+protocol or the rewards. An empty `main`, an unused helper with a promising name or a dead branch
+(`if False:`) never passes.
 
-Layouts that the filename rules cannot see can be named with `--entrypoint scripts/cli.py` (one
-file that dispatches both roles), with `--miner-entrypoint PATH[:FUNC]` and
-`--validator-entrypoint PATH[:FUNC]` (separate files, optionally naming the entry function such as
-a click group), or declared in `pyproject.toml` `[project.scripts]` (the target function is then
-the entry). For a monorepo, audit each subnet subproject by passing its path directly (e.g.
-`subnet-auditor apps/my-subnet`). Automatic entry discovery skips subprojects with their own
-`pyproject.toml`; other checks can still span a whole tree. Python package `__main__.py` files can
-be shared dispatchers. Dynamic registration may lack static evidence: check it by hand before
-interpreting a hard fail.
+**What is a warning, not a hard fail.** The report says what was seen and what to look at, when
 
-When no Python entry candidate exists, and the repository is mainly Go, Rust, Java, Kotlin, C# or
-C++ with a native `main`, the entrypoint checks warn (static evidence for code that is not Python is
-not supported) instead of failing hard. A Python subnet with a few native helpers still fails hard.
+- a command starts the role, but its program is an image, a binary or another tool's target;
+- the program is native code (Go, Rust and so on), or it cannot be read far enough here;
+- the documentation says that the role lives in another repository, or that miners hand in an
+  agent, a model or code instead of running a neuron;
+- only a heading ties a command to the role, or a program that nothing names sets the weights;
+- whoever runs the audit says so, with `--miner-entrypoint none` or `--validator-entrypoint none`.
+
+**What stays a hard fail.** No sign at all, a program named after the role that is empty or has
+nothing to do with the subnet, or a documented file that does not exist. The report then says
+where it looked.
+
+A program that these rules cannot see can be named: `--entrypoint scripts/cli.py` for one file that
+dispatches both roles, `--miner-entrypoint PATH[:FUNC]` and `--validator-entrypoint PATH[:FUNC]` for
+separate files, optionally with the entry function. In a repository with several subnets, audit
+each one by its own path (e.g. `subnet-auditor apps/my-subnet`): checks other than these two span the
+whole tree. Imported callbacks and tables built at run time may leave no static evidence: check
+by hand before you read a hard fail as a missing program.
 
 ## Offline fixtures
 
@@ -147,7 +179,7 @@ python3 -m auditor examples/fixtures/complete --threshold 80
 python3 -m auditor examples/fixtures/below --threshold 80 --json
 # 75.00/100, exit 1, hard_fail=false (no tests, no CI)
 python3 -m auditor examples/fixtures/missing-validator --threshold 80 --json
-# 89.81/100, exit 2, hard_fail=true (validator entrypoint missing,
+# 87.82/100, exit 2, hard_fail=true (validator entrypoint missing,
 # even though the score is above the threshold)
 ```
 

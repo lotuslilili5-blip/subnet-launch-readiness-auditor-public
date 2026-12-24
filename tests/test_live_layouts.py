@@ -150,15 +150,22 @@ class LiveLayoutTests(unittest.TestCase):
                 self.assertEqual(check.status, "fail")
                 self.assertTrue(check.hard_fail)
 
-    def test_role_directory_inside_its_own_subproject_is_not_combined(self):
+    def test_a_role_directory_may_be_a_project_of_its_own(self):
+        # Live subnets package their miner and their validator separately. A project
+        # with any other name stays apart, also when it holds a miner/ folder.
         self.role_dirs_only()
-        self.put("miner/pyproject.toml", '[project]\nname = "miner"\n')
         body = "def main():\n    wallet = make()\n    print(wallet)\ndef make():\n    return 1\n"
-        self.put("miner/main.py", body)
+        self.put("other/pyproject.toml", '[project]\nname = "other"\n')
+        self.put("other/miner/main.py", body)
         self.put("validator/main.py", body)
         report = run_audit(self.root)
         self.assertEqual(report.check("validator_entrypoint").status, "pass", to_markdown(report))
         self.assertTrue(report.check("miner_entrypoint").hard_fail)
+        self.put("miner/pyproject.toml", '[project]\nname = "miner"\n')
+        self.put("miner/main.py", body)
+        report = run_audit(self.root)
+        self.assertEqual(report.check("miner_entrypoint").status, "pass", to_markdown(report))
+        self.assertEqual(report.check("miner_entrypoint").evidence[0].path, "miner/main.py")
 
     def test_role_specific_entrypoints_can_be_named_separately(self):
         self.role_dirs_only()

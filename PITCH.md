@@ -37,7 +37,7 @@ into a list for a person or an AI coding tool (`ai` can work through it), and
 `verify` accepts only changes that add no problem.
 
 The same tool audits launch readiness: 20 static checks and a score with file and
-line for each piece of evidence. Audit, scan and task list run as a GitHub Action.
+line for each piece of evidence, tried on 30 public subnet repositories. Audit, scan and task list run as a GitHub Action.
 
 ## Proof
 
@@ -55,7 +55,7 @@ line for each piece of evidence. Audit, scan and task list run as a GitHub Actio
   bittensor 10.5.0 wheel and shows that nothing else is in it but a list of edits
   and our own part. One command repeats the chain proof, one the measurement, one
   the example subnet. CI repeats the chain proof every week with the newest 11.3.
-- **More than 800 unit tests** run on every push, on Linux, macOS and Windows.
+- **More than 1000 unit tests** run on every push, on Linux, macOS and Windows.
 
 ## Who it is for
 

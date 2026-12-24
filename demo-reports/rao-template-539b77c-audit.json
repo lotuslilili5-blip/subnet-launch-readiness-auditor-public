@@ -1,7 +1,7 @@
 {
   "target": "../target",
-  "percent": 75.4,
-  "points": 67.86,
+  "percent": 79.37,
+  "points": 71.43,
   "points_max": 90.0,
   "score_explanation": "percent = points / points_max * 100, where points_max is the scored maximum (Docs 25 + Structure 25 + Tests/CI 20 + Security 20 = 90); 19 scored checks. PASS = 1, WARN = 0.5, FAIL = 0. Each category averages its checks before weighting and rounding to two decimals. Activity is unscored. A hard fail overrides the threshold. Archive status does not change points or the gate.",
   "threshold": 80.0,
@@ -9,8 +9,8 @@
   "hard_fail_reasons": [],
   "exit_code": 1,
   "counts": {
-    "pass": 12,
-    "warn": 6,
+    "pass": 14,
+    "warn": 4,
     "fail": 2
   },
   "archived": true,
@@ -23,7 +23,7 @@
     {
       "id": "docs",
       "title": "Docs",
-      "score": 17.86,
+      "score": 21.43,
       "max": 25,
       "scored": true,
       "hint": null
@@ -58,7 +58,7 @@
       "score": null,
       "max": 10,
       "scored": false,
-      "hint": "Git HEAD is 165 days old (304 commit(s)). Unscored local hint; no network lookup."
+      "hint": "Git HEAD is 167 days old (304 commit(s)). Unscored local hint; no network lookup."
     }
   ],
   "checks": [
@@ -74,7 +74,7 @@
       "evidence": [
         {
           "path": "README.md",
-          "line": 1,
+          "line": 36,
           "message": "description paragraph"
         }
       ]
@@ -83,16 +83,16 @@
       "id": "readme_setup",
       "name": "README setup",
       "category": "docs",
-      "status": "warn",
-      "points": 0.5,
+      "status": "pass",
+      "points": 1.0,
       "scored": true,
       "hard_fail": false,
-      "summary": "Setup heading found without a recognized setup command.",
+      "summary": "README leads to a document with setup instructions.",
       "evidence": [
         {
-          "path": "README.md",
-          "line": 69,
-          "message": "setup heading only"
+          "path": "docs/running_on_staging.md",
+          "line": 112,
+          "message": "setup command"
         }
       ]
     },
@@ -100,16 +100,16 @@
       "id": "readme_miner",
       "name": "README miner",
       "category": "docs",
-      "status": "warn",
-      "points": 0.5,
+      "status": "pass",
+      "points": 1.0,
       "scored": true,
       "hard_fail": false,
-      "summary": "README mentions the miner but shows no run command for it (heading/tree/prose mention is not run documentation).",
+      "summary": "README leads to a document that shows how to run the miner.",
       "evidence": [
         {
-          "path": "README.md",
-          "line": 60,
-          "message": "miner mention"
+          "path": "docs/running_on_staging.md",
+          "line": 301,
+          "message": "documented miner command"
         }
       ]
     },
@@ -117,16 +117,16 @@
       "id": "readme_validator",
       "name": "README validator",
       "category": "docs",
-      "status": "warn",
-      "points": 0.5,
+      "status": "pass",
+      "points": 1.0,
       "scored": true,
       "hard_fail": false,
-      "summary": "README mentions the validator but shows no run command for it (heading/tree/prose mention is not run documentation).",
+      "summary": "README leads to a document that shows how to run the validator.",
       "evidence": [
         {
-          "path": "README.md",
-          "line": 61,
-          "message": "validator mention"
+          "path": "docs/running_on_staging.md",
+          "line": 307,
+          "message": "documented validator command"
         }
       ]
     },
@@ -172,17 +172,17 @@
       "points": 0.5,
       "scored": true,
       "hard_fail": false,
-      "summary": "At least one documentation link is a placeholder or points at a relative target missing on disk. External links were not fetched.",
+      "summary": "Documentation links that lead nowhere (a placeholder, or a file that is not there): 2 of 58. External links were not fetched.",
       "evidence": [
         {
           "path": "contrib/CONTRIBUTING.md",
           "line": 75,
-          "message": "broken relative link (missing contrib/TESTING.md): ./TESTING.md"
+          "message": "broken relative link (missing contrib/TESTING.md)"
         },
         {
           "path": "contrib/CONTRIBUTING.md",
           "line": 200,
-          "message": "broken relative link (missing contrib/DEBUGGING.md): ./DEBUGGING.md"
+          "message": "broken relative link (missing contrib/DEBUGGING.md)"
         }
       ]
     },
@@ -225,7 +225,7 @@
         },
         {
           "path": "template/base/validator.py",
-          "line": 56,
+          "line": 62,
           "message": "used imported module references axon, dendrite, metagraph, reward, wallet"
         }
       ]
@@ -238,7 +238,7 @@
       "points": 1.0,
       "scored": true,
       "hard_fail": false,
-      "summary": "Protocol surface found (Synapse, HTTP/API, schema, btauth/1 signed requests via bittensor.http_auth or hotkey-signed headers, or wire-format definitions in a protocol module).",
+      "summary": "Protocol found: a Synapse class.",
       "evidence": [
         {
           "path": "template/protocol.py",
@@ -258,9 +258,9 @@
       "summary": "Reward or scoring function found.",
       "evidence": [
         {
-          "path": "template/base/validator.py",
-          "line": 319,
-          "message": "function update_scores"
+          "path": "template/validator/reward.py",
+          "line": 24,
+          "message": "function reward"
         }
       ]
     },
@@ -302,16 +302,16 @@
       "id": "mechanism_docs",
       "name": "Mechanism docs",
       "category": "docs",
-      "status": "pass",
-      "points": 1.0,
+      "status": "warn",
+      "points": 0.5,
       "scored": true,
       "hard_fail": false,
-      "summary": "Mechanism or incentive section explains the scoring design.",
+      "summary": "Mechanism is mentioned without a full explanation.",
       "evidence": [
         {
           "path": "README.md",
-          "line": 88,
-          "message": "mechanism section"
+          "line": 28,
+          "message": "documentation mention"
         }
       ]
     },
@@ -343,8 +343,8 @@
       "summary": "Validator calls set_weights.",
       "evidence": [
         {
-          "path": "template/base/neuron.py",
-          "line": 130,
+          "path": "template/base/validator.py",
+          "line": 272,
           "message": "set_weights call"
         }
       ]
@@ -360,9 +360,9 @@
       "summary": "Deployment configuration names a NetUID value or environment variable.",
       "evidence": [
         {
-          "path": "README.md",
-          "line": 156,
-          "message": "NetUID value or environment reference"
+          "path": "docs/running_on_mainnet.md",
+          "line": 135,
+          "message": "NetUID 1"
         }
       ]
     },
@@ -408,12 +408,12 @@
       "points": 0.5,
       "scored": false,
       "hard_fail": false,
-      "summary": "Git HEAD is 165 days old (304 commit(s)). Unscored local hint; no network lookup.",
+      "summary": "Git HEAD is 167 days old (304 commit(s)). Unscored local hint; no network lookup.",
       "evidence": [
         {
           "path": ".",
           "line": 0,
-          "message": "git HEAD age 165 days"
+          "message": "git HEAD age 167 days"
         }
       ]
     }

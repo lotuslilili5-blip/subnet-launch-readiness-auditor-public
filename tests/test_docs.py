@@ -75,6 +75,17 @@ class DocsTests(unittest.TestCase):
                 self.assertIn(total, _flat(text))
                 self.assertIn(f"{counts['known difference']} known", _flat(text))
 
+    def test_readme_quotes_the_audits_as_they_ran(self):
+        page = _text(ROOT / "demo-reports" / "real-audits.md")
+        audits = re.findall(r"^\| \[([\w.-]+/[\w.-]+)\]\S+ \((SN\d+)\) \| `[0-9a-f]{40}` \| ([\d.]+) \|", page, re.M)
+        self.assertEqual(len(audits), 3)
+        for name, subnet, score in audits:
+            with self.subTest(name):
+                self.assertIn(f"| {name} ({subnet}) | {score} |", self.readme)
+        template = json.loads(_text(ROOT / "demo-reports" / "rao-template-539b77c-audit.json"))
+        self.assertIn(f"# {template['percent']:.2f}, exit={template['exit_code']}, hard_fail=false", self.readme)
+        self.assertIn(f"**{template['percent']:.2f}/100**", _text(ROOT / "demo-reports" / "README.md"))
+
     def test_action_usage_is_pinned(self):
         self.assertEqual(_pin_problems(self.readme), [])
 

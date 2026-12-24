@@ -5,6 +5,7 @@
 | [chain-proof.md](chain-proof.md) / [.json](chain-proof.json) | The adapter against bittensor 10.5.0 on the official local chain: every read, write and message twice, compared ([how it works](../examples/chain-proof/README.md)) |
 | [real-subnets.md](real-subnets.md) / [.json](real-subnets.json) | Nine public subnet repositories at pinned commits, migrated in both ways, with the counts of each. `python3 examples/real-subnets/measure.py WORKDIR` fetches the same commits and reproduces them |
 | [v11-migration-rao-template-539b77c.md](v11-migration-rao-template-539b77c.md) | The archived subnet template, migrated in both ways: every command's own report |
+| [real-audits.md](real-audits.md) | The launch readiness audit of three real subnet repositories, and how often it was wrong on 30 |
 | [rao-template-539b77c-audit.md](rao-template-539b77c-audit.md) / [.json](rao-template-539b77c-audit.json) | The launch readiness audit of the same template, described below |
 | [ci-crossrepo-check.md](ci-crossrepo-check.md) | The GitHub Action, and a copy of `examples/github-action.yml`, used from another repository |
 | [historical/](historical/README.md) | Reports of an early revision. They are not current results and have not been re-verified |
@@ -19,11 +20,11 @@ An example subnet, migrated to the end in both ways, is in
 | Auditor | this repository, at the commit that the [README's judge section](../README.md#judge-quick-reproduction-pinned) names |
 | Target | `RaoFoundation/bittensor-subnet-template` @ `539b77c30d60dea236ab1c48a3bde7f495caf516` (last commit adds the deprecation and archive notice) |
 | Threshold | 80, with `--archived` |
-| Score | **75.40/100** (67.86/90): Docs 17.86, Structure 25.00, Tests/CI 15.00, Security 10.00; 12 pass / 6 warn / 2 fail |
+| Score | **79.37/100** (71.43/90): Docs 21.43, Structure 25.00, Tests/CI 15.00, Security 10.00; 14 pass / 4 warn / 2 fail |
 | Exit code | **1** (below threshold) |
 | `hard_fail` | **false** (no hard-fail reasons) |
 
-The report was made on 2026-12-23. Python 3.11.18 and 3.13.18 give the same one.
+The report was made on 2026-12-24. Python 3.11.18 and 3.13.18 give the same one.
 
 ### Re-run
 
@@ -31,14 +32,14 @@ Use two sibling directories, as in the README's judge section:
 
 ```bash
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 930ce61a715b723e49f3495e89c9fe406e4aef8f
+git -C auditor-tool checkout <commit SHA>
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
 python3 -m auditor ../target --threshold 80 --archived; echo "exit=$?"
-# 75.40/100, exit=1
+# 79.37/100, exit=1
 python3 -m auditor ../target --threshold 80 --archived --json
-# "percent": 75.4, "exit_code": 1, "hard_fail": false
+# "percent": 79.37, "exit_code": 1, "hard_fail": false
 ```
 
 The only line that changes from day to day is the unscored Activity hint

@@ -52,10 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--miner-entrypoint", metavar="PATH[:FUNC]",
                    help="miner entry file inside the target repo, optionally "
                         "with the entry function (e.g. miners/cli.py:cli), "
-                        "when the miner and validator start from separate files")
+                        "when the miner and validator start from separate files; "
+                        "'none' if this repository holds no miner program by design "
+                        "(a warning instead of a hard fail)")
     p.add_argument("--validator-entrypoint", metavar="PATH[:FUNC]",
                    help="validator entry file inside the target repo, "
-                        "optionally with the entry function")
+                        "optionally with the entry function; or 'none'")
     try:
         a = p.parse_args(args)
         if is_url(a.path):

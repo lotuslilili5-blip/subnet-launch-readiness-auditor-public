@@ -15,5 +15,5 @@ Shared limits of every report here:
 
 | File | Target as recorded | Recorded result (threshold 70) | Status |
 |---|---|---|---|
-| `bittensor-subnet-template.{md,json}` | RaoFoundation/bittensor-subnet-template, run with `--archived` | 77.38/100, exit 0, 13/5/2 | **Superseded.** The current auditor gives 75.40, 12/6/2 on commit `539b77c` (only `readme_setup` changed from pass to warn). Current report: [../rao-template-539b77c-audit.md](../rao-template-539b77c-audit.md) |
+| `bittensor-subnet-template.{md,json}` | RaoFoundation/bittensor-subnet-template, run with `--archived` | 77.38/100, exit 0, 13/5/2 | **Superseded.** The current auditor gives 79.37, 14/4/2 on commit `539b77c`. Current report: [../rao-template-539b77c-audit.md](../rao-template-539b77c-audit.md) |
 | `subnet-template.{md,json}` | subnet-template (named as latent-to/subnet-template in an earlier summary) | 58.40/100, exit 1, 12/3/5 | Historical, not re-verified |
