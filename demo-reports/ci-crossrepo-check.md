@@ -1,19 +1,19 @@
 # The GitHub Action used from another repository
 
-On 2026-12-23 a workflow in a separate repository (a private one, owned by
+On 2026-12-24 a workflow in a separate repository (a private one, owned by
 the same account) used the action and the copied-workflow example of
 `lotuslilili5-blip/subnet-launch-readiness-auditor-public`, both pinned to
-commit `930ce61a715b723e49f3495e89c9fe406e4aef8f`, on the archived subnet
+commit `6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e`, on the archived subnet
 template, `RaoFoundation/bittensor-subnet-template` at
-`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 51359616693,
+`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 51576983309,
 on `ubuntu-latest` and triggered by a push, passed both of its jobs. The
 run's log is not public, because that repository is not; the workflow is
 below, so that the same check can be run from any repository.
 
 | Job and step | What happened |
 |---|---|
-| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f` |
-| `audit`, with `fail: "false"` | output `exit-code` 1; the report says `Static gate: below threshold 80.00 (exit 1) — 75.40/100`; the step passed |
+| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e` |
+| `audit`, with `fail: "false"` | output `exit-code` 1; the report says `Static gate: below threshold 80.00 (exit 1) — 79.37/100`; the step passed |
 | `migrate-tasks`, with `fail: "false"` | output `exit-code` 1 and a non-empty `migration_tasks.json`; the step passed |
 | `migrate-scan`, with `fail` left at `true` | exit 1 failed the step, as it should (the job allows it with `continue-on-error`); 10 findings were annotated, with the notice "254 more findings are in the report but not annotated" |
 | `action`: the check step | every value above as expected, and the template's checkout unchanged (`git status --porcelain` empty) |
@@ -24,7 +24,7 @@ The action ran with the Python that `actions/setup-python` set up for it
 checked in the CI job `action-self-test`, not in this run.
 
 What this does not show: other runners than `ubuntu-latest`, a repository of
-another account, or the gate passing (the template scores 75.40, below 80).
+another account, or the gate passing (the template scores 79.37, below 80).
 
 ## The workflow
 
@@ -51,20 +51,20 @@ jobs:
           ref: 539b77c30d60dea236ab1c48a3bde7f495caf516
           path: subnet
       - id: audit
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
         with:
           command: audit
           path: subnet
           fail: "false"
       - id: tasks
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
         with:
           command: migrate-tasks
           path: subnet
           fail: "false"
       - id: scan
         continue-on-error: true
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@930ce61a715b723e49f3495e89c9fe406e4aef8f
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
         with:
           command: migrate-scan
           path: subnet
@@ -99,7 +99,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: lotuslilili5-blip/subnet-launch-readiness-auditor-public
-          ref: 930ce61a715b723e49f3495e89c9fe406e4aef8f
+          ref: 6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
           path: auditor-tool
       - uses: actions/setup-python@v7
         with:
