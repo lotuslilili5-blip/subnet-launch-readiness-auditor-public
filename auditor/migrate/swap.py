@@ -1,8 +1,9 @@
 """Let a file take bittensor 10's names from the adapter: only its import statements change.
 
+In a test, so do the paths at which it replaces a name: ``patch("bittensor.logging.info")``.
 Every planned file is compiled and scanned again. It stays as it is, with the reason, unless
-nothing but imports changed, each name is bound in the same scope as before, every import finds
-its copy of the adapter, and no finding came up that was not there. Nothing here writes to disk.
+nothing else changed, each name is bound in the same scope as before, every import finds its
+copy of the adapter, and no finding came up that was not there. Nothing here writes to disk.
 """
 
 from __future__ import annotations
@@ -20,8 +21,9 @@ from .adapted import Copies
 from .edits import Edit, Source, apply_edits
 from .notes import V10_ONLY_PACKAGES, type_checking
 from .placement import Home
+from .programs import EITHER
 from .rewrite import NOT_UTF8, Change, FilePlan
-from .scan import Finding, Sdk, SourceScan, _identity, scan_source
+from .scan import _REPLACERS, Finding, Sdk, SourceScan, _identity, scan_source
 
 NOTHING = "it takes none of the names that the adapter has"
 STAR = "a star import hides which names of bittensor it uses"
@@ -37,6 +39,7 @@ _PACKAGES = (*_SDK, "async_substrate_interface")
 _MENTIONS = re.compile(r"\b(?:bittensor|bittensor_wallet|async_substrate_interface)\b")
 _FROM = re.compile(r"from(?:\s|\\)+([\w.]+(?:(?:\s|\\)*\.(?:\s|\\)*\w+)*)")
 _REST = re.compile(r"[ \t\f]*(?:#[^\r\n]*)?(?:\r\n|\r|\n)?\Z")
+_PATH = re.compile(r"""([rRuU]?(["']))bittensor(\.[\w.]+\2)\Z""")  # in one piece
 _WIDTH = 100
 
 
@@ -84,31 +87,43 @@ def carried(sdk: Sdk, path: str) -> str | None:
     return name if same else None
 
 
-def swap_imports(sdk: Sdk, rel: str, data: bytes, home: Home, copies: Copies, before: SourceScan) -> Swap:
+def swap_imports(
+    sdk: Sdk, rel: str, data: bytes, home: Home | None, copies: Copies, before: SourceScan, called: str = ""
+) -> Swap:
     """Let the file ``rel`` import the adapter from ``home``.
 
-    ``before`` is the scan of the file as it is, ``copies`` are those that will be there.
+    ``before`` is the scan of the file as it is, ``copies`` are those that will be there. ``called`` is the
+    adapter's full name in this file: with it, names are replaced there and not in the installed package.
+    Without a ``home`` nothing but that changes.
     """
     left = FilePlan(rel, data, None, (), (), (), ())
     try:
         source = Source.from_bytes(data)
     except UnicodeDecodeError:
         return Swap(left, NOT_UTF8)
-    reason = why_not(sdk, before, source.text)
+    reason = why_not(sdk, before, source.text) if home is not None else ""
     if reason:
         return Swap(left, reason)
     tree = _parse(source.text)
+    paths = {path: called + path.removeprefix("bittensor") for path in _replaced(tree)} if called else {}
     try:
-        statements = _sdk_imports(sdk, tree)
-        edits, changes = _Writer(source, tree, home).write(statements)
-        text = apply_edits(source.text, edits)
+        edits, changes = [], ()
+        if home is not None:
+            edits, changes = _Writer(source, tree, home).write(_sdk_imports(sdk, tree))
+        more = _rename(source, tree, paths)
+        if not (edits or more):
+            return Swap(left, NOTHING)
+        text = apply_edits(source.text, [*edits, *more])
         after = scan_source(sdk, rel, text, copies)
-        problem = _problem(tree, text, before, after)
+        problem = _problem(tree, text, before, after, paths)
         if problem:
             raise _Left(FAILED.format(detail=problem))
     except _Left as reason:
         return Swap(left, str(reason))
-    gone = _gone(tree, before.findings, _parse(text), after.findings)
+    changes += tuple(
+        Change("", source.line_of(e.start), source.text[e.start : e.end], e.text, "") for e in more
+    )
+    gone = _gone(tree, before.findings, _parse(text), after.findings, paths)
     return Swap(FilePlan(rel, data, source.to_bytes(text), gone, changes, (), ()), after=after)
 
 
@@ -118,15 +133,52 @@ def why_not(sdk: Sdk, scan: SourceScan, text: str) -> str:
         return "it does not parse"
     if not _MENTIONS.search(text):
         return NOTHING
+    tree = _parse(text)
     try:
-        if not _sdk_imports(sdk, _parse(text)):
+        if not _sdk_imports(sdk, tree):
             return NOTHING
     except _Left as reason:
         return str(reason)
-    if scan.newer:
+    if scan.newer and not _hands_on(sdk, scan, tree):
         name, line = min(scan.newer.items(), key=lambda item: item[1])
         return NEWER.format(name=name, line=line)
     return ""
+
+
+def _hands_on(sdk: Sdk, scan: SourceScan, tree: ast.Module) -> bool:
+    """Whether the file has code for 10 only, and all it takes from 11 are names the adapter hands on.
+
+    That is what `bittensor` itself has under a name of its own, as `bt.Client`. A file that may
+    choose between the releases by such a name works as it is.
+    """
+    return (
+        any(finding.rule not in EITHER for finding in scan.findings)
+        and all(
+            sdk.r11(f"bittensor.{name}") is not None and adapter.resolve([name.partition(".")[0]]) is None
+            for name in scan.newer
+        )
+        and _chosen_by(tree).isdisjoint(name.partition(".")[0] for name in scan.newer)
+    )
+
+
+def _chosen_by(tree: ast.Module) -> set[str]:
+    """Names whose absence the code may notice: given as text, imported one by one, or tried."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.add(node.value)
+        elif isinstance(node, ast.ImportFrom):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, (ast.Try, ast.TryStar)):
+            kinds = [kind for handler in node.handlers if handler.type for kind in ast.walk(handler.type)]
+            if _named(kinds, {"AttributeError"}) is not None:
+                found.update(
+                    inside.attr
+                    for one in node.body
+                    for inside in ast.walk(one)
+                    if isinstance(inside, ast.Attribute)
+                )
+    return found
 
 
 def _sdk_imports(sdk: Sdk, tree: ast.Module) -> list[_Statement]:
@@ -169,6 +221,31 @@ def _sdk_imports(sdk: Sdk, tree: ast.Module) -> list[_Statement]:
         if taken or direct:
             found.append(_Statement(node, tuple(taken), tuple(direct), tuple(kept)))
     return sorted(found, key=lambda one: (one.node.lineno, one.node.col_offset))
+
+
+def _replaced(tree: ast.Module) -> list[str]:
+    """The paths at which the file replaces what the adapter has too: ``patch("bittensor.logging.info")``.
+
+    Only names of `bittensor` itself: code sees nothing of a change in one of its modules
+    when it took the name from another.
+    """
+    found = []
+    for node in _paths(tree):
+        parts = node.value.split(".")
+        first = adapter.resolve(parts[1:2]) if parts[0] == "bittensor" and len(parts) > 1 else None
+        if first is not None and first.kind != "module" and adapter.resolve(parts[1:]) is not None:
+            found.append(node.value)
+    return found
+
+
+def _paths(tree: ast.Module) -> Iterator[ast.Constant]:
+    """The texts that name what is to be replaced."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and node.args:
+            first, func = node.args[0], node.func
+            name = getattr(func, "attr", "") or getattr(func, "id", "")
+            if name in _REPLACERS and isinstance(first, ast.Constant) and isinstance(first.value, str):
+                yield first
 
 
 def _elsewhere(sdk: Sdk, path: str, local: str) -> str:
@@ -298,6 +375,19 @@ class _Writer:
         return Edit(place, place, moved)
 
 
+def _rename(source: Source, tree: ast.Module, paths: dict[str, str]) -> list[Edit]:
+    """The edits that give the texts among ``paths`` their new path."""
+    edits = []
+    for node in _paths(tree) if paths else ():
+        start = source.offset(node.lineno, node.col_offset)
+        end = source.offset(node.end_lineno or node.lineno, node.end_col_offset or 0)
+        written = _PATH.match(source.text[start:end])
+        if node.value in paths and written is not None:
+            called = paths[node.value].removesuffix(node.value.removeprefix("bittensor"))
+            edits.append(Edit(start, end, written.group(1) + called + written.group(3)))
+    return sorted(edits, key=lambda edit: edit.start)
+
+
 def _aliased(name: str, local: str | None) -> str:
     return name if local is None or local == name else f"{name} as {local}"
 
@@ -348,7 +438,9 @@ def _parse(text: str) -> ast.Module:
         return ast.parse(text)
 
 
-def _problem(tree: ast.Module, text: str, before: SourceScan, after: SourceScan) -> str:
+def _problem(
+    tree: ast.Module, text: str, before: SourceScan, after: SourceScan, paths: dict[str, str]
+) -> str:
     """Why the changed text is not safe; "" when it is."""
     try:
         with warnings.catch_warnings():
@@ -361,9 +453,9 @@ def _problem(tree: ast.Module, text: str, before: SourceScan, after: SourceScan)
         return after.problems[0].message
     if Counter(_bound(tree)) != Counter(_bound(changed)):
         return "an import binds another name than before"
-    if not _same(tree, changed):
+    if not _same(tree, changed, paths):
         return "more than its imports changed"
-    new = _gone(changed, after.findings, tree, before.findings)
+    new = _gone(changed, after.findings, tree, before.findings, paths)
     return f"line {new[0].line} would have a new finding: {new[0].message}" if new else ""
 
 
@@ -378,45 +470,50 @@ def _bound(node: ast.AST, scope: tuple[str, ...] = ()) -> Iterator[tuple[tuple[s
             yield from _bound(child, (*scope, child.name) if hasattr(child, "name") else scope)
 
 
-def _same(one: object, two: object) -> bool:
-    """Whether two syntax trees are equal apart from their import statements."""
+def _same(one: object, two: object, paths: dict[str, str]) -> bool:
+    """Whether two syntax trees are equal apart from their import statements, and ``paths`` with a new path."""
     if type(one) is not type(two):
         return False
     if isinstance(one, ast.AST):
-        return all(_same(getattr(one, name, None), getattr(two, name, None)) for name in one._fields)
+        return all(_same(getattr(one, name, None), getattr(two, name, None), paths) for name in one._fields)
     if isinstance(one, list) and isinstance(two, list):
         first, second = (
             [node for node in nodes if not isinstance(node, (ast.Import, ast.ImportFrom))]
             for nodes in (one, two)
         )
-        return len(first) == len(second) and all(map(_same, first, second))
-    return one == two
+        return len(first) == len(second) and all(_same(a, b, paths) for a, b in zip(first, second))
+    return one == two or isinstance(one, str) and paths.get(one) == two
 
 
-def _places(tree: ast.Module, findings: Iterable[Finding]) -> Counter[tuple[str, int]]:
-    """Where the findings are, by the text of their line; those on imports, which change, only by number."""
-    lines = {line for line, _end in _import_lines(tree)}
+def _places(tree: ast.Module, findings: Iterable[Finding], paths: dict[str, str]) -> Counter[tuple[str, int]]:
+    """Where the findings are, by the text of their line; those on lines that change, only by number."""
+    lines = _lines(tree, paths)
     return Counter(
-        ("import", 0) if finding.line in lines else (finding.code, finding.col) for finding in findings
+        ("changed", 0) if finding.line in lines else (finding.code, finding.col) for finding in findings
     )
 
 
-def _import_lines(tree: ast.Module) -> Iterator[tuple[int, int]]:
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            for line in range(node.lineno, (node.end_lineno or node.lineno) + 1):
-                yield line, node.end_lineno or node.lineno
+def _lines(tree: ast.Module, paths: dict[str, str]) -> set[int]:
+    """The lines that the change touches: of imports, and of ``paths``, before it or after."""
+    texts = {*paths, *paths.values()}
+    changed = [node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
+    changed += [node for node in _paths(tree) if node.value in texts]
+    return {line for node in changed for line in range(node.lineno, (node.end_lineno or node.lineno) + 1)}
 
 
 def _gone(
-    old: ast.Module, before: Iterable[Finding], new: ast.Module, after: Iterable[Finding]
+    old: ast.Module,
+    before: Iterable[Finding],
+    new: ast.Module,
+    after: Iterable[Finding],
+    paths: dict[str, str],
 ) -> tuple[Finding, ...]:
     """The findings of ``before``, in the tree ``old``, that are not among ``after``, in the tree ``new``."""
-    left = _places(new, after)
-    lines = {line for line, _end in _import_lines(old)}
+    left = _places(new, after, paths)
+    lines = _lines(old, paths)
     gone = []
     for finding in before:
-        key = ("import", 0) if finding.line in lines else (finding.code, finding.col)
+        key = ("changed", 0) if finding.line in lines else (finding.code, finding.col)
         if left[key]:
             left[key] -= 1
         else:

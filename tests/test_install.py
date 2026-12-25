@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 import auditor
+from auditor import mcp
 from auditor.__main__ import main
 from auditor.invocation import quoted
 from auditor.migrate.scaffold import plan_scaffold
@@ -63,11 +65,49 @@ def printed(encoding: str, *arguments: object) -> str:
     return out.buffer.getvalue().decode(encoding)
 
 
+class HookTests(unittest.TestCase):
+    """What `pre-commit` finds in this repository: it installs the package and starts the entry."""
+
+    def hooks(self) -> dict[str, list[str]]:
+        text = (ROOT / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")
+        found = {}
+        for hook in re.split(r"^- ", text, flags=re.M)[1:]:
+            fields = dict(re.findall(r"^\s*(\w+): (.+)$", hook, flags=re.M))
+            self.assertEqual((fields["language"], fields["pass_filenames"]), ("python", "false"))
+            found[fields["id"]] = shlex.split(fields["entry"]) + json.loads(fields.get("args", "[]"))
+        return found
+
+    def outcome(self, hook: str, files: dict[str, str]) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                Path(tmp, name).write_text(text, encoding="utf-8")
+            command, *argv = self.hooks()[hook]
+            self.assertEqual(command, NAME)
+            out = io.StringIO()
+            with contextlib.chdir(tmp), contextlib.redirect_stdout(out):
+                return main(argv), out.getvalue()
+
+    def test_a_commit_that_calls_what_11_lacks_is_stopped(self) -> None:
+        old = "import bittensor as bt\nprint(bt.Subtensor().get_current_block())\n"
+        code, out = self.outcome("bittensor-11", {"miner.py": old})
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("miner.py:2:7: A-BLOCK "), out)
+        self.assertEqual(self.outcome("bittensor-11", {"miner.py": old.replace("get_current_block()", "block")})[0], 0)
+
+    def test_the_audit_is_a_gate_at_80(self) -> None:
+        code, out = self.outcome("launch-readiness", {"README.md": "# A subnet\n"})
+        self.assertEqual(code, 2)
+        self.assertIn("Static gate: HARD FAIL", out)
+        self.assertEqual(self.hooks()["launch-readiness"][-2:], ["--threshold", "80"])
+
+
 class PackageTests(unittest.TestCase):
-    def test_the_command_starts_the_tool(self) -> None:
-        self.assertEqual(PROJECT["project"]["scripts"], {NAME: "auditor.__main__:main"})
-        module, _, function = PROJECT["project"]["scripts"][NAME].partition(":")
-        self.assertIs(getattr(importlib.import_module(module), function), main)
+    def test_the_commands_start_the_tool_and_its_server(self) -> None:
+        scripts = PROJECT["project"]["scripts"]
+        self.assertEqual(scripts, {NAME: "auditor.__main__:main", mcp.COMMAND: "auditor.mcp:main"})
+        for command, start in ((NAME, main), (mcp.COMMAND, mcp.main)):
+            module, _, function = scripts[command].partition(":")
+            self.assertIs(getattr(importlib.import_module(module), function), start)
 
     def test_it_brings_no_other_package(self) -> None:
         self.assertEqual(PROJECT["project"]["dependencies"], [])

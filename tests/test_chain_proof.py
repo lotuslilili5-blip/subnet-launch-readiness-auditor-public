@@ -8,12 +8,14 @@ from __future__ import annotations
 import asyncio
 import http.server
 import importlib
+import itertools
 import json
 import math
 import re
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -263,13 +265,16 @@ class NoAnswerTests(unittest.TestCase):
         for kind in ("TimeoutError", "ConnectionClosedError", "ConnectionRefusedError", "MaxRetriesExceeded"):
             raised = {"raised": kind, "text": "words"}
             returned = {"success": False, "message": "words", "error": [kind, "words"]}
-            for lost in (raised, returned):
+            for lost in (raised, returned, {"all": [{"success": True}, returned]}):
                 with self.subTest(lost=lost):
                     self.assertEqual(judge("weights, async", "one neuron", lost, lost).status, "not compared")
         for refused in (
             {"raised": "SubstrateRequestException", "text": "Invalid Transaction"},
             {"success": False, "message": "exceeds the rate limit", "error": ["dict", "{}"]},
             {"success": True, "message": "Success", "error": ["NoneType", "None"]},
+            {"is_success": True, "error": None},  # a receipt
+            {"is_success": False, "error": {"name": "FundsUnavailable"}},
+            {"bytes": "0x0503"},  # a call that was only built
         ):
             with self.subTest(refused=refused):
                 self.assertEqual(judge("weights, async", "one neuron", refused, refused).status, "same")
@@ -287,6 +292,154 @@ class NoAnswerTests(unittest.TestCase):
         self.assertEqual(judge("address of the miner on the chain", {"ip": 1}, {"ip": 1}).status, "same")
         self.assertEqual(judge("address of the miner on the chain", {"ip": 1}, {"ip": 2}).status, "different")
         self.assertEqual(judge("address of the miner on the chain", {}, {}).status, "different")
+
+
+class PaymentTests(unittest.TestCase):
+    """Payments are compared to the last unit of money, with accounts that only one side uses."""
+
+    ME, YOU, OTHER = ("5" + letter * 47 for letter in "ABC")
+
+    def key(self, address: str, byte: int) -> SimpleNamespace:
+        return SimpleNamespace(ss58_address=address, public_key=bytes([byte]) * 32)
+
+    def payer(self, subtensor: object = None) -> object:
+        names = SimpleNamespace(
+            Wallet=lambda name, **_: SimpleNamespace(
+                coldkeypub=self.key(self.ME, 1), hotkey=self.key(self.YOU, 2)
+            )
+        )
+        return script("payments").Payer(names, subtensor, "wallets", "v10", "async", "transfers")
+
+    def test_all_begin_with_the_same_money_in_accounts_of_their_own(self) -> None:
+        common = script("common")
+        accounts = common.purses()
+        self.assertEqual(len(accounts), len(common.PURSES) * 4)
+        for role, money in common.PURSES.items():
+            mine = {common.account(role, side, client) for side in common.SIDES for client in common.CLIENTS}
+            self.assertEqual((len(mine), {accounts[name] for name in mine}), (4, {money}))
+        self.assertLess(common.PURSES["poor"] * 10**9, common.PRICE)
+
+    def test_a_name_stands_for_every_address(self) -> None:
+        payer = self.payer()
+        payer.purse("payer")
+        answer = {"from": self.ME, "to": ["0x" + "02" * 32, self.OTHER], "text": f"{self.ME} paid 5", "n": 5}
+        self.assertEqual(
+            payer.named(answer),
+            {"from": "<payer>", "to": ["<payer's hotkey>", "<somebody>"], "text": "<payer> paid 5", "n": 5},
+        )
+        # A node gives each question another number, which no answer has to be the same in.
+        said = "Subscription 0x41517fe19b9c7420b0b971c6adde1e44 dropped"
+        self.assertEqual(payer.named({"error": said}), {"error": "Subscription <number> dropped"})
+
+    def test_nobody_is_paid_by_two_groups(self) -> None:
+        """What an address holds would else depend on which of them came first."""
+        payments, common, uris = script("payments"), script("common"), []
+
+        def key(uri: str) -> SimpleNamespace:
+            uris.append(uri)
+            return self.key(uri, len(uris))
+
+        names = SimpleNamespace(Keypair=SimpleNamespace(create_from_uri=key))
+        for side, client, group in itertools.product(common.SIDES, common.CLIENTS, payments.GROUPS):
+            payments.Payer(names, None, "wallets", side, client, group).somebody("first")
+        self.assertEqual((len(uris), len(set(uris))), (16, 16))
+
+    def test_events_are_in_the_same_order_whatever_the_addresses_are(self) -> None:
+        node = SimpleNamespace(get_block_number=lambda block_hash: 77)
+        found = []
+        for payer_is, other_is in ((self.ME, self.YOU), (self.YOU, self.ME)):
+            payer = self.payer(SimpleNamespace(substrate=node))
+            payer.people = {payer_is: "<payer>", other_is: "<receiver>"}
+            deposits = [{"who": payer_is, "amount": 5}, {"who": other_is, "amount": 5}]
+
+            async def events(deposits: list = deposits) -> list:
+                return [
+                    {"module_id": "Balances", "event_id": "Deposit", "attributes": one} for one in deposits
+                ]
+
+            found.append(asyncio.run(payer.receipt(self.receipt(triggered_events=events())))["events"])
+        self.assertEqual([one["who"] for _, one in found[0]], ["<payer>", "<receiver>"])
+        self.assertEqual(*found)
+
+    def receipt(self, **more: object) -> SimpleNamespace:
+        async def later(value: object) -> object:
+            return value
+
+        events = [
+            ("SubtensorModule", "NeuronRegistered", [5, 7, self.YOU]),
+            ("Balances", "Withdraw", {"who": self.ME, "amount": 5}),
+        ]
+        fields = {
+            "triggered_events": later(
+                [{"event": {"module_id": m, "event_id": e, "attributes": a}} for m, e, a in events]
+            ),
+            "is_success": later(True),
+            "error_message": later(None),
+            "total_fee_amount": later(5),
+            "extrinsic_idx": later(3),
+            "get_extrinsic_identifier": lambda: later("77-3"),
+            "extrinsic_hash": "0x" + "ab" * 32,
+            "block_hash": "0x" + "cd" * 32,
+            "finalized": False,
+        }
+        return SimpleNamespace(**{**fields, **more})
+
+    def test_a_receipt_shows_where_the_money_went(self) -> None:
+        node = SimpleNamespace(get_block_number=lambda block_hash: {"0x" + "cd" * 32: 77}[block_hash])
+        payer = self.payer(SimpleNamespace(substrate=node))
+        payer.purse("payer")
+        found = asyncio.run(payer.receipt(self.receipt()))
+        self.assertEqual(
+            found["events"],
+            [
+                ["Balances.Withdraw", {"who": "<payer>", "amount": 5}],
+                # Numbers of neurons are given in turn, so they are not the same for both sides.
+                ["SubtensorModule.NeuronRegistered", None],
+            ],
+        )
+        self.assertEqual((found["fee"], found["finalized"], found["identifier"]), (5, False, True))
+
+        async def wrong() -> str:
+            return "78-3"
+
+        found = asyncio.run(payer.receipt(self.receipt(get_extrinsic_identifier=wrong)))
+        self.assertFalse(found["identifier"])
+
+    def test_one_unit_of_money_is_a_difference(self) -> None:
+        judge = script("payments").judge_payment
+        one = {"success": True, "message": "Success", "on the chain": [{"data": {"free": 10**9}}]}
+        two = {**one, "on the chain": [{"data": {"free": 10**9 - 1}}]}
+        self.assertEqual(judge("transfers, async", "one TAO", one, one).status, "same")
+        row = judge("transfers, async", "one TAO", one, two)
+        self.assertEqual((row.part, row.status), ("payments", "different"))
+
+    def test_bittensor_10_pays_first_and_each_group_with_both_clients(self) -> None:
+        payments, common = script("payments"), script("common")
+        log = []
+
+        class Child:
+            def __init__(self, python: str, _script: Path, *args: object) -> None:
+                self.key = (python, *args[1:4])
+                log.append(("start", self.key))
+
+            def result(self, timeout: float) -> dict:
+                time.sleep(0.02)
+                log.append(("end", self.key))
+                return {"one": {"success": True}, "two": {"success": self.key[0] == "a"}}
+
+        with mock.patch.object(payments, "Child", Child):
+            rows = payments.run({"v10": "a", "v11": "b"}, Path("wallets"), "ws://node")
+        started = [key for what, key in log if what == "start"]
+        asked = {(client, group) for _, _, client, group in started}
+        self.assertEqual(asked, {(client, group) for client in common.CLIENTS for group in payments.GROUPS})
+        for client, group in asked:
+            first, second = ("a", "v10", client, group), ("b", "v11", client, group)
+            self.assertLess(log.index(("end", first)), log.index(("start", second)))
+        # Two root registrations in one block do not cost the same, so nobody registers at the same time.
+        joining = [key for key in started if key[3] == "registrations"]
+        for before, after in itertools.pairwise(joining):
+            self.assertLess(log.index(("end", before)), log.index(("start", after)))
+        self.assertEqual(Counter(row.status for row in rows), {"same": len(asked), "different": len(asked)})
 
 
 class NumberServerTests(unittest.TestCase):
@@ -352,7 +505,8 @@ class ChainProofReportTests(unittest.TestCase):
         self.assertEqual((REPORT["counts"]["different"], REPORT["counts"]["not compared"]), (0, 0))
         self.assertEqual(REPORT["total"], sum(REPORT["counts"][status] for status in AGREES))
         self.assertEqual(
-            {group["part"] for group in REPORT["groups"]}, {"reads", "raw", "writes", "subnet", "messages"}
+            {group["part"] for group in REPORT["groups"]},
+            {"reads", "raw", "writes", "payments", "subnet", "messages"},
         )
         for group in REPORT["groups"]:
             with self.subTest(group=group["group"]):

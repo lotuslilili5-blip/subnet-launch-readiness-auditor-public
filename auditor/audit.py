@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from auditor.checks import run_checks
 from auditor.entrypoint import NO_PROGRAM
-from auditor.files import Repo, load_repo
+from auditor.files import Repo, existing_folder, load_repo
 from auditor.migrate.adapted import own_code
 from auditor.model import CATEGORIES, SCORED_MAX, AuditError, CategoryScore, Report
 
@@ -46,11 +46,7 @@ def run_audit(path: str | Path, threshold: float = 70.0, *, archived: bool = Fal
               entrypoint: str | Path | None = None,
               miner_entrypoint: str | Path | None = None,
               validator_entrypoint: str | Path | None = None) -> Report:
-    root = Path(path)
-    if not root.exists():
-        raise AuditError(f"path does not exist: {path}")
-    if not root.is_dir():
-        raise AuditError(f"path is not a directory: {path}")
+    root = existing_folder(path)
     if not (0 <= threshold <= 100):
         raise AuditError("threshold must be between 0 and 100")
     entry_rel: Path | None = None

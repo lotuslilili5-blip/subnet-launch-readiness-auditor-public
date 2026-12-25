@@ -4,9 +4,10 @@
 11.3. [One line](../README.md#try-it) installs it; in a clone of this repository
 `python3 -m auditor` is the same command.
 
-It is static: it never imports or runs the repository's code. The only commands
-that use the network are `prove`, which asks a chain, `ai`, which calls the model
-you name, and any command that you give a GitHub URL, which is cloned to a
+It is static: apart from `rehearse`, which is there to run the repository's own tests,
+it never imports or runs the repository's code. The only commands that use the network
+are `prove`, which asks a chain, `rehearse`, which installs packages, `ai`, which calls
+the model you name, and any command that you give a GitHub URL, which is cloned to a
 temporary folder and deleted afterwards.
 
 | Command | What it does | Writes |
@@ -18,13 +19,17 @@ temporary folder and deleted afterwards.
 | [`ai`](#ai-optional) | sends the tasks to a model of your choice and keeps what `verify` accepts | with `--write` |
 | [`verify`](#verify) | checks the migrated code against the code before | nothing |
 | [`prove`](#prove) | asks a chain the same questions with both SDKs and compares the answers | a cache of the two SDKs |
+| [`rehearse`](#rehearse) | **runs your tests** on both versions, on copies, and compares them | with `--keep DIR` |
+| [`lookup`](#lookup) | says what a name is in 10 and in 11, and what took its place | nothing |
 
 Exit codes: `0` nothing to migrate or nothing left, `1` work found or left
-(`prove`: a difference, or something that was not compared), `2` `verify` only: the
+(`prove`: a difference, or something that was not compared; `rehearse`: a test that passes no more, or nothing shown;
+`lookup`: a name that neither release has), `2` `verify` only: the
 migration added a finding or broke something, `3` a tool or input error. A `0`
 covers the files that were analysed; files that cannot be read are listed in the
-report. Every command prints Markdown, or JSON with `--json`, and `--output FILE`
-also writes it to a file.
+report. Every command prints Markdown (`lookup`: text), or JSON with `--json`; all but
+`tasks` and `lookup` also write it to a file with `--output FILE`. AI coding tools can use the
+commands through a [local server](integrations.md#ai-coding-tools).
 
 The examples below use a copy of the code from before the migration:
 
@@ -37,8 +42,12 @@ cp -r path/to/subnet /tmp/before
 ```bash
 subnet-auditor migrate scan path/to/subnet
 subnet-auditor migrate scan path/to/subnet --json --output migrate.json
+subnet-auditor migrate scan path/to/subnet --lines                # file:line:column, as linters print it
+subnet-auditor migrate scan path/to/subnet --sarif findings.sarif # for GitHub's code scanning
 subnet-auditor migrate scan https://github.com/<owner>/<repo>
 ```
+
+[In your tools](integrations.md) shows the last two formats at work.
 
 `scan` parses Python files with the standard library's `ast` and reads bittensor
 pins in requirements files, `pyproject.toml`, `setup.py`, `setup.cfg` and lock
@@ -109,7 +118,7 @@ subnet-auditor migrate apply path/to/subnet --adapter            # dry run: prin
 subnet-auditor migrate apply path/to/subnet --adapter --write    # needs a clean git work tree
 ```
 
-The adapter is `bittensor_v10.py` (9,077 lines) and, for code that uses Axon, Dendrite or
+The adapter is `bittensor_v10.py` (10,123 lines) and, for code that uses Axon, Dendrite or
 Synapse, `bittensor_v10_net.py` (1,812 lines). It carries bittensor 10.5.0's names,
 arguments and results over to bittensor 11.3: `Subtensor` and `AsyncSubtensor`,
 `Metagraph`, `Wallet` and `Keypair`, `Balance`, `Config`, `logging`, the weight helpers,
@@ -117,10 +126,12 @@ the exceptions, and the messaging between miners and validators. Paths work too:
 `from bittensor.utils.balance import Balance` becomes an import of the same name from
 the adapter. With bittensor 10 installed, every name in it is the installed SDK's own.
 
-**What changes in your files.** Import lines, and nothing else. Each changed file is
-compiled and scanned again; it stays as it was, with the reason in the report, unless
-only its imports differ, every name is bound where it was before, every import finds the
-adapter and no finding was added. The requirements get the new pin and the packages that
+**What changes in your files.** Import lines. In a test, also the paths at which it replaces a
+name of bittensor: `patch("bittensor.logging.info")` becomes
+`patch("template.bittensor_v10.logging.info")`, where all code that the test loads takes the
+adapter. Nothing else. Each changed file is compiled and scanned again; it stays as it was, with
+the reason in the report, unless nothing but that differs, every name is bound where it was
+before, every import finds the adapter and no finding was added. The requirements get the new pin and the packages that
 your code, or the adapter for your code, imports and that installing bittensor 10
 brought along (`numpy`, `aiohttp`, `fastapi`, `uvicorn` and others, each with bittensor
 10's own version range).
@@ -129,8 +140,9 @@ brought along (`numpy`, `aiohttp`, `fastapi`, `uvicorn` and others, each with bi
 program that runs today, so every place needs evidence: what a file imports itself, what
 its importers can import, how a text of the repository starts it. The report says for each
 file which evidence it was. Files that nothing settles are left alone and listed; a
-repository with several separate programs gets one copy for each. Copies share their
-classes, so an object from one is an instance of the other's.
+repository with several separate programs gets one copy for each. In one program all copies are
+one module, as `bittensor` is one: an object from one is an instance of the other's, and what a
+test replaces in one is replaced in all.
 
 **Code that is written for 11 already.** A file that uses what only bittensor 11 has stays as it
 is. If other lines in it are for 10, they stay in the list of findings, each with what to write
@@ -166,15 +178,17 @@ first, so your own files are changed only once the adapter is in place.
 These raise an error that names bittensor 11's call, where it has one, and `scan` keeps
 listing them:
 
-- calls that move funds or change who owns what: staking, transfers, registration,
-  subnet creation, child keys, delegate take, crowdloans, proxies, coldkey swaps, root claims,
-  liquidity, stake locks, and the reads that belong to them;
-- `compose_call`, `sign_and_send_extrinsic`, the fee reads and the reads of the MEV shield;
-- `MockSubtensor` and the other stand-ins for tests, `SubtensorApi`, and constants that only
-  bittensor 10's transport used (`TYPE_REGISTRY`);
-- `mev_protection=True`, which bittensor 10 itself warns about for calls signed by a hotkey.
+- staking, subnet creation, child keys, delegate take, crowdloans, proxies, coldkey swaps, root
+  claims, liquidity, stake locks, and the reads that belong to them;
+- the reads of the MEV shield, and `mev_protection=True`: a call with it is refused before
+  anything is sent. bittensor 11 has it as `shielded=True` for the calls that move funds;
+- `MockSubtensor`, bittensor 10's stand-in for a chain in tests.
 
-Setting, committing and revealing weights, `serve_axon` and commitments are in it.
+In it are setting, committing and revealing weights, `serve_axon`, commitments, and the payments
+that published subnets make: `transfer`, `register`, `burned_register`, `register_limit` and
+`root_register`, signed with the coldkey as in bittensor 10. Calls that a subnet builds itself
+(`compose_call`, `sign_and_send_extrinsic`, `get_extrinsic_fee`, `subtensor.substrate`) go
+through `async-substrate-interface`, the package that bittensor 10 uses for them.
 
 ### What is different with the adapter
 
@@ -191,6 +205,10 @@ without a chain. Everything else that was compared is the same; what was compare
   not there, and the length of a byte value can be another one. `query_map` reads the whole map at
   once, and its result has no `max_results` or `last_key`.
 - **Parameters.** Numbers as text (`"2"` for a netuid) are refused.
+- **`response.extrinsic`** of a call that the adapter sends itself is bittensor 11's
+  `SignedExtrinsic` (`extrinsic_hash`, `nonce`, `data`). It is there exactly when a signed call was
+  handed to the chain, also when the connection was lost before an answer came, where
+  bittensor 10 leaves it empty: a payment in that state may have been made.
 - **Three decoded values.** The `call_hash` of a call inside another call is that call's own
   hash (bittensor 10 hashes everything that follows it as well). An identity whose text starts
   with "0x" without being hexadecimal is readable (bittensor 10 fails on it).
@@ -439,6 +457,42 @@ not compared is never called the same: a name without a question is listed with 
 
 [`examples/chain-proof`](../examples/chain-proof/README.md) goes further on a chain of its own: writes, whole requests between miners and validators, and a subnet
 with old and new neurons.
+
+## rehearse
+
+```bash
+subnet-auditor migrate rehearse path/to/subnet                    # the code before the migration
+subnet-auditor migrate rehearse path/to/subnet --baseline /tmp/before     # it is migrated already
+subnet-auditor migrate rehearse path/to/subnet -- tests/unit -k "not gpu" # what follows -- is for pytest
+```
+
+`rehearse` is the only command that runs the code of a repository: its tests, and whatever installing it runs. Use it on your
+own; it takes no URL. It makes two copies, migrates the second one with `apply --adapter`, gives each an environment of its own,
+runs pytest in both and compares the two runs test by test.
+
+- **Before you trust it with a repository:** it is no sandbox. The copies have no `.git`, no `.env` file and no virtual environment. The tests see an empty
+  home folder, so no wallet, and none of your environment variables but the ones that you name with `--env NAME`. They can use the network. pip runs with your
+  own settings.
+- **What is installed:** the `requirements*.txt` files at the top (with `dev` and `test`), the project itself if it is a package, with its test extras, pytest, and
+  bittensor 10 or 11.3. `--install "-r a.txt -e .[test]"` says it otherwise, `--python` names the Python for both environments. `--v10-python` and
+  `--v11-python` name interpreters that have everything already.
+- **What counts:** a test that passed before and does not pass after. It runs a second time, alone, and is listed apart if it passes then. A test that failed before
+  too says nothing about the migration and is listed as such. If the tests never load bittensor, the result is "nothing shown", not a pass.
+- `--keep DIR` keeps the copies and the environments, to look into a failure. `--timeout` ends a run that hangs.
+- Exit `0`: every test that passed before passes after. `1`: one does not, a run did not finish, or nothing was shown. `3`: a tool or input error.
+
+[`examples/rehearsal`](../examples/rehearsal/README.md) is a whole run on the example subnet.
+
+## lookup
+
+```bash
+subnet-auditor migrate lookup bt.Axon
+subnet-auditor migrate lookup "subtensor.get_current_block()" "from bittensor.utils import ss58_to_vec_u8"
+```
+
+For each name, written as code writes it, `lookup` says whether 10.5.0 and 11.3.16 have it, with its arguments, what took the
+place of one that is gone, and whether the adapter has it. It reads the two indexes that `scan` uses, so it works offline. For a name
+that neither release has, it offers similar ones.
 
 ## How it was tested
 

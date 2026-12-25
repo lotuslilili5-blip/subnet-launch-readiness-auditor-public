@@ -114,3 +114,4 @@ if _ON_V10:
             globals().pop(_name, None)
 elif not _IS_FIRST:
     globals().update({name: value for name, value in vars(_FIRST).items() if not name.startswith("__")})
+sys.modules[__name__] = _FIRST

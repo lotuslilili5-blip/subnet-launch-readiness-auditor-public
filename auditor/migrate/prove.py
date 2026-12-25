@@ -88,10 +88,16 @@ KNOWN_DIFFERENCES = {
 # What the adapter offers and no question covers, by the reason.
 _REASONS = {
     "it writes to the chain; examples/chain-proof compares the writes on a test chain": """
-        Subtensor.commit_weights Subtensor.reveal_weights Subtensor.serve_axon Subtensor.set_commitment
-        Subtensor.set_reveal_commitment Subtensor.set_weights commit_timelocked_weights_extrinsic
-        commit_weights_extrinsic publish_metadata_extrinsic reveal_weights_extrinsic serve_axon_extrinsic
-        serve_extrinsic set_weights_extrinsic""",
+        Subtensor.burned_register Subtensor.commit_weights Subtensor.register Subtensor.register_limit
+        Subtensor.reveal_weights Subtensor.root_register Subtensor.serve_axon Subtensor.set_commitment
+        Subtensor.set_reveal_commitment Subtensor.set_weights Subtensor.transfer burned_register_extrinsic
+        commit_timelocked_weights_extrinsic commit_weights_extrinsic publish_metadata_extrinsic
+        register_limit_extrinsic reveal_weights_extrinsic root_register_extrinsic serve_axon_extrinsic
+        serve_extrinsic set_weights_extrinsic transfer_extrinsic""",
+    "it is a price for the next block only; examples/chain-proof compares it on a test chain": """
+        Subtensor.get_transfer_fee""",
+    "it hands every call to the client, whose answers are compared": "SubtensorApi add_legacy_methods",
+    "it writes new keys into a folder; examples/chain-proof pays with them": "get_mock_wallet",
     "it serves or sends requests; examples/chain-proof compares whole requests between miners and validators": """
         Axon AxonMiddleware BTStreamingResponseModel BrokenThreadPool Dendrite DendriteMixin FastAPIThreadedServer
         NULL_ENTRY PriorityThreadPoolExecutor StreamingSynapse SubnetsAPI create_error_response log_and_handle_error
@@ -106,7 +112,9 @@ _REASONS = {
     "it keeps, loads or describes what `Subtensor.metagraph` read": """
         Metagraph.chain_endpoint Metagraph.load Metagraph.load_from_path Metagraph.mechanisms_emissions_split
         Metagraph.metadata Metagraph.save Metagraph.should_sync Metagraph.state_dict Metagraph.subtensor""",
-    "raw calls go through async-substrate-interface, the same package on both sides": "Subtensor.substrate",
+    "raw calls go through async-substrate-interface, the same package on both sides": """
+        Subtensor.compose_call Subtensor.get_extrinsic_fee Subtensor.sign_and_send_extrinsic Subtensor.substrate
+        Subtensor.validate_extrinsic_params""",
     "it is bittensor 11's own client": "Subtensor.v11",
     "it is a part of `logging`, whose output is compared": """
         BittensorConsole BtFileFormatter BtStreamFormatter CUSTOM_LOGGER_METHOD_STACK_LEVEL LoggingMachine""",
@@ -281,21 +289,28 @@ def prove_repo(
 
 
 def sides(
-    v10_python: str | Path | None = None, v11_python: str | Path | None = None, cache: Path | None = None
+    v10_python: str | Path | None = None,
+    v11_python: str | Path | None = None,
+    cache: Path | None = None,
+    own_calls: bool = False,
 ) -> tuple[Side, Side]:
-    """Both SDKs, each in the interpreter that was named or in an environment made for it in ``cache``."""
+    """Both SDKs, each in the interpreter that was named or in an environment made for it in ``cache``.
+
+    ``own_calls``: for code that also builds, signs and sends calls itself. `migrate prove` does not.
+    """
     cache = cache or Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "slra"
     with ThreadPoolExecutor(2) as pool:
-        first = pool.submit(_side, V10, f"=={V10}", v10_python, cache)
-        second = pool.submit(_side, V11, DEP_SPEC, v11_python, cache)
+        first = pool.submit(_side, V10, f"=={V10}", v10_python, cache, own_calls)
+        second = pool.submit(_side, V11, DEP_SPEC, v11_python, cache, own_calls)
         return first.result(), second.result()
 
 
-def requirements(version: str) -> dict[str, str]:
+def requirements(version: str, own_calls: bool = False) -> dict[str, str]:
     """What this side needs beside the SDK, by import name: on 11.3, the packages that the adapter imports."""
     if version == V10:
         return {}
-    return adapter.REQUIRES[adapter.CORE] | adapter.REQUIRES[adapter.NET] | adapter.REQUIRES_LATER["Tensor"]
+    later = adapter.REQUIRES_LATER["Tensor"] | (adapter.REQUIRES_LATER["substrate"] if own_calls else {})
+    return adapter.REQUIRES[adapter.CORE] | adapter.REQUIRES[adapter.NET] | later
 
 
 def environment(version: str, cache: Path) -> Path:
@@ -315,7 +330,8 @@ def environment(version: str, cache: Path) -> Path:
             digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
             if digest != PINNED[version][0]:
                 raise AuditError(f"{wheel.name} has SHA-256 {digest}, not {PINNED[version][0]}")
-            _run([*pip, "install", "--quiet", wheel, *requirements(version).values()], timeout=1200)
+            needs = requirements(version, own_calls=True).values()
+            _run([*pip, "install", "--quiet", wheel, *needs], timeout=1200)
     except AuditError as error:
         option = "--v10-python" if version == V10 else "--v11-python"
         raise AuditError(
@@ -325,10 +341,10 @@ def environment(version: str, cache: Path) -> Path:
     return python
 
 
-def _side(version: str, spec: str, given: str | Path | None, cache: Path) -> Side:
+def _side(version: str, spec: str, given: str | Path | None, cache: Path, own_calls: bool) -> Side:
     python = Path(shutil.which(str(given)) or given) if given is not None else environment(version, cache)
     python = Path(os.path.abspath(python))  # not resolved: that would lead out of a virtual environment
-    needs = requirements(version)
+    needs = requirements(version, own_calls)
     try:
         sdk, running, missing = json.loads(_run([python, "-I", "-B", "-c", _ABOUT, *needs], timeout=120))
     except AuditError as error:
@@ -347,11 +363,13 @@ def _say(text: str) -> None:
     print(text, file=sys.stderr, flush=True)
 
 
-def _run(command: Sequence[object], *, timeout: float, env: dict[str, str] | None = None) -> str:
+def _run(
+    command: Sequence[object], *, timeout: float, env: dict[str, str] | None = None, cwd: Path | None = None
+) -> str:
     words = [str(word) for word in command]
     try:
         done = subprocess.run(
-            words, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, env=env,
+            words, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, env=env, cwd=cwd,
             text=True, encoding="utf-8", errors="replace",
         )  # fmt: skip
     except OSError as error:

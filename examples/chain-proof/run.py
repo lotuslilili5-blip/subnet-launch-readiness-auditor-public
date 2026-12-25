@@ -2,13 +2,15 @@
 
     python3 examples/chain-proof/run.py --docker
 
-It needs Linux, Python 3.11 or newer, Docker, and about five minutes. Both official SDKs are
+It needs Linux, Python 3.11 or newer, Docker, and about ten minutes. Both official SDKs are
 installed into folders of their own (~/.cache/slra), and the official local chain is started in
 Docker. Then everything is done twice, with bittensor 10.5.0 and with the adapter on 11.3.16:
 
     reads      `auditor migrate prove`: every read that the adapter offers, at one block
     raw        every storage item, constant and type of the chain, and whole blocks (raw.py)
     writes     weights, sealed weights, addresses and commitments (writes.py)
+    payments   transfers, registrations, and calls that a subnet builds, signs and sends itself,
+               compared to the last unit of money (payments.py)
     subnet     the example miners and validators, all in one subnet (subnet.py)
     messages   requests between miners and validators of both SDKs (interop.py)
 
@@ -33,6 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import interop
+import payments
 import raw
 import subnet
 import writes
@@ -223,6 +226,7 @@ PARTS = {
     "reads": "Reads",
     "raw": "Raw reads",
     "writes": "Writes",
+    "payments": "Payments",
     "subnet": "Subnet",
     "messages": "Messages",
 }
@@ -341,7 +345,7 @@ def main() -> int:
         found = f", {len(rows)} comparisons, {bad} not the same or not compared" if rows else ""
         say(f"[{time.time() - started:4.0f} s] {what}{found}")
 
-    v10, v11 = prove.sides(args.v10_python, args.v11_python, args.cache)
+    v10, v11 = prove.sides(args.v10_python, args.v11_python, args.cache, own_calls=True)
     pythons = {"v10": str(v10.interpreter), "v11": str(v11.interpreter)}
     done("both SDKs are there")
     with tempfile.TemporaryDirectory(prefix="slra-chain-") as wallets, ThreadPoolExecutor(3) as pool:
@@ -357,10 +361,12 @@ def main() -> int:
             written = pool.submit(writes.run, pythons, Path(wallets), args.network)
             example, changes = subnet.run(pythons, Path(wallets), args.network)
             done("the example subnet", example)
+            paid = payments.run(pythons, Path(wallets), args.network)
+            done("payments", paid)
             done("writes", written.result())
             everything = raw.run(pythons, args.network)  # now there are blocks with writes in them
             done("raw reads", everything)
-            rows += [*everything, *written.result(), *example, *messages.result()]
+            rows += [*everything, *written.result(), *paid, *example, *messages.result()]
             done("messages", messages.result())
     about = {
         "sdks": {

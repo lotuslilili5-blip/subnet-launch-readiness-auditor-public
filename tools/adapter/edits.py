@@ -4,7 +4,7 @@ The texts are the ones `ast.unparse` gives, so quotes are single quotes.
 """
 
 _SKIPPED = {
-    "core/settings.py": "MAX_MEV_SHIELD_PERIOD MLKEM768_PUBLIC_KEY_SIZE PIPADDRESS TYPE_REGISTRY __version__ __version_split _version_info _version_int_base version_as_int",
+    "core/settings.py": "MAX_MEV_SHIELD_PERIOD MLKEM768_PUBLIC_KEY_SIZE PIPADDRESS __version__ __version_split _version_info _version_int_base version_as_int",
     "core/chain_data/utils.py": "ChainDataType from_scale_encoding from_scale_encoding_using_type_string",
     "core/errors.py": "BlockNotFound ExtrinsicNotFound SHIELD_VALIDATION_ERRORS StorageFunctionNotFound SubstrateRequestException map_shield_error",
     "core/types.py": "CrowdloansResponse LockState PositionResponse Salt UIDs Weights",
@@ -12,29 +12,29 @@ _SKIPPED = {
     "utils/weight_utils.py": "U16_MAX",
 }
 SKIP = {(module, name) for module, names in _SKIPPED.items() for name in names.split()}
-# Methods the adapter does not carry: they move funds, or hardly any published subnet uses them.
+# Methods the adapter does not carry, because hardly any published subnet uses them.
 SKIP |= {("core/subtensor.py", f"Subtensor.{name}") for name in """
         _decode_crowdloan_entry get_crowdloan_by_id get_crowdloan_constants get_crowdloan_contributions
         get_crowdloan_next_id get_crowdloans get_coldkey_swap_announcement get_coldkey_swap_announcement_delay
-        get_coldkey_swap_announcements get_coldkey_swap_constants get_coldkey_swap_dispute get_coldkey_swap_disputes
-        get_coldkey_swap_reannouncement_delay get_proxies get_proxies_for_real_account get_proxy_announcement
-        get_proxy_announcements get_proxy_constants get_proxy_filter get_proxy_types get_coldkey_lock
-        get_hotkey_conviction get_most_convicted_hotkey_on_subnet get_stake_lock get_stake_locks is_perpetual_lock
-        get_root_alpha_dividends_per_subnet get_root_claim_type get_root_claimable_all_rates get_root_claimable_rate
-        get_root_claimable_stake get_root_claimed get_liquidity_list get_mev_shield_current_key
-        get_mev_shield_next_key get_vote_data
-        compose_call validate_extrinsic_params sign_and_send_extrinsic get_extrinsic_fee get_transfer_fee
-        add_liquidity add_proxy add_stake add_stake_burn add_stake_multiple announce_coldkey_swap burned_register
-        claim_root clear_coldkey_swap_announcement contribute_crowdloan create_crowdloan create_pure_proxy
-        dispute_coldkey_swap dissolve_crowdloan finalize_crowdloan kill_pure_proxy lock_stake mev_submit_encrypted
-        modify_liquidity move_lock move_stake poke_deposit proxy proxy_announced refund_crowdloan register
-        register_limit register_subnet reject_proxy_announcement remove_liquidity remove_proxies remove_proxy
-        remove_proxy_announcement root_register root_set_activity_cutoff_factor root_set_pending_childkey_cooldown
-        set_activity_cutoff_factor set_auto_stake set_children set_delegate_take set_perpetual_lock
-        set_root_claim_type set_subnet_identity set_tempo start_call
-        swap_coldkey_announced swap_stake toggle_user_liquidity transfer transfer_stake trigger_epoch unstake unstake_all
-        unstake_multiple update_cap_crowdloan update_end_crowdloan update_min_contribution_crowdloan
-        withdraw_crowdloan announce_proxy
+        get_coldkey_swap_announcements get_coldkey_swap_constants get_coldkey_swap_dispute
+        get_coldkey_swap_disputes get_coldkey_swap_reannouncement_delay get_proxies
+        get_proxies_for_real_account get_proxy_announcement get_proxy_announcements get_proxy_constants
+        get_proxy_filter get_proxy_types get_coldkey_lock get_hotkey_conviction
+        get_most_convicted_hotkey_on_subnet get_stake_lock get_stake_locks is_perpetual_lock
+        get_root_alpha_dividends_per_subnet get_root_claim_type get_root_claimable_all_rates
+        get_root_claimable_rate get_root_claimable_stake get_root_claimed get_liquidity_list
+        get_mev_shield_current_key get_mev_shield_next_key get_vote_data
+        add_liquidity add_proxy add_stake add_stake_burn add_stake_multiple announce_coldkey_swap
+        announce_proxy claim_root clear_coldkey_swap_announcement contribute_crowdloan create_crowdloan
+        create_pure_proxy dispute_coldkey_swap dissolve_crowdloan finalize_crowdloan kill_pure_proxy
+        lock_stake mev_submit_encrypted modify_liquidity move_lock move_stake poke_deposit proxy
+        proxy_announced refund_crowdloan register_subnet reject_proxy_announcement remove_liquidity
+        remove_proxies remove_proxy remove_proxy_announcement root_set_activity_cutoff_factor
+        root_set_pending_childkey_cooldown set_activity_cutoff_factor set_auto_stake set_children
+        set_delegate_take set_perpetual_lock set_root_claim_type set_subnet_identity set_tempo start_call
+        swap_coldkey_announced swap_stake toggle_user_liquidity transfer_stake trigger_epoch unstake
+        unstake_all unstake_multiple update_cap_crowdloan update_end_crowdloan
+        update_min_contribution_crowdloan withdraw_crowdloan
     """.split()}
 # Methods that the templates define themselves.
 WRITTEN = {
@@ -161,7 +161,65 @@ EDITS = {
         ("metagraph = Metagraph(", "metagraph = (AsyncMetagraph if self._awaits else Metagraph)("),
         ("    metagraph.sync(", "    yield metagraph.sync("),
     ],
+    # A price is asked of bittensor 11, which sends the transfer too.
+    ("core/subtensor.py", "Subtensor.get_transfer_fee"): [
+        (
+            "self.compose_call(call_module='Balances', call_function=call_function, call_params=call_params)",
+            "self.substrate.compose(('Balances', call_function, call_params))",
+        ),
+        (
+            "self.substrate.get_payment_info(call=call, keypair=wallet.coldkeypub)",
+            "{'partial_fee': self.substrate.estimate_fee(call, wallet.coldkeypub, period=None).rao}",
+        ),
+    ],
+    # Calls that a subnet builds itself stay with async-substrate-interface: see `_RAW` in recipes.py.
+    ("core/subtensor.py", "Subtensor.sign_and_send_extrinsic"): [
+        ("get_caller_name()", "get_caller_name(3)"),  # the driver is one more function in between
+        ("if response.is_success:", "if (yield response.is_success):"),
+        ("response.total_fee_amount", "(yield response.total_fee_amount)", 2),
+        ("= response.error_message", "= (yield response.error_message)"),
+        (
+            "    except SubstrateRequestException as error:\n",
+            "    except SubstrateRequestException as error:\n        if self._awaits:\n            self.substrate.clear_nonce_cache_for_account(signing_keypair.ss58_address)\n",
+        ),
+    ],
+    # ---- `SubtensorApi`. Its groups are one class here, and nothing opens v10's connection unasked.
+    ("extras/subtensor_api/__init__.py", "SubtensorApi"): [
+        ("class SubtensorApi:", "class SubtensorApi(_Grouped):"),
+        *(
+            (f"_{group}(self.inner_subtensor)", f"_Group(self.inner_subtensor, '{group}')")
+            for group in """Chain Commitments Crowdloans Delegates Extrinsics Metagraphs MevShield Neurons Proxy
+                Queries Staking Subnets Wallets""".split()
+        ),
+        ("        self.substrate = self.inner_subtensor.substrate\n", ""),
+        ("        self.start_call = self.inner_subtensor.start_call\n", ""),
+        ("return self.substrate.url", "return self.chain_endpoint"),
+        ("await self.substrate.close()", "await self.inner_subtensor.close()"),
+        ("_add_classic_fields(", "add_legacy_methods("),
+        ("Union['_Subtensor', '_AsyncSubtensor']", "Union['Subtensor', 'AsyncSubtensor']"),
+        ("= _AsyncSubtensor(", "= AsyncSubtensor("),
+        ("return _Subtensor(", "return Subtensor("),
+        ("_Subtensor.add_args(", "Subtensor.add_args("),
+    ],
+    ("extras/subtensor_api/utils.py", "add_legacy_methods"): [
+        ("{'inner_subtensor', 'initialize'}", "{'inner_subtensor', 'initialize', 'substrate', 'v11'}"),
+    ],
     # ---- The writing functions. `mev_protection` and the sending itself: see recipes.py.
+    ("core/extrinsics/transfer.py", "transfer_extrinsic"): [
+        (
+            "getattr(Balances(subtensor), call_function)(**call_params)",
+            "('Balances', call_function, call_params)",
+        ),
+    ],
+    ("core/extrinsics/registration.py", "burned_register_extrinsic"): [
+        ("time.sleep(0.5)", "subtensor._pause(0.5)"),
+    ],
+    ("core/extrinsics/registration.py", "register_limit_extrinsic"): [
+        ("time.sleep(0.5)", "subtensor._pause(0.5)"),
+    ],
+    ("core/extrinsics/root.py", "root_register_extrinsic"): [
+        ("time.sleep(0.5)", "subtensor._pause(0.5)"),
+    ],
     ("core/extrinsics/serving.py", "serve_extrinsic"): [
         ("net.ip_to_int(", "ip_to_int("),
         ("net.ip_version(", "ip_version("),

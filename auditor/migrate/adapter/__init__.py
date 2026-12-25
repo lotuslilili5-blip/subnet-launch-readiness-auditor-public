@@ -29,8 +29,14 @@ REQUIRES = {
     NET: {"aiohttp": "aiohttp>=3.13.4,<4.0", "fastapi": "fastapi>=0.110.1", "uvicorn": "uvicorn>=0.20.0"},
 }
 # The same for single names, which import theirs when they are used.
+_RAW = {"async_substrate_interface": "async-substrate-interface>=2.0.4,<3.0.0"}
 REQUIRES_LATER = {
-    "substrate": {"async_substrate_interface": "async-substrate-interface>=2.0.4,<3.0.0"},
+    "substrate": _RAW,
+    # calls that a subnet composes, signs and sends itself
+    "compose_call": _RAW,
+    "validate_extrinsic_params": _RAW,
+    "sign_and_send_extrinsic": _RAW,
+    "get_extrinsic_fee": _RAW,
     "Tensor": {"msgpack_numpy": "msgpack-numpy-opentensor~=0.5"},
 }
 
@@ -99,6 +105,12 @@ def modules() -> dict[str, str]:
     for path in sorted(paths, key=lambda path: path.count(".")):
         found.setdefault(path.rpartition(".")[2], path)
     return found
+
+
+@functools.lru_cache(maxsize=None)
+def lacks(v10: SdkIndex) -> tuple[str, ...]:
+    """The names of `import bittensor` in bittensor 10 that the adapter does not have."""
+    return tuple(name for name in v10.names(v10.package) if resolve([name]) is None)
 
 
 @functools.lru_cache(maxsize=None)

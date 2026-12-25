@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PACKAGE = "bittensor"
-FORMAT = "slra-sdk-index/1"
+FORMAT = "slra-sdk-index/2"
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 PINNED: dict[str, tuple[str, str]] = {
@@ -50,12 +50,6 @@ _PROXY_CLASSES = frozenset({"bittensor.sync._SyncNamespace"})
 # update exports under their class names; any other globals() write is refused.
 # 11.3's bittensor/__init__.py: {cls.__name__: cls for every @register intent}.
 _GLOBALS_EXPORTS = {"bittensor": "bittensor.intents.registry.register"}
-_MEMBER_DUNDERS = frozenset(
-    {
-        "__init__", "__call__", "__enter__", "__exit__", "__aenter__",
-        "__aexit__", "__await__", "__len__", "__iter__", "__getitem__",
-    }
-)
 _PROPERTY_DECORATORS = frozenset({"property", "cached_property", "abstractproperty"})
 _BARE_BASES = frozenset({"object", "ABC", "Generic", "Protocol"})  # they give a class no public member
 _KIND_CODES = {
@@ -131,13 +125,13 @@ class SdkIndex:
             if data["format"] != FORMAT:
                 raise SdkIndexError(f"unsupported SDK index format {data['format']!r}")
             modules = {
-                module["name"]: {entry["name"]: _symbol(entry) for entry in module["names"]}
+                module["name"]: {entry["name"]: _symbol(entry, module["name"]) for entry in module["names"]}
                 for module in data["modules"]
             }
             classes = {
                 item["qualname"]: (
                     tuple(item["mro"]),
-                    {entry["name"]: _symbol(entry) for entry in item["members"]},
+                    {entry["name"]: _symbol(entry, item["qualname"]) for entry in item["members"]},
                 )
                 for item in data["classes"]
             }
@@ -159,7 +153,7 @@ class SdkIndex:
             raise SdkIndexError(f"malformed SDK index: {exc!r}") from exc
 
     def resolve(self, dotted: str) -> Symbol | None:
-        """The symbol a public dotted path names, or ``None`` if it does not exist.
+        """The symbol a dotted path names, or ``None`` if it does not exist, or is private to a module.
 
         Paths resolve by attribute access. Where a package attribute hides a submodule
         of the same name (11.3 binds ``wallet = Wallet`` after importing ``.wallet``),
@@ -172,8 +166,6 @@ class SdkIndex:
     def _resolve(self, dotted: str, *, submodules_first: bool) -> Symbol | None:
         parts = dotted.split(".")
         if parts[0] != self.package or not all(parts):
-            return None
-        if not all(_public(part) for part in parts[1:]):
             return None
         current = Symbol(self.package, "module")
         for index, part in enumerate(parts[1:], start=1):
@@ -190,8 +182,23 @@ class SdkIndex:
         return current
 
     def members(self, class_qualname: str) -> dict[str, Symbol]:
-        """Public members of a class, inherited ones included."""
+        """The members of a class, inherited and private ones included."""
         return dict(self._members(class_qualname))
+
+    def names(self, module: str) -> tuple[str, ...]:
+        """The public names that an import of ``module`` finds in it."""
+        return tuple(sorted(filter(_public, self._modules.get(module, ()))))
+
+    def places(self, name: str) -> tuple[str, ...]:
+        """The paths of a module, class, function or value that is called ``name``; first where it is defined."""
+        found = [module for module in self._modules if module.rpartition(".")[2] == name]
+        if _public(name):
+            found += [
+                f"{module}.{name}" for module, names in self._modules.items()
+                if name in names and names[name].kind not in ("external", "module")
+            ]
+        public = [path for path in found if all(map(_public, path.split(".")))]
+        return tuple(sorted(public, key=lambda path: (self.resolve(path).qualname != path, path.count("."), path)))
 
     def inherits_unknown(self, class_qualname: str) -> bool:
         """Whether a class has a base from outside the package, whose members the index does not know."""
@@ -207,6 +214,8 @@ class SdkIndex:
 
     def _step(self, current: Symbol, part: str, submodules_first: bool) -> Symbol | None:
         if current.kind == "module":
+            if not _public(part):
+                return None
             sub = f"{current.qualname}.{part}"
             if submodules_first and sub in self._modules:
                 return Symbol(sub, "module")
@@ -265,13 +274,14 @@ def _load_pinned(version: str) -> SdkIndex:
     return index
 
 
-def _symbol(entry: dict) -> Symbol:
+def _symbol(entry: dict, owner: str) -> Symbol:
     kind = entry["kind"]
+    ref = entry.get("ref") or f"{owner}.{entry['name']}"
     if kind == "external":
-        return Symbol(entry["ref"], "external", None, entry["ref"])
+        return Symbol(ref, "external", None, ref)
     params = entry.get("params")
     return Symbol(
-        entry["ref"],
+        ref,
         kind,
         None
         if params is None
@@ -306,6 +316,7 @@ class _Class:
     bases: list[ast.expr]
     members: dict[str, object] = field(default_factory=dict)
     decorators: list[ast.expr] = field(default_factory=list)
+    annotated: list[ast.AnnAssign] = field(default_factory=list)  # the fields, where it is a dataclass
 
 
 @dataclass
@@ -366,14 +377,14 @@ def build_index(
 def index_modules(package: str, texts: dict[str, str]) -> SdkIndex:
     """An index of single modules, from their sources; ``package`` names the one that paths start at.
 
-    The classes' private members are in it. Names that only a module's ``__getattr__`` knows are absent.
+    Names that only a module's ``__getattr__`` knows are absent.
     """
     modules = {}
     for name, text in texts.items():
         module = modules[name] = _Module(name, is_package=False)
         _scan_body(_parse(text, name), module, module.names)
         module.open = False
-    data = _Builder(modules).emit(version="", sha256="", license="", removed={}, private=True)
+    data = _Builder(modules).emit(version="", sha256="", license="", removed={})
     return SdkIndex.from_dict({**data, "package": package})
 
 
@@ -559,7 +570,18 @@ def _parse_class(node: ast.ClassDef, module: str) -> _Class:
                     cls.members[target.id] = _Value(value, module, cls.qualname)
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             cls.members[stmt.target.id] = _Value(stmt.value, module, cls.qualname)
+            cls.annotated.append(stmt)
     return cls
+
+
+def _flags(decorator: ast.expr) -> dict[str, bool]:
+    """The arguments of ``@dataclass(...)`` or ``field(...)`` that are written as True or False."""
+    keywords = decorator.keywords if isinstance(decorator, ast.Call) else []
+    return {
+        keyword.arg: keyword.value.value
+        for keyword in keywords
+        if keyword.arg and isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, bool)
+    }
 
 
 def _collect_self_attributes(init: ast.FunctionDef | ast.AsyncFunctionDef, cls: _Class) -> None:
@@ -669,6 +691,47 @@ class _Builder:
         self._expanded: set[str] = set()
         for name in sorted(modules):
             self._expand_stars(name, set())
+        for qualname, cls in self.classes.items():
+            if "__init__" not in cls.members and (self._dataclass(cls) or {}).get("init", False):
+                cls.members["__init__"] = _Def("method", self._constructor(qualname))
+
+    # dataclasses --------------------------------------------------------
+
+    def _dataclass(self, cls: _Class) -> dict[str, bool] | None:
+        """How ``@dataclass`` is told to treat the class, or None where it does not stand there."""
+        for decorator in cls.decorators:
+            if self._names(decorator, cls.module) == "dataclasses.dataclass":
+                return {"init": True, "kw_only": False, **_flags(decorator)}
+        return None
+
+    def _constructor(self, qualname: str) -> tuple[Param, ...]:
+        """The parameters of the ``__init__`` that Python makes for a dataclass."""
+        fields: dict[str, Param | None] = {}
+        for owner in reversed(self.mro(qualname)):
+            fields.update(self._fields(self.classes[owner]))
+        params = [param for param in fields.values() if param is not None]
+        return tuple(sorted(params, key=lambda param: param.kind == "keyword_only"))
+
+    def _fields(self, cls: _Class) -> dict[str, Param | None]:
+        """What the constructor takes for each field that a dataclass declares; None: nothing."""
+        options = self._dataclass(cls)
+        if options is None:
+            return {}
+        fields: dict[str, Param | None] = {}
+        named = options["kw_only"]
+        for stmt in cls.annotated:
+            annotation = stmt.annotation.value if isinstance(stmt.annotation, ast.Subscript) else stmt.annotation
+            kind = (_dotted_parts(annotation) or [""])[-1]
+            if kind == "KW_ONLY":
+                named = True
+                continue
+            value, how, has_default = stmt.value, {"init": True, "kw_only": named}, stmt.value is not None
+            if isinstance(value, ast.Call) and (_dotted_parts(value.func) or [""])[-1] == "field":
+                how.update(_flags(value))
+                has_default = any(keyword.arg in ("default", "default_factory") for keyword in value.keywords)
+            taken = Param(stmt.target.id, "keyword_only" if how["kw_only"] else "positional_or_keyword", has_default)
+            fields[stmt.target.id] = taken if how["init"] and kind != "ClassVar" else None
+        return fields
 
     # star imports -------------------------------------------------------
 
@@ -836,9 +899,7 @@ class _Builder:
 
     # output -------------------------------------------------------------
 
-    def emit(
-        self, *, version: str, sha256: str, license: str, removed: dict[str, str], private: bool = False
-    ) -> dict:
+    def emit(self, *, version: str, sha256: str, license: str, removed: dict[str, str]) -> dict:
         modules = []
         for name in sorted(self.modules):
             entries = [
@@ -860,7 +921,6 @@ class _Builder:
                     f"{qualname}.{key}",
                 )
                 for key in sorted(cls.members)
-                if private or key in _MEMBER_DUNDERS or not key.startswith("_")
             ]
             record = {"qualname": qualname, "mro": list(self.mro(qualname)[1:]), "members": members}
             if self.inherits_unknown(qualname):
@@ -878,16 +938,15 @@ class _Builder:
         }
 
 
-def _entry(name: str, symbol: Symbol | None, fallback: str) -> dict:
+def _entry(name: str, symbol: Symbol | None, path: str) -> dict:
     # A name bound to something the index cannot follow (an excluded module,
     # a runtime-built object) still exists: keep it as a plain attribute.
     if symbol is None:
-        symbol = Symbol(fallback, "attribute")
-    entry: dict = {
-        "name": name,
-        "kind": symbol.kind,
-        "ref": symbol.target if symbol.kind == "external" else symbol.qualname,
-    }
+        symbol = Symbol(path, "attribute")
+    entry: dict = {"name": name, "kind": symbol.kind}
+    ref = symbol.target if symbol.kind == "external" else symbol.qualname
+    if ref != path:  # it comes from elsewhere
+        entry["ref"] = ref
     if symbol.kind in ("function", "method") and symbol.params is not None:
         entry["params"] = [
             [param.name, _KIND_CODES[param.kind], int(param.has_default)] for param in symbol.params

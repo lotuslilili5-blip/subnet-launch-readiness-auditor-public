@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import inspect
 import io
 import json
 import re
@@ -234,11 +235,14 @@ class SdkIndexTests(unittest.TestCase):
         self.assertEqual(idx.resolve("bittensor.Thing.tempo").kind, "attribute")
         for unpacked in ("network", "endpoint", "fallbacks"):  # self.a, (self.b, *self.c) = ...
             self.assertEqual(idx.resolve(f"bittensor.Thing.{unpacked}").kind, "attribute", unpacked)
-        self.assertIsNone(idx.resolve("bittensor.Thing._hidden"))
-        self.assertIsNone(idx.resolve("bittensor.Thing._state"))
+        # what a class has for itself is known too, so that a name of an older release can be told from it
+        self.assertEqual(idx.resolve("bittensor.Thing._hidden").kind, "method")
+        self.assertEqual(idx.resolve("bittensor.Thing._state").kind, "attribute")
+        self.assertIsNone(idx.resolve("bittensor.Thing._gone"))
+        self.assertIsNone(idx.resolve("bittensor._core"))  # but not what a module has for itself
+        self.assertIsNone(idx.resolve("bittensor._core.Thing"))
         members = idx.members("bittensor._core.Thing")
-        self.assertTrue({"__init__", "go", "items", "ping", "height", "netuid"} <= set(members))
-        self.assertNotIn("_hidden", members)
+        self.assertTrue({"__init__", "go", "items", "ping", "height", "netuid", "_hidden"} <= set(members))
         self.assertEqual(members["ping"].qualname, "bittensor._core.Base.ping")
 
     def test_module_level_instance_targets_its_class(self) -> None:
@@ -275,7 +279,7 @@ class SdkIndexTests(unittest.TestCase):
         self.assertEqual(
             idx.resolve("bittensor.SyncClient.subnets.metagraph").params[0].name, "netuid"
         )
-        self.assertIsNone(idx.resolve("bittensor.SyncClient._client"))
+        self.assertEqual(idx.resolve("bittensor.SyncClient._client").target, "bittensor.client.Client")
 
     def test_main_refuses_unpinned_version_and_wrong_hash(self) -> None:
         out = Path(self._tmp.name) / "index.json"
@@ -393,6 +397,33 @@ class DynamicExportTests(unittest.TestCase):
             for name in ("Failure", "Late", "Model", "Plain", "Old", "Shape", "Kind", "Meta", "Child")
         }
         self.assertEqual({name for name, unknown in inherits.items() if unknown}, {"Failure", "Late", "Model"})
+
+    def test_a_dataclass_is_called_with_its_fields(self) -> None:
+        code = (
+            "import dataclasses\nfrom dataclasses import KW_ONLY, InitVar, dataclass, field\nfrom typing import ClassVar\n"
+            "@dataclass\nclass Base:\n    op: ClassVar[str]\n    netuid: int\n    tip: int = 0\n    note = 'x'\n"
+            "@dataclasses.dataclass(eq=False)\nclass Child(Base):\n    netuid: str\n    uids: list = field(default_factory=list)\n"
+            "    made: int = field(init=False)\n    seed: InitVar[int] = 1\n    named: int = field(kw_only=True)\n"
+            "    _: KW_ONLY\n    last: int\n"
+            "class Plain(Child):\n    extra: int\n"
+            "@dataclass(kw_only=True)\nclass Named:\n    a: int\n    b: int = field(default=1, kw_only=False)\n"
+            "@dataclass(init=False)\nclass Bare:\n    a: int\n"
+            "@dataclass\nclass Own:\n    a: int\n    def __init__(self, other): pass\n"
+            "@dataclass\nclass Empty: pass\n"
+            "@dataclass\nclass Fewer(Base):\n    tip: ClassVar[int] = 3\n"
+            "class NoData:\n    a: int\n"
+        )
+        idx = SdkIndex.from_dict(json.loads(dumps(self.build({**DYNAMIC_WHEEL, "bittensor/data.py": code}))))
+        module: dict = {"__name__": "data"}  # what Python itself makes of the same classes
+        exec(compile(code, "data.py", "exec", dont_inherit=True), module)
+        for name in ("Base", "Child", "Plain", "Named", "Own", "Empty", "Fewer"):
+            made = tuple(
+                Param(p.name, p.kind.name.lower(), p.default is not p.empty)
+                for p in inspect.signature(module[name]).parameters.values()
+            )
+            self.assertEqual(idx.resolve(f"bittensor.data.{name}").params, made, name)
+        for name in ("Bare", "NoData"):  # no constructor of their own: not known, so never judged
+            self.assertIsNone(idx.resolve(f"bittensor.data.{name}").params, name)
 
     def test_unmodelled_globals_update_is_refused(self) -> None:
         files = {**DYNAMIC_WHEEL, "bittensor/keys.py": "globals().update({'X': 1})\n"}

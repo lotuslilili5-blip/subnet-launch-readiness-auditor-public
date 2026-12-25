@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,12 +19,17 @@ from auditor.migrate import adapter
 from auditor.migrate.sdkindex import SdkIndex
 
 V10, V11 = SdkIndex.load("10.5.0"), SdkIndex.load("11.3.16")
+# The adapter has to work on Python 3.10 too, which this tool itself does not. CI names that one here.
+PYTHON = os.environ.get("ADAPTER_PYTHON", sys.executable)
 # Names that bittensor 10 itself took from packages the index does not cover.
 ELSEWHERE = ("bittensor_wallet", "async_substrate_interface")
-MOVE_FUNDS = (
-    "transfer add_stake add_stake_multiple unstake unstake_all unstake_multiple move_stake swap_stake "
-    "transfer_stake burned_register register register_subnet root_register set_children add_liquidity "
-    "contribute_crowdloan create_crowdloan add_proxy proxy announce_coldkey_swap sign_and_send_extrinsic compose_call"
+# Payments that published subnets make, and what they build their own calls with.
+PAYMENTS = "transfer burned_register register register_limit root_register get_transfer_fee".split()
+RAW = "compose_call validate_extrinsic_params sign_and_send_extrinsic get_extrinsic_fee".split()
+LEFT_OUT = (
+    "add_stake add_stake_multiple unstake unstake_all unstake_multiple move_stake swap_stake transfer_stake "
+    "register_subnet set_children add_liquidity contribute_crowdloan create_crowdloan add_proxy proxy "
+    "announce_coldkey_swap mev_submit_encrypted"
 ).split()
 
 STUB_SDK = {
@@ -44,10 +50,22 @@ class Refusal(Exception):
     payload = {"error": {"code": 1010, "message": "Invalid Transaction", "data": "Custom error: 10"}}
 Refusal.__name__ = "SubstrateRequestException"
 class Report:
-    is_success, error_message, total_fee_amount = True, None, 7
+    is_success, error_message, total_fee_amount, block_number, extrinsic_idx = True, None, 7, 77, 3
+    def __init__(self, cause, error):
+        if error is None: return
+        self.is_success, self.error_message = False, error
+        failed = {"module_id": "System", "event_id": "ExtrinsicFailed", "attributes": {"dispatch_error": cause}}
+        self.triggered_events = [{"event": failed}]
+class SignedExtrinsic:
+    def __init__(self, call): self.call = call
+class Composed:
+    """A call that is ready for the chain: only this can be sent, and only a plain one can be composed."""
+    def __init__(self, call): self.call = call
 class RpcSubstrate:
     """Answers from a table and remembers what it was asked."""
     asked, hooks, refuse = [], True, False
+    failing = None, None  # what the chain says of a call that fails in its block, and bittensor 11's words for it
+    table = {"Tempo": 360, "NetworksAdded": True, "Burn": 10**9, "Uids": None, "Account": {"data": {"free": 5 * 10**9}}}
     def __init__(self, url, **options): self.url, self.options = url, options
     async def connect(self): pass
     async def close(self): pass
@@ -55,16 +73,32 @@ class RpcSubstrate:
     async def block_hash(self, block=None): return "0x" + format(block or 100, "064x")
     async def query(self, module, item, params, block_hash):
         self.asked.append((module, item, params, block_hash))
-        return {"Tempo": 360, "NetworksAdded": True}[item]
-    async def compose(self, call): return call
+        return self.table[item]
+    async def constant(self, module, name, block_hash): return 500
+    async def compose(self, call):
+        if call[2].get("value", 0) < 0: raise ValueError("negative value for unsigned type")
+        return Composed(call)
+    async def estimate_fee(self, call, keypair, **options):
+        self.asked.append(("fee", call.call, keypair, options))
+        if self.refuse == "fee": raise Refusal("no")
+        return types.SimpleNamespace(rao=1234)
     async def submit(self, call, keypair, **options):
+        call = call.call
         self.asked.append((call, keypair, options))
-        if self.refuse:
-            result = types.SimpleNamespace(success=False, message="refused by the chain", error=ChainError(), data={})
-            return self._failed_submit(Refusal("no"), "address") if self.hooks else result
-        return self._result_from_report(Report(), True)
+        refused = self.refuse not in (False, "fee")
+        if refused and not self.hooks:
+            return types.SimpleNamespace(success=False, message="refused by the chain", error=ChainError(), data={})
+        if self.refuse == "before signing": return self._failed_submit(Refusal("no"), "address")
+        return await self._submit_and_report(SignedExtrinsic(call), signer_address="address",
+            **{name: value for name, value in options.items() if name.startswith("wait")})
+    async def _submit_and_report(self, extrinsic, *, signer_address, wait_for_inclusion, wait_for_finalization):
+        if self.refuse == "lost": raise RpcConnectionError("the connection is gone")
+        if self.refuse not in (False, "fee"): return self._failed_submit(Refusal("no"), signer_address)
+        if "register" in extrinsic.call[1]: self.table["Uids"] = 9
+        return self._result_from_report(Report(*self.failing), wait_for_inclusion or wait_for_finalization)
     def _result_from_report(self, report, waited):
-        return types.SimpleNamespace(success=True, message="", fee=types.SimpleNamespace(rao=7), data={})
+        return types.SimpleNamespace(
+            success=report.is_success, message="", fee=types.SimpleNamespace(rao=7), data={}, error=None)
     def _failed_submit(self, error, signer): return types.SimpleNamespace(success=False, data={}, error=error)
 ''',
 }
@@ -200,7 +234,8 @@ class AdapterSourceTests(unittest.TestCase):
             members = self.surface.members(surface_of(name))
             for method, symbol in V10.members(v10.qualname).items():
                 ours = members.get(method)
-                if ours is None or symbol.kind != "method" or name == "AsyncSubtensor":
+                own = method.startswith("_") and not method.startswith("__")
+                if ours is None or own or symbol.kind != "method" or name == "AsyncSubtensor":
                     continue  # AsyncSubtensor's extra parameters come from its driver; see below
                 self.assertEqual(ours.params, symbol.params, f"{name}.{method}")
                 compared += 1
@@ -216,18 +251,31 @@ class AdapterSourceTests(unittest.TestCase):
             self.assertEqual(v10 - ours - left_out, set(), client)
             self.assertEqual(ours & left_out, set(), client)
 
-    def test_nothing_that_moves_funds_is_carried(self) -> None:
+    def test_payments_are_carried_and_staking_is_not(self) -> None:
         left_out = self._table("_LEFT_OUT")
-        for name in MOVE_FUNDS:
+        for name in LEFT_OUT:
             self.assertIn(name, left_out)
             self.assertIsNone(self.surface.resolve(surface_of(f"Subtensor.{name}")), name)
+        for name in (*PAYMENTS, *RAW):
+            for client in ("Subtensor", "AsyncSubtensor"):
+                self.assertIsNotNone(self.surface.resolve(surface_of(f"{client}.{name}")), name)
 
-    def test_the_only_calls_it_can_compose_are_weights_axon_info_and_commitments(self) -> None:
-        composed = set()
+    def test_the_calls_it_makes_itself(self) -> None:
+        composed, names = set(), set()
         for node in ast.walk(self.tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "get_transfer_fn_params":
+                names = {n.value for n in ast.walk(node) if isinstance(n, ast.Constant)}
             if isinstance(node, ast.Tuple) and len(node.elts) == 3 and isinstance(node.elts[0], ast.Constant):
-                if node.elts[0].value in ("SubtensorModule", "Commitments"):
+                if node.elts[0].value == "Balances":
+                    self.assertEqual(
+                        ast.unparse(node.elts[1]), "call_function"
+                    )  # from get_transfer_fn_params
+                elif node.elts[0].value in ("SubtensorModule", "Commitments"):
                     composed |= {n.value for n in ast.walk(node.elts[1]) if isinstance(n, ast.Constant)}
+        self.assertEqual(
+            {name for name in names if isinstance(name, str) and name.startswith("transfer")},
+            {"transfer_keep_alive", "transfer_allow_death", "transfer_all"},
+        )
         self.assertEqual(
             composed,
             {
@@ -238,6 +286,9 @@ class AdapterSourceTests(unittest.TestCase):
                 "serve_axon",
                 "serve_axon_tls",
                 "set_commitment",
+                "burned_register",
+                "register_limit",
+                "root_register",
             },
         )
 
@@ -279,7 +330,7 @@ class OnTheStub(unittest.TestCase):
             "def error(call):\n    try: call()\n    except Exception as e: return f'{type(e).__name__}: {e}'\n"
         )
         done = subprocess.run(
-            [sys.executable, "-I", "-"],
+            [PYTHON, "-I", "-"],
             input=head + code + "\nprint('RESULT', json.dumps(out, default=str))",
             capture_output=True,
             text=True,
@@ -444,7 +495,7 @@ out["shielded"] = error(lambda: s.set_commitment(wallet, 2, "hi", mev_protection
         # Should bittensor 11 stop calling the two hooks, the result still says what happened.
         self.assertEqual(out["without hooks"][0], False)
         self.assertIn("NotRegistered", out["without hooks"][1])
-        self.assertIn("mev_protection cannot be used", out["shielded"])
+        self.assertIn("does not carry mev_protection over", out["shielded"])
 
     def test_a_salted_commitment_takes_only_whole_numbers(self) -> None:
         """bittensor 10 refuses shares there; cut down to 0 they would be committed as no weights at all."""
@@ -462,17 +513,17 @@ out["too large"] = error(lambda: make("5F", 2, [0, 1], [1, 65536], 1, [7]))
     def test_missing_names_say_what_to_do(self) -> None:
         out = self.run_with_stub("""
 s, a = bt.Subtensor("ws://node"), bt.AsyncSubtensor("ws://node")
-out["left out"] = error(lambda: s.transfer)
-out["left out, awaiting"] = error(lambda: a.transfer)
+out["left out"] = error(lambda: s.add_stake)
+out["left out, awaiting"] = error(lambda: a.add_stake)
 out["no successor"] = error(lambda: s.get_proxies)
 out["never existed"] = error(lambda: s.no_such_method)
 out["module"] = error(lambda: bt.no_such_name)
 out["bittensor 11"] = bt.Transfer
 out["numpy"] = error(lambda: bt.Metagraph(2, network="ws://node", sync=False))
 out["substrate"] = error(lambda: s.substrate)
-out["parts"] = [hasattr(s, "transfer"), callable(getattr(s, "tempo", None))]
+out["parts"] = [hasattr(s, "add_stake"), callable(getattr(s, "tempo", None))]
 """)
-        self.assertIn("bittensor 11 has bittensor.Transfer", out["left out"])
+        self.assertIn("bittensor 11 has bittensor.AddStake", out["left out"])
         self.assertIn("`subtensor.v11`", out["left out"])
         self.assertIn("`async with subtensor.v11 as client:`", out["left out, awaiting"])
         self.assertIn("does not carry Subtensor.get_proxies over", out["no successor"])
@@ -543,7 +594,7 @@ out["same"] = [bt.Axon is other.Axon, bt.Axon.__module__]
             Path(tmp, "bittensor_v10.py").write_bytes(adapter.data(adapter.CORE))
             Path(tmp, "yaml.py").touch()  # brought by every bittensor
             done = subprocess.run(
-                [sys.executable, "-I", "-"],
+                [PYTHON, "-I", "-"],
                 input=f"import sys, json, types\nsys.path.insert(0, {tmp!r})\nout = {{}}\n{code}"
                 "\nprint(json.dumps(out))",
                 capture_output=True,
@@ -586,17 +637,457 @@ out["seen"].append(bt.Subtensor)
 """)
         self.assertEqual([out["seen"][0], *out["seen"][2:]], ["real", "patched", "real"])
 
-    def test_two_copies_share_one_set_of_classes(self) -> None:
+    def test_a_wallet_for_tests(self) -> None:
+        """As bittensor_wallet.mock makes it: the keys it is given, or new ones, stored where that puts them."""
+        out = self.run_with_stub("""
+stored = []
+for method in ("set_coldkey", "set_coldkeypub", "set_hotkey"):
+    setattr(bt.Wallet, method, lambda self, key, method=method, **how: stored.append([method, key, how]))
+bt.Keypair.generate_mnemonic = staticmethod(lambda: "new words")
+bt.Keypair.create_from_mnemonic = staticmethod(lambda words: f"key from {words}")
+out["wallet"] = str(bt.get_mock_wallet("cold", hotkey="hot"))
+out["given"], stored = stored, []
+bt.get_mock_wallet()
+out["new"] = [key for _, key, _ in stored]
+""")
+        plain = {"encrypt": False, "overwrite": True}
+        self.assertEqual(
+            out["wallet"], "Wallet (Name: 'mock_wallet', Hotkey: 'mock', Path: '/tmp/mock_wallet')"
+        )
+        self.assertEqual(
+            out["given"],
+            [["set_coldkey", "cold", plain], ["set_coldkeypub", "cold", plain], ["set_hotkey", "hot", plain]],
+        )
+        self.assertEqual(out["new"], ["key from new words"] * 3)
+
+    def test_two_copies_are_one_module_in_a_program(self) -> None:
+        # as there is one `bittensor`: what a test replaces in it is replaced for every file
         second = Path(self.folder.name, "pkg", "bittensor_v10.py")
         second.parent.mkdir()
         second.write_text(adapter.text(adapter.CORE), encoding="utf-8")
-        out = self.run_with_stub("""
+        code = """
+import importlib.util
 from pkg import bittensor_v10 as other
-out["same"] = [bt.Subtensor is other.Subtensor, bt.Balance is other.Balance, bt.logging is other.logging]
+import pkg.bittensor_v10
 from pkg.bittensor_v10 import Balance
-out["equal"] = Balance.from_tao(1) == bt.Balance.from_tao(1)
+out["same"] = [bt is other, bt is pkg.bittensor_v10, bt is importlib.import_module("pkg.bittensor_v10")]
+out["same"].append(Balance is bt.Balance)
+from unittest.mock import patch
+with patch("pkg.bittensor_v10.Subtensor", "fake"), patch("pkg.bittensor_v10.logging.warning") as warned:
+    out["seen"] = [bt.Subtensor, bt.logging.warning is warned]
+out["after"] = isinstance(bt.Subtensor, type)
+# loaded without the import system, which then keeps the module it made
+spec = importlib.util.spec_from_file_location("loose", pkg.bittensor_v10.__file__)
+sys.modules["loose"] = loose = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(loose)
+out["loose"] = loose.Balance is bt.Balance
+"""
+        found = {"same": [True] * 4, "seen": ["fake", True], "after": True, "loose": True}
+        self.assertEqual(self.run_with_stub(code), found)
+
+
+class PaymentTests(OnTheStub):
+    """Calls that cost something: signed with the coldkey, and never lost from sight once signed."""
+
+    HEAD = """
+from types import SimpleNamespace as NS
+class Key:
+    def __init__(self, name): self.ss58_address = name
+    __repr__ = __str__ = lambda self: self.ss58_address
+Rpc, TAO = bittensor.RpcSubstrate, bt.Balance.from_tao
+bt.ExtrinsicResponse.unlock_wallet = classmethod(lambda cls, *a, **k: bt.ExtrinsicResponse(True))
+wallet = NS(hotkey=Key("hot"), coldkey=Key("cold"), coldkeypub=Key("coldpub"))
+you = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
+s, a = bt.Subtensor("ws://node"), bt.AsyncSubtensor("ws://node")
+async def awaited(call): return await call(a)
+SIDES = {"blocking": lambda call: call(s), "awaiting": lambda call: asyncio.run(awaited(call))}
+def rao(balance): return None if balance is None else balance.rao
+def shown(r): return {"success": r.success, "message": r.message, "function": r.extrinsic_function,
+    "fee": rao(r.extrinsic_fee), "tao fee": rao(r.transaction_tao_fee), "signed": r.extrinsic is not None}
+def sent():
+    found = [one for one in Rpc.asked if len(one) == 3 or one[0] == "fee"]
+    Rpc.asked.clear()
+    return found
+"""
+
+    def test_a_transfer(self) -> None:
+        out = self.run_with_stub(self.HEAD + """
+for side, run in SIDES.items():
+    r = run(lambda client: client.transfer(wallet, you, TAO(1)))
+    out[side] = {"response": shown(r), "data": {k: v.rao for k, v in r.data.items()}, "sent": sent()}
+    run(lambda client: client.transfer(wallet, you, None, transfer_all=True, keep_alive=False, period=64))
+    out[side]["all"] = sent()
+    r = run(lambda client: client.transfer(wallet, you, TAO(1), wait_for_inclusion=False))
+    out[side]["without waiting"] = [shown(r), sent()[-1]]
 """)
-        self.assertEqual(out, {"same": [True, True, True], "equal": True})
+        to = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
+        call = ["Balances", "transfer_keep_alive", {"dest": to, "value": 10**9}]
+        everything = ["Balances", "transfer_all", {"dest": to, "keep_alive": False}]
+        waits = {"wait_for_inclusion": True, "wait_for_finalization": False}
+        response = {"success": True, "message": "Success", "function": "transfer_extrinsic", "signed": True}
+        for side in ("blocking", "awaiting"):
+            self.assertEqual(out[side]["response"], {**response, "fee": 7, "tao fee": 1234})
+            self.assertEqual(out[side]["data"], {"balance_before": 5 * 10**9, "balance_after": 5 * 10**9})
+            # bittensor 10 asks for the price of a call that never expires, which is a byte shorter.
+            self.assertEqual(
+                out[side]["sent"],
+                [["fee", call, "coldpub", {"period": None}], [call, "cold", {"period": 128, **waits}]],
+            )
+            self.assertEqual(out[side]["all"][-1], [everything, "cold", {"period": 64, **waits}])
+            shown, last = out[side]["without waiting"]
+            self.assertEqual(shown["message"], "Not waiting for finalization or inclusion.")
+            self.assertEqual((shown["fee"], shown["signed"]), (1234, True))
+            self.assertEqual(last, ["fee", call, "cold", {"period": None}])
+
+    def test_a_payment_that_is_refused_here_is_not_sent(self) -> None:
+        out = self.run_with_stub(self.HEAD + """
+for side, run in SIDES.items():
+    pay = lambda **more: run(lambda client: client.transfer(wallet, **{"destination_ss58": you, "amount": TAO(1), **more}))
+    out[side] = {
+        "too much": shown(pay(amount=TAO(5))),
+        "to nobody": shown(pay(destination_ss58="nobody")),
+        "shielded": shown(pay(mev_protection=True)),
+        "shielded, raising": error(lambda: pay(mev_protection=True, raise_error=True)),
+        "less than nothing": shown(pay(amount=TAO(-1))),
+        "less than nothing, raising": error(lambda: pay(amount=TAO(-1), raise_error=True)),
+        "register, shielded": shown(run(lambda client: client.burned_register(wallet, 2, mev_protection=True))),
+    }
+    out[side]["sent"] = [one for one in sent() if one[0] != "fee"]
+    Rpc.refuse = "fee"
+    out[side]["no price"] = run(lambda client: client.get_transfer_fee(wallet, you, TAO(1))).rao
+    Rpc.refuse = False
+""")
+        for side in ("blocking", "awaiting"):
+            found = out[side]
+            self.assertIn("Not enough balance for transfer", found["too much"]["message"])
+            self.assertIn("Invalid destination SS58 address: nobody", found["to nobody"]["message"])
+            for name in ("shielded", "register, shielded"):
+                self.assertIn("does not carry mev_protection over", found[name]["message"])
+            self.assertIn("shielded=True", found["shielded, raising"])
+            v10 = "can't convert negative int to unsigned"
+            self.assertEqual(found["less than nothing"]["message"], f"Subtensor returned: {v10}")
+            self.assertEqual(found["less than nothing, raising"], f"OverflowError: {v10}")
+            for name in ("too much", "to nobody", "shielded", "register, shielded", "less than nothing"):
+                self.assertEqual((found[name]["success"], found[name]["signed"]), (False, False), name)
+            self.assertEqual(found["sent"], [])
+            self.assertEqual(found["no price"], 20_000_000)  # what bittensor 10 assumes then
+
+    def test_a_payment_that_may_have_been_sent_is_not_forgotten(self) -> None:
+        """Code that must not pay twice looks whether the response holds a signed call."""
+        out = self.run_with_stub(self.HEAD + """
+for side, run in SIDES.items():
+    out[side] = {}
+    for how in ("before signing", True, "lost"):
+        Rpc.refuse = how
+        r = run(lambda client: client.transfer(wallet, you, TAO(1)))
+        out[side][str(how)] = [r.success, type(r.extrinsic).__name__, type(r.error).__name__]
+    out[side]["raising"] = error(lambda: run(lambda client: client.transfer(wallet, you, TAO(1), raise_error=True)))
+    Rpc.refuse = "fee"  # sent without waiting, and then the chain does not say what it cost
+    r = run(lambda client: client.transfer(wallet, you, TAO(1), wait_for_inclusion=False))
+    out[side]["no price"] = [r.success, type(r.extrinsic).__name__, type(r.error).__name__]
+    Rpc.refuse, Rpc.hooks = True, False
+    r = run(lambda client: client.transfer(wallet, you, TAO(1)))
+    out[side]["unknown"] = [r.success, r.extrinsic is not None]
+    Rpc.hooks = True
+""")
+        for side in ("blocking", "awaiting"):
+            self.assertEqual(
+                out[side],
+                {
+                    "before signing": [False, "NoneType", "SubstrateRequestException"],
+                    "True": [False, "SignedExtrinsic", "SubstrateRequestException"],
+                    "lost": [False, "SignedExtrinsic", "_ConnectionFailed"],
+                    "raising": "_ConnectionFailed: the connection is gone",
+                    "no price": [False, "SignedExtrinsic", "SubstrateRequestException"],
+                    "unknown": [False, True],
+                },
+            )
+
+    def test_registrations(self) -> None:
+        out = self.run_with_stub(self.HEAD + """
+bt.time.sleep = lambda seconds: out.setdefault("slept", []).append(seconds)
+calls = {
+    "burned": lambda client: client.burned_register(wallet, 2),
+    "at a price": lambda client: client.register(wallet, 2),
+    "at my price": lambda client: client.register(wallet, 2, bt.Balance.from_rao(77)),
+    "limit": lambda client: client.register_limit(wallet, 2, bt.Balance.from_rao(88)),
+    "root": lambda client: client.root_register(wallet),
+    "subnet 0": lambda client: client.burned_register(wallet, 0),
+}
+for side, run in SIDES.items():
+    out[side] = {}
+    for name, call in calls.items():
+        Rpc.table["Uids"] = None
+        r = run(call)
+        out[side][name] = [shown(r), sent()]
+    out[side]["again"] = [shown(run(calls["root"])), sent()]
+    Rpc.table["Uids"], Rpc.refuse = None, True
+    out[side]["refused"] = shown(run(calls["burned"]))
+    sent()
+    Rpc.refuse = False
+""")
+        final = {"period": 128, "wait_for_inclusion": True, "wait_for_finalization": True}
+        limit = "register_limit"
+        expected = {
+            "burned": ("burned_register", {"netuid": 2, "hotkey": "hot"}, "burned_register_extrinsic"),
+            "at a price": (
+                limit,
+                {"netuid": 2, "hotkey": "hot", "limit_price": 1_005_000_000},
+                f"{limit}_extrinsic",
+            ),
+            "at my price": (limit, {"netuid": 2, "hotkey": "hot", "limit_price": 77}, f"{limit}_extrinsic"),
+            "limit": (limit, {"netuid": 2, "hotkey": "hot", "limit_price": 88}, f"{limit}_extrinsic"),
+            "root": ("root_register", {"hotkey": "hot"}, "root_register_extrinsic"),
+            "subnet 0": ("root_register", {"hotkey": "hot"}, "root_register_extrinsic"),
+        }
+        for side in ("blocking", "awaiting"):
+            for name, (function, params, by) in expected.items():
+                response, calls = out[side][name]
+                self.assertEqual(calls, [[["SubtensorModule", function, params], "cold", final]], name)
+                self.assertEqual((response["success"], response["function"]), (True, by), name)
+            response, calls = out[side]["again"]
+            self.assertEqual((response["message"], calls), ("Already registered on root network.", []))
+            self.assertEqual((out[side]["refused"]["success"], out[side]["refused"]["signed"]), (False, True))
+        # The awaiting client leaves the event loop running while it pauses after a failure.
+        self.assertEqual(out["slept"], [0.5])
+
+    RAW = """
+class Raw:
+    \"\"\"async-substrate-interface's client, plain or awaiting.\"\"\"
+    def __init__(self, awaits): self.awaits, self.asked, self.refuse = awaits, [], None
+    def give(self, value):
+        async def later(): return value
+        return later() if self.awaits else value
+    def note(self, what, given): self.asked.append([what, given])
+    def get_metadata_call_function(self, **given):
+        known = {"hotkey": "AccountId", "amount": "u64"} if given["call_function_name"] == "burn_alpha" else None
+        return self.give(known and NS(get_param_info=lambda: known))
+    def compose_call(self, **given): self.note("compose", given); return self.give("composed")
+    def get_account_next_index(self, address): self.note("nonce", address); return self.give(41)
+    def create_signed_extrinsic(self, **given): self.note("sign", given); return self.give("signed")
+    def get_payment_info(self, **given): self.note("price", given); return self.give({"partial_fee": 99})
+    def submit_extrinsic(self, **given):
+        self.note("submit", given)
+        if self.refuse == "node": raise bt.SubstrateRequestException("Invalid Transaction")
+        error = {"type": "Module", "name": "NotEnough", "docs": ["Not enough."]} if self.refuse else None
+        receipt = {"is_success": not error, "total_fee_amount": 7, "error_message": error}
+        return self.give(type("Receipt", (), {k: property(lambda _, v=v: self.give(v)) for k, v in receipt.items()})())
+    def clear_nonce_cache_for_account(self, address): self.note("forget the nonce", address)
+s.substrate, a.substrate = Raw(False), Raw(True)
+"""
+
+    def test_calls_a_subnet_builds_itself(self) -> None:
+        out = self.run_with_stub(self.HEAD + self.RAW + """
+def pay(**more): return s.sign_and_send_extrinsic(s.compose_call("SubtensorModule", "burn_alpha", PARAMS), wallet, **more)
+async def pay_later(**more):
+    return await a.sign_and_send_extrinsic(await a.compose_call("SubtensorModule", "burn_alpha", PARAMS), wallet, **more)
+PARAMS = {"hotkey": "5Hot", "amount": 5, "more": 1}
+for side, run, client in (("blocking", pay, s), ("awaiting", lambda **more: asyncio.run(pay_later(**more)), a)):
+    raw = client.substrate
+    def asked():
+        found, raw.asked = raw.asked, []
+        return found
+    out[side] = {"sent": shown(run()), "asked": asked()}
+    run(sign_with="hotkey", use_nonce=True, nonce_key="hotkey", period=None, wait_for_finalization=True)
+    out[side]["with the hotkey"] = asked()
+    out[side]["not waiting"] = shown(run(wait_for_inclusion=False))
+    out[side]["price"] = SIDES[side](lambda client: client.get_extrinsic_fee("composed", wallet.coldkeypub)).rao
+    asked()
+    raw.refuse = "chain"
+    r = run()
+    out[side]["failed"] = [shown(r), r.error["name"], r.extrinsic_receipt is not None, error(lambda: run(raise_error=True))]
+    raw.refuse = "node"
+    asked()
+    r = run()
+    out[side]["refused"] = [shown(r), str(r.error), asked()[-1]]
+    out[side]["unknown key"] = error(lambda: run(sign_with="someone"))
+    compose = lambda name, given: SIDES[side](lambda client: client.compose_call("SubtensorModule", name, given))
+    out[side]["not found"] = error(lambda: compose("nothing", {}))
+    out[side]["missing"] = error(lambda: compose("burn_alpha", {"hotkey": "5Hot"}))
+""")
+        for side, function in (("blocking", "pay"), ("awaiting", "pay_later")):
+            found = out[side]
+            self.assertEqual(
+                found["sent"],
+                {
+                    "success": True,
+                    "message": "Success",
+                    "function": function,
+                    "fee": 7,
+                    "tao fee": None,
+                    "signed": True,
+                },
+            )
+            compose, sign, submit = found["asked"]
+            self.assertEqual(compose[1]["call_params"], {"hotkey": "5Hot", "amount": 5})
+            self.assertEqual(sign[1], {"call": "composed", "keypair": "cold", "era": {"period": 128}})
+            waits = {"wait_for_inclusion": True, "wait_for_finalization": False}
+            self.assertEqual(submit[1], {"extrinsic": "signed", **waits})
+            _, nonce, sign, submit = found["with the hotkey"]
+            self.assertEqual((nonce, sign[1]["nonce"]), (["nonce", "hot"], 41))
+            self.assertNotIn("era", sign[1])
+            self.assertEqual((found["not waiting"]["fee"], found["price"]), (99, 99))
+            response, name, receipt, raised = found["failed"]
+            self.assertEqual((response["success"], name, receipt), (False, "NotEnough", True))
+            self.assertIn("NotEnough", raised)
+            response, text, last = found["refused"]
+            self.assertEqual(
+                (response["success"], response["signed"], text), (False, True, "Invalid Transaction")
+            )
+            self.assertIn("'sign_with' must be either", found["unknown key"])
+            self.assertIn("ValueError: Call SubtensorModule.nothing not found", found["not found"])
+            self.assertIn("KeyError: ", found["missing"])
+        # Only the awaiting client counts its transactions itself, so only it has a number to forget.
+        self.assertEqual(out["blocking"]["refused"][2][0], "submit")
+        self.assertEqual(out["awaiting"]["refused"][2], ["forget the nonce", "cold"])
+
+    def test_the_raw_client_hears_of_calls_that_bittensor_11_sent(self) -> None:
+        """The awaiting raw client counts a key's transactions; one it did not send itself upsets that."""
+        out = self.run_with_stub(self.HEAD + self.RAW + """
+asyncio.run(awaited(lambda client: client.transfer(wallet, you, TAO(1))))
+out["asked"] = a.substrate.asked
+""")
+        self.assertEqual(out["asked"], [["forget the nonce", "cold"]])
+
+    def test_a_receipt_names_its_place_on_the_chain(self) -> None:
+        out = self.run_with_stub(self.HEAD + """
+import copy
+def place(client): return client.transfer(wallet, you, TAO(1)).extrinsic_receipt.get_extrinsic_identifier()
+async def place_later(client):
+    receipt = (await client.transfer(wallet, you, TAO(1))).extrinsic_receipt
+    return [await receipt.get_extrinsic_identifier(), await receipt.extrinsic_idx, receipt.block_number]
+out["places"] = [place(s), asyncio.run(awaited(place_later))]
+receipt = s.transfer(wallet, you, TAO(1)).extrinsic_receipt
+out["fields"] = [receipt.block_number, receipt.extrinsic_idx, receipt.is_success, copy.copy(receipt).block_number]
+out["nothing"] = error(lambda: receipt.nothing)
+""")
+        self.assertEqual(out["places"], ["77-3", ["77-3", 3, 77]])
+        self.assertEqual(out["fields"], [77, 3, True, 77])
+        self.assertIn("AttributeError", out["nothing"])
+
+    def test_a_call_that_fails_in_its_block_has_bittensor_10s_words(self) -> None:
+        out = self.run_with_stub(self.HEAD + """
+CAUSES = {
+    "token": ({"Token": "BelowMinimum"}, {"type": "System", "name": "BelowMinimum", "docs": "Too little."}),
+    "origin": ("BadOrigin", {"type": "System", "name": "BadOrigin", "docs": "Not allowed to."}),
+    "lookup": ({"CannotLookup": None}, {"type": "System", "name": "CannotLookup", "docs": "Who?"}),
+    "sum": ({"Arithmetic": "Underflow"}, {"type": "System", "name": "Arithmetic", "docs": "Below zero."}),
+    "module": ({"Module": {"index": 7, "error": "0x02"}}, {"type": "Module", "name": "NotEnough", "docs": ["No."]}),
+}
+for side, run in SIDES.items():
+    for name, Rpc.failing in CAUSES.items():
+        r = run(lambda client: client.transfer(wallet, you, TAO(1)))
+        told = r.extrinsic_receipt.error_message
+        told = asyncio.run(told) if side == "awaiting" else told
+        raising = lambda: run(lambda client: client.transfer(wallet, you, TAO(1), raise_error=True))
+        out[f"{name}, {side}"] = [r.success, r.error, told == r.error, r.message, error(raising)]
+""")
+        v10 = {
+            "token": {"type": "System", "name": "Token", "docs": "BelowMinimum"},
+            "origin": {"type": "System", "name": "BadOrigin", "docs": "Bad origin"},
+            "lookup": {"type": "System", "name": "CannotLookup", "docs": "Cannot lookup"},
+            "sum": {
+                "type": "System",
+                "name": "Arithmetic",
+                "docs": "Below zero.",
+            },  # bittensor 10 says nothing here
+            "module": {"type": "Module", "name": "NotEnough", "docs": ["No."]},
+        }
+        for side in ("blocking", "awaiting"):
+            for name, words in v10.items():
+                success, found, same, _message, raised = out[f"{name}, {side}"]
+                self.assertEqual((success, found, same), (False, words, True), f"{name}, {side}")
+                self.assertIn(str(words["name"] if name == "module" else words), raised)
+        self.assertEqual(
+            out["token, blocking"][3],
+            "Subtensor returned `Token(System)` error. This means: `BelowMinimum | Please consult "
+            "https://docs.bittensor.com/subtensor-api/errors#token`.",
+        )
+
+    def test_the_type_registry_for_the_raw_client(self) -> None:
+        out = self.run_with_stub("""
+from bittensor_v10 import TYPE_REGISTRY
+out["same"] = [TYPE_REGISTRY, bt.core.settings.TYPE_REGISTRY is TYPE_REGISTRY]
+""")
+        self.assertEqual(out["same"], [{"types": {"Balance": "u64"}}, True])
+
+
+class GroupedClientTests(OnTheStub):
+    """`SubtensorApi`: bittensor 10's client with its methods sorted into groups."""
+
+    def test_every_group_has_bittensor_10s_methods(self) -> None:
+        out = self.run_with_stub("""
+out["same"] = bt.extras.subtensor_api.SubtensorApi is bt.extras.SubtensorApi is bt.SubtensorApi
+groups = "chain commitments crowdloans delegates extrinsics metagraphs mev_shield neurons proxies queries staking subnets wallets"
+api = bt.SubtensorApi("ws://node")
+out["names"], out["neither"] = {}, []
+for group in groups.split():
+    names = bt._GROUPS[getattr(api, group)._group].split()
+    out["names"][group] = len(names)
+    for name in names:
+        if name in bt._LEFT_OUT:
+            if hasattr(getattr(api, group), name): out["neither"].append(name)
+        elif getattr(getattr(api, group), name) != getattr(api.inner_subtensor, name): out["neither"].append(name)
+""")
+        self.assertTrue(out["same"])
+        self.assertEqual(out["neither"], [])
+        self.assertEqual(
+            out["names"],
+            {
+                "chain": 21,
+                "commitments": 12,
+                "crowdloans": 14,
+                "delegates": 7,
+                "extrinsics": 55,
+                "metagraphs": 3,
+                "mev_shield": 3,
+                "neurons": 6,
+                "proxies": 18,
+                "queries": 6,
+                "staking": 41,
+                "subnets": 53,
+                "wallets": 36,
+            },
+        )
+
+    def test_at_work(self) -> None:
+        out = self.run_with_stub("""
+api = bt.SubtensorApi(network="ws://node")
+out["reads"] = [api.subnets.tempo(netuid=1), api.chain.get_current_block(), api.block, api.determine_block_hash(None)]
+out["text"] = repr(api)
+out["left out"] = [error(lambda: api.staking.add_stake), error(lambda: api.start_call), error(lambda: api.queries.tempo)]
+out["parts"] = [hasattr(api, "tempo"), hasattr(api, "add_stake"), hasattr(api.extrinsics, "transfer")]
+api.neurons = "mine"
+out["settable"] = api.neurons
+with bt.SubtensorApi("ws://node", legacy_methods=True) as old:
+    out["legacy"] = [old.tempo(1), hasattr(old, "add_stake"), old.compose_call == old.inner_subtensor.compose_call]
+out["nothing opened"] = [api.inner_subtensor._substrate, old.inner_subtensor._substrate, old.inner_subtensor._native]
+old.substrate = "a stand-in"
+out["raw"] = [old.substrate, old.inner_subtensor.substrate]
+async def later():
+    later = bt.SubtensorApi("ws://node", async_subtensor=True, legacy_methods=True)
+    out["wrong"] = error(later.__enter__)
+    async with later:
+        return [await later.subnets.tempo(netuid=1), await later.block, await later.tempo(1), repr(later)]
+out["awaiting"] = asyncio.run(later())
+out["mock"] = repr(bt.SubtensorApi("ws://node", mock=True))
+""")
+        self.assertEqual(out["reads"], [360, 100, 100, None])
+        self.assertEqual(out["text"], "<Network: ws://node, Chain: ws://node, Sync version>")
+        added, start, elsewhere = out["left out"]
+        self.assertIn("bittensor 11 has bittensor.AddStake; `subtensor.v11` is its client", added)
+        self.assertIn("bittensor_v10 does not carry Subtensor.start_call over", start)
+        self.assertEqual(elsewhere, "AttributeError: 'Queries' object has no attribute 'tempo'")
+        self.assertEqual(out["parts"], [False, False, True])
+        self.assertEqual(out["settable"], "mine")
+        self.assertEqual(out["legacy"], [360, False, True])
+        self.assertEqual(out["nothing opened"], [None, None, None])
+        self.assertEqual(out["raw"], ["a stand-in", "a stand-in"])
+        self.assertIn("cannot be used with sync context manager", out["wrong"])
+        self.assertEqual(
+            out["awaiting"], [360, 100, 360, "<Network: ws://node, Chain: ws://node, Async version>"]
+        )
+        self.assertEqual(out["mock"], "<Network: ws://node, Chain: Mock, Sync version>")
 
 
 class ToolKnowsTheFileTests(OnTheStub):

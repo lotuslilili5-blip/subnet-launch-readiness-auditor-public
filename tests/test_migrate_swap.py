@@ -9,7 +9,7 @@ from unittest.mock import patch
 from auditor.migrate.adapted import Copies
 from auditor.migrate.placement import Home
 from auditor.migrate.scan import Sdk, SourceScan, load_sdk, scan_source
-from auditor.migrate.swap import carried, swap_imports
+from auditor.migrate.swap import NOTHING, Swap, carried, swap_imports
 
 SDK = load_sdk()
 TEMPLATE = Home("template", "template", 0, "own", "")
@@ -18,10 +18,10 @@ COPIES = Copies(
 )
 
 
-def swap(src: str | bytes, home: Home = TEMPLATE, copies: Copies = COPIES):
+def swap(src: str | bytes, home: Home | None = TEMPLATE, copies: Copies = COPIES, called: str = "") -> Swap:
     data = src if isinstance(src, bytes) else src.encode()
     before = scan_source(SDK, "pkg/m.py", data.decode(errors="replace").removeprefix("\ufeff"), copies)
-    return swap_imports(SDK, "pkg/m.py", data, home, copies, before)
+    return swap_imports(SDK, "pkg/m.py", data, home, copies, before, called)
 
 
 class CarriedTests(unittest.TestCase):
@@ -40,12 +40,18 @@ class CarriedTests(unittest.TestCase):
             "bittensor.core.errors.SubstrateRequestException": "SubstrateRequestException",
             "bittensor.Keypair": "Keypair",
             "bittensor.wallet": "wallet",  # bittensor 9's name for the class
+            "bittensor.SubtensorApi": "SubtensorApi",
+            "bittensor.extras.SubtensorApi": "SubtensorApi",
+            "bittensor.extras.subtensor_api.SubtensorApi": "SubtensorApi",
+            "bittensor.core.settings.TYPE_REGISTRY": "TYPE_REGISTRY",
+            "bittensor.core.extrinsics.transfer.transfer_extrinsic": "transfer_extrinsic",
             "bittensor_wallet": "",
             "bittensor_wallet.Wallet": "Wallet",
             "bittensor_wallet.keypair.Keypair": "Keypair",
             "bittensor_wallet.errors.KeyFileError": "KeyFileError",
             "bittensor_wallet.bittensor_wallet": "",  # the native module, with the same classes
             "bittensor_wallet.utils.SS58_FORMAT": "SS58_FORMAT",
+            "bittensor_wallet.mock.get_mock_wallet": "get_mock_wallet",
             "async_substrate_interface.errors.SubstrateRequestException": "SubstrateRequestException",
         }.items():
             with self.subTest(path=path):
@@ -58,7 +64,7 @@ class CarriedTests(unittest.TestCase):
             "bittensor.core.subtensor",  # the module; the adapter's name of that spelling is the class
             "bittensor.core.nothing",
             "bittensor_wallet.wallet",
-            "bittensor_wallet.mock.get_mock_wallet",
+            "bittensor_wallet.mock.MockWallet",
             "bittensor_wallet.utils.is_valid_ss58_address",  # accepts other chains' addresses, bittensor's does not
             "async_substrate_interface",
             "async_substrate_interface.SubstrateInterface",
@@ -71,9 +77,10 @@ class CarriedTests(unittest.TestCase):
 class SwapCase(unittest.TestCase):
     maxDiff = None
 
-    def assertSwapped(self, before: str, after: str, home: Home = TEMPLATE) -> None:
+    def assertSwapped(self, before: str, after: str, home: Home = TEMPLATE) -> Swap:
         result = swap(before, home)
         self.assertEqual((result.reason, result.plan.updated and result.plan.updated.decode()), ("", after))
+        return result
 
     def assertLeft(
         self, src: str | bytes, words: str, home: Home = TEMPLATE, copies: Copies = COPIES
@@ -224,11 +231,51 @@ class SwapTests(SwapCase):
         self.assertLeft("import os\n", "none of the names")
         self.assertLeft("def (:\n", "parse")
 
+    def test_a_name_of_11_that_the_adapter_hands_on(self) -> None:
+        # a file for 10 with one function that was written for 11
+        ahead = (
+            "import bittensor as bt\n\n\n"
+            "async def send(intent, wallet):\n"
+            "    async with bt.Client('finney') as client:\n"
+            "        return await client.execute(intent, wallet)\n\n\n"
+        )
+        behind = "def uid(key):\n    return bt.Subtensor().get_uid_for_hotkey_on_subnet(key, 1)\n"
+        done = self.assertSwapped(
+            ahead + behind,
+            (ahead + behind).replace("import bittensor as bt", "from template import bittensor_v10 as bt"),
+        )
+        self.assertEqual([finding.rule for finding in done.plan.applied], ["B-SUBTENSOR"])
+        self.assertEqual(done.after.findings, ())
+        self.assertLeft(ahead, "Client (line 5)")  # nothing in it is for 10 only
+
+    def test_a_file_that_may_choose_by_a_name_of_11_works_as_it_is(self) -> None:
+        old = "    sub = bt.Subtensor()\n    print(sub.get_uid_for_hotkey_on_subnet('k', 1))\n"
+        for new in (
+            "if hasattr(bt, 'Client'):\n    print(bt.Client)\nelse:\n",
+            "if CLIENT := getattr(bt, 'Client', None):\n    print(CLIENT)\nelse:\n",
+            "try:\n    from bittensor import Client\nexcept ImportError:\n",
+            "try:\n    print(bt.Client)\nexcept AttributeError:\n",
+        ):
+            with self.subTest(new):
+                self.assertLeft(f"import bittensor as bt\n{new}{old}", "Client (line")
+
     def test_what_the_file_already_takes_from_the_adapter_stays(self) -> None:
         self.assertSwapped(
             "from template import bittensor_v10 as bt\nfrom bittensor_wallet import Wallet\n",
             "from template import bittensor_v10 as bt\nfrom template.bittensor_v10 import Wallet\n",
         )
+
+    def test_what_was_broken_before_is_no_reason_to_leave_a_file(self) -> None:
+        # the import hides it: neither release's class has the name, whose place says so before and after
+        for name in ("_neuron_dict_to_namespace", "from_vec_u8"):
+            for source in ("bittensor", "bittensor.core.chain_data"):
+                with self.subTest(name=name, source=source):
+                    self.assertSwapped(
+                        f"from {source} import NeuronInfo\n\nx = NeuronInfo.{name}({{}})\n",
+                        "from template.bittensor_v10 import NeuronInfo\n\n" f"x = NeuronInfo.{name}({{}})\n",
+                    )
+        plan = swap("from bittensor.core.chain_data import AxonInfo\n\nx = AxonInfo.from_vec_u8(b'')\n").plan
+        self.assertEqual([(finding.rule, finding.line) for finding in plan.applied], [("B-MODULE", 1)])
 
     def test_a_finding_that_was_not_there(self) -> None:
         # none of the cases we know leads to one, so the scan of the changed file gets one added here
@@ -259,6 +306,56 @@ class SwapTests(SwapCase):
             [(1, "import bittensor as bt", "from template import bittensor_v10 as bt")],
         )
         self.assertEqual([finding.rule for finding in plan.applied], ["B-SUBTENSOR"])
+
+
+class ReplacedTests(SwapCase):
+    """A test that replaces a name of bittensor by its path has to replace it in the adapter."""
+
+    SOURCE = (
+        "from unittest.mock import patch\n{}\n\n"
+        "def test_it(monkeypatch):\n"
+        "    with patch('bittensor.logging.warning') as é, patch(r\"bittensor.Subtensor.get_block_hash\"):\n"
+        "        pass\n"
+        "    monkeypatch.setattr('bittensor.subtensor', é, raising=False)\n"
+        "    monkeypatch.delattr(\n        target='x', name='y')\n"
+        "    monkeypatch.setattr('bittensor.http_auth.sign', 1)\n"  # bittensor 11's own
+        "    monkeypatch.setattr('bittensor.utils.balance.Balance', 1)\n"  # one module of several with it
+        "    monkeypatch.setattr('bittensor_wallet.wallet.Wallet', 1)\n"
+        "    monkeypatch.setattr('bittensor.' 'Wallet', 1)\n"
+        "    print('bittensor.Subtensor', patch('bittensor'))\n"
+    )
+
+    def expected(self, called: str) -> str:
+        text = self.SOURCE
+        for path in ("logging.warning", "Subtensor.get_block_hash", "subtensor"):
+            for quote in "'\"":
+                text = text.replace(f"({quote}bittensor.{path}{quote}", f"({quote}{called}.{path}{quote}")
+        text = text.replace(f'r"bittensor.Subtensor.get_block_hash', f'r"{called}.Subtensor.get_block_hash')
+        return text.replace("print('" + called, "print('bittensor")
+
+    def test_with_the_import(self) -> None:
+        called = "template.bittensor_v10"
+        done = swap(self.SOURCE.format("import bittensor as bt"), called=called)
+        self.assertEqual(done.reason, "")
+        self.assertEqual(
+            done.plan.updated.decode(),
+            self.expected(called).format("from template import bittensor_v10 as bt"),
+        )
+        self.assertEqual([change.line for change in done.plan.changes], [2, 5, 5, 7])
+        self.assertEqual(done.plan.changes[1].new, "'template.bittensor_v10.logging.warning'")
+        self.assertIn(("B-UNKNOWN", 5), [(finding.rule, finding.line) for finding in done.plan.applied])
+        self.assertEqual([note for note in done.after.notes if note.line in (5, 7)], [])
+
+    def test_a_test_that_does_not_import_it(self) -> None:
+        done = swap(self.SOURCE.format(""), home=None, called="bittensor_v10")
+        self.assertEqual(
+            (done.reason, done.plan.updated.decode()), ("", self.expected("bittensor_v10").format(""))
+        )
+        self.assertEqual(swap("import os\n", home=None, called="bittensor_v10").reason, NOTHING)
+
+    def test_no_full_name_for_the_adapter(self) -> None:
+        done = swap(self.SOURCE.format("import bittensor as bt"))
+        self.assertEqual([change.line for change in done.plan.changes], [2])
 
 
 class MoveTests(SwapCase):

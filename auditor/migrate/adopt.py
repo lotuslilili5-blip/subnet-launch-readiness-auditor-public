@@ -88,8 +88,8 @@ class _Adopter:
         found = self.planner.plan(self._users(), sorted(there))
         self.left.update(found.declined)
         swaps = self._swap(found.imports, there)
-        homes = {path: found.imports[path] for path in swaps}
-        folders = there | {home.folder for home in homes.values()} | self._missing()
+        homes = {path: found.imports[path] for path in swaps if path in found.imports}
+        folders = there | _folders(homes.values()) | self._missing()
         scans = {**self.known, **{path: swap.after for path, swap in swaps.items() if swap.after}}
         copies = self._copies(folders, self._net(folders, homes, scans))
         plans = tuple(swaps[path].plan for path in sorted(swaps))
@@ -154,27 +154,55 @@ class _Adopter:
         return NOTHING if self.alone.intersection(files) else SHARED.format(file=min(self.alone))
 
     def _swap(self, homes: dict[str, Home], there: set[str]) -> dict[str, Swap]:
-        """The files that change: a new copy must settle something that breaks in at least one of them."""
-        folders = there | {home.folder for home in homes.values()}
+        """The files that change: a new copy must settle something that breaks in at least one of them.
+
+        A test that only names a path of bittensor, to replace what is there, needs no copy of its own.
+        """
+        folders = there | _folders(homes.values())
         files = {posixpath.join(folder, name) for folder in folders for name in adapter.FILES}
         copies = Copies(files, map(posix, self.repo.py_files()), self.there.mentions)
         swaps: dict[str, Swap] = {}
         for path, home in homes.items():
-            data = (self.repo.root / path).read_bytes()
-            swap = swap_imports(self.sdk, path, data, home, copies, self.known[path])
+            called = home.module if home.absolute else self.planner.full_name(path, folders)
+            swap = self._swapped(path, home, copies, called)
             if swap.reason:
                 self.left[path] = swap.reason
             else:
                 swaps[path] = swap
-        helped = there | {
-            homes[path].folder
+        helped = there | _folders(
+            homes[path]
             for path, swap in swaps.items()
             if any(finding.tier != "U" for finding in swap.plan.applied)
-        }
+        )
         for path in [path for path in swaps if homes[path].folder not in helped]:
             self.left[path] = ALONE
             del swaps[path]
+        standing = there | _folders(homes[path] for path in swaps)
+        for path in self._tests(swaps):
+            called = self.planner.full_name(path, standing)
+            swap = self._swapped(path, None, copies, called) if called else None
+            if swap is not None and not swap.reason:
+                swaps[path] = swap
         return swaps
+
+    def _swapped(self, path: str, home: Home | None, copies: Copies, called: str) -> Swap:
+        data = (self.repo.root / path).read_bytes()
+        return swap_imports(self.sdk, path, data, home, copies, self.known[path], called)
+
+    def _tests(self, swaps: dict[str, Swap]) -> list[str]:
+        """The files that name paths of bittensor in texts, where all code they load takes the adapter."""
+        takes = {*swaps, *(path for path, scan in self.known.items() if scan.adapter is not None)}
+        other = {path for path, scan in self.known.items() if scan.imports_sdk} - takes
+        return [
+            path
+            for path in map(posix, self.own.py_files())
+            if path not in swaps
+            and path in self.known
+            and path not in other
+            and _IN_STRINGS.search(self.repo.text(Path(path)) or "")
+            and (loaded := self.planner.reaches(path)) & takes
+            and not loaded & other
+        ]
 
     # -- which copies -------------------------------------------------------------
 
@@ -209,7 +237,7 @@ class _Adopter:
                     return folders  # the SDK comes from another file, and that may take it from any copy
             elif not adapter.net_names().isdisjoint(scan.adapter):
                 if path in homes:
-                    found.add(homes[path].folder)
+                    found.update(homes[path].folders)
                     continue
                 for node, alias in self._imports(path):
                     load = cores.load(path, node, alias)
@@ -233,6 +261,10 @@ class _Adopter:
             for path in sorted(wanted)
             if path not in self.there.files or not is_unchanged(self.repo, path)
         )
+
+
+def _folders(homes: Iterable[Home]) -> set[str]:
+    return {folder for home in homes for folder in home.folders}
 
 
 def _name(path: str) -> str:

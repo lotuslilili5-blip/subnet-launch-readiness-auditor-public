@@ -128,11 +128,12 @@ def _run(env: Mapping[str, str]) -> int:
         runner_temp = Path(env.get("RUNNER_TEMP") or tempfile.gettempdir())
         report = Path(tempfile.mkdtemp(prefix="slra-", dir=runner_temp)) / "slra-report.md"
     report.parent.mkdir(parents=True, exist_ok=True)
+    sarif = f"{report}.sarif"
 
     if command == "audit":
-        args = [str(target), "--threshold", f"{threshold:g}", "--output", str(report)]
+        args = [str(target), "--threshold", f"{threshold:g}", "--output", str(report), "--sarif", sarif]
     elif command == "migrate-scan":
-        args = ["migrate", "scan", str(target), "--output", str(report)]
+        args = ["migrate", "scan", str(target), "--output", str(report), "--sarif", sarif]
     else:
         args = ["migrate", "tasks", str(target), "--out", str(report)]
     result = _tool(args)
@@ -151,6 +152,8 @@ def _run(env: Mapping[str, str]) -> int:
     _set_output(outputs, "report", str(report))
     if command == "migrate-tasks":
         _set_output(outputs, "json", str(report.parent / "migration_tasks.json"))
+    else:
+        _set_output(outputs, "sarif", sarif)
     print(f"slra {command} {path}: exit {code}; report {report}")
     if env.get("GITHUB_STEP_SUMMARY"):
         append_summary(Path(env["GITHUB_STEP_SUMMARY"]), f"{_TITLES[command]}: {path}",

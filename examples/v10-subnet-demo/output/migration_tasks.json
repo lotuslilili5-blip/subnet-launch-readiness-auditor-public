@@ -502,7 +502,7 @@
         "only-v11-names",
         "keep-scaffold"
       ],
-      "signature": "bittensor.SetWeights (class)",
+      "signature": "bittensor.SetWeights(netuid, uids, weights, mechid, version_key, for_hotkey, raw_u16)",
       "snippet": "success, message = await subtensor.set_weights(",
       "target": "bittensor.SetWeights",
       "tier": "B"

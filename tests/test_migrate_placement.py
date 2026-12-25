@@ -355,9 +355,21 @@ class OtherEvidenceTests(unittest.TestCase):
     def test_a_module_of_a_package_that_nothing_here_imports(self) -> None:
         library = plan({"pkg/__init__.py": "", "pkg/chain.py": SDK + "def head(): return bt\n"})
         self.assertEqual(said(library), {"pkg/chain.py": ("pkg", ".")})
-        both = plan({"pkg/__init__.py": "", "pkg/chain.py": SDK + "if __name__ == '__main__': pass\n"})
-        self.assertEqual(both.imports, {})
-        self.assertIn("python -m", both.declined["pkg/chain.py"])
+
+    def test_a_script_in_a_package_that_nothing_shows_the_start_of(self) -> None:
+        main = SDK + "if __name__ == '__main__': pass\n"
+        homes = plan({"pkg/__init__.py": "", "pkg/chain.py": main})
+        self.assertEqual(said(homes), {"pkg/chain.py": ("pkg", "")})
+        self.assertEqual(
+            homes.copies, ("", "pkg")
+        )  # `python -m pkg.chain` looks above, `python pkg/chain.py` beside it
+        self.assertIn("python -m", homes.imports["pkg/chain.py"].because)
+        deep = {"a/__init__.py": "", "a/b/__init__.py": "", "a/b/c.py": main, "z.py": SDK}
+        self.assertEqual(plan(deep, "a/b/c.py").copies, ("", "a/b"))
+        for taken in ("", "a/b"):
+            homes = plan(deep, "a/b/c.py", taken=(taken,))
+            self.assertEqual((homes.copies, homes.imports), ((), {}))
+            self.assertIn("another module called bittensor_v10", homes.declined["a/b/c.py"])
 
 
 class ProgramTests(unittest.TestCase):

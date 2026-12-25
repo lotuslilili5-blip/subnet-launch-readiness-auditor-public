@@ -1,0 +1,16 @@
+# For https://pre-commit.com: it installs this repository and runs these commands.
+- id: bittensor-11
+  name: calls that bittensor 11 does not have
+  description: Stops a commit while the repository uses what bittensor 11 removed or changed. After a migration it keeps such calls out.
+  entry: subnet-auditor migrate scan . --lines
+  language: python
+  pass_filenames: false
+  files: \.(py|toml|cfg|txt|lock)$|Pipfile$
+- id: launch-readiness
+  name: launch readiness of a subnet
+  description: Audits the repository, without running it, and stops a commit below the threshold.
+  entry: subnet-auditor . --lines
+  args: ["--threshold", "80"]
+  language: python
+  pass_filenames: false
+  always_run: true

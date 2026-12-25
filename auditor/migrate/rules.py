@@ -961,10 +961,25 @@ MOVED_SYMBOLS: dict[str, tuple[str, str]] = {
     "bittensor.core.chain_data.NeuronInfo": (
         "bittensor.Neuron", "Field names differ; check each field you read.",
     ),
+    "bittensor.core.chain_data.NeuronInfoLite": (
+        "bittensor.Neuron",
+        "subtensor.neurons.all(netuid) lists them without weights and bonds. Field names differ; "
+        "check each field you read.",
+    ),
     "bittensor.core.chain_data.SubnetInfo": (
         "bittensor.SubnetInfo", "Field names differ; check each field you read.",
     ),
+    "bittensor.core.chain_data.StakeInfo": (
+        "bittensor.StakePosition",
+        "hotkey_ss58 and coldkey_ss58 are now hotkey and coldkey; emission, drain and locked are gone.",
+    ),
+    "bittensor.core.chain_data.DelegateInfoLite": (
+        "bittensor.DelegateInfo", "delegate_ss58 and owner_ss58 are now hotkey and owner.",
+    ),
     "bittensor.core.errors.ChainError": ("bittensor.ChainError", ""),
+    "bittensor.core.errors.ChainConnectionError": (
+        "bittensor.RpcConnectionError", "It derives from bittensor.BittensorError, no longer from ChainError.",
+    ),
     "bittensor.core.errors.BalanceUnitMismatchError": (
         "bittensor.UnitMismatchError",
         "It subclasses TypeError, which 11.3 raises where 10.x raised BalanceTypeError.",
@@ -983,6 +998,243 @@ MOVED_SYMBOLS: dict[str, tuple[str, str]] = {
     ),
     "bittensor.Keypair": ("bittensor.sp_core.Keypair", _KEYPAIR_NOTE),
     "bittensor.Keyfile": ("bittensor.keyfiles.Keyfile", ""),
+    "bittensor.KeyFileError": (
+        "bittensor.sp_core.KeyfileError",
+        "A bittensor-core class. 11.3 raises its subclass WrongPasswordError for a wrong password, and "
+        "FileNotFoundError or PermissionError for a missing or unreadable keyfile.",
+    ),
+    **{
+        f"bittensor.{name}": (f"bittensor.sp_core.{new or name}", f"A bittensor-core function{difference}.")
+        for name, new, difference in (
+            ("decrypt_keyfile_data", "", "; it takes no password_env_var"),
+            ("encrypt_keyfile_data", "", "; it needs the password and does not ask for it"),
+            ("get_coldkey_password_from_environment", "get_password_from_environment", ""),
+            ("deserialize_keypair_from_keyfile_data", "", ""),
+            ("serialized_keypair_to_keyfile_data", "", ""),
+            ("keyfile_data_encryption_method", "", ""),
+            ("keyfile_data_is_encrypted", "", ""),
+            ("keyfile_data_is_encrypted_ansible", "", ""),
+            ("keyfile_data_is_encrypted_legacy", "", ""),
+            ("keyfile_data_is_encrypted_nacl", "", ""),
+        )
+    },
+    "bittensor.utils.ss58_address_to_bytes": (
+        "bittensor.sp_core.ss58_decode",
+        "A bittensor-core function; it also takes the addresses of other networks, which 10.x refused.",
+    ),
+    "bittensor.utils.determine_chain_endpoint_and_network": (
+        "bittensor.settings.resolve_endpoint",
+        "It raises ValueError for a name it does not know, where 10.x returned (\"unknown\", name).",
+    ),
+    "bittensor.core.settings.BLOCKTIME": ("bittensor.settings.BLOCKTIME", "A float, 12.0."),
+    "bittensor.core.settings.DEFAULT_NETWORK": ("bittensor.settings.DEFAULT_NETWORK", ""),
+    "bittensor.core.settings.DEFAULT_PERIOD": ("bittensor.settings.DEFAULT_ERA_PERIOD", ""),
+}
+
+
+def _chain_error(name: str, code: str) -> tuple[str, str]:
+    return (
+        f"bittensor.ErrorCode.{code}",
+        f'A failed transaction is reported in its ExtrinsicResult: result.error.name is "{name}" and '
+        f"result.error.code is bittensor.ErrorCode.{code}.",
+    )
+
+
+_NETWORK_ERROR = (
+    "bittensor.http_auth.AuthError",
+    "It belongs to the Axon and Dendrite, which 11.3 does not have: your HTTP server and client have errors of "
+    "their own, and bittensor.http_auth.verify raises a bittensor.http_auth.AuthError for a request it refuses.",
+)
+_KEYFILE_PROMPT = (
+    "bittensor.keyfiles.resolve_key_password",
+    "bittensor.keyfiles.resolve_key_password(confirm=True) asks for a new password twice; it takes any that is "
+    "not empty.",
+)
+_LOG_LEVEL = "logging.getLogger('bittensor').setLevel(...) sets the level of the SDK's logs."
+
+# Names of bittensor 10 for which 11.3 has no new name, but something else that does the job: where that is
+# (or None), and how to use it. A name is looked up by what it stands for, so each path to it gets this.
+NAME_ADVICE: dict[str, tuple[str | None, str]] = {
+    "bittensor.AxonInfo": (
+        "bittensor.MetagraphNeuron.axon",
+        "Each neuron of subtensor.subnets.metagraph(netuid) has the address it serves in .axon (\"ip:port\", or "
+        "None), next to .hotkey and .coldkey; the chain's whole record is in the metagraph's .raw[\"axons\"].",
+    ),
+    "bittensor.PrometheusInfo": (
+        "bittensor.storage.SubtensorModule.Prometheus",
+        "subtensor.query(bittensor.storage.SubtensorModule.Prometheus, [netuid, hotkey_ss58]) reads the record, "
+        "and the intent bittensor.ServePrometheus publishes it.",
+    ),
+    "bittensor.IPInfo": (
+        "bittensor.ServeAxon",
+        "11.3 has no such record: bittensor.ServeAxon takes ip, port and protocol and packs them for the chain.",
+    ),
+    "bittensor.DynamicInfo": (
+        "bittensor.Subtensor.subnets.metagraph",
+        "11.3 splits it up. subtensor.subnets.metagraph(netuid) has the subnet's name, symbol, price, moving_price, "
+        "tempo, identity and owner keys, and the pool in .raw; subtensor.prices.alpha_prices() gives every "
+        "subnet's price, and subtensor.prices.quote_stake(netuid, amount_tao) what a trade costs.",
+    ),
+    "bittensor.MetagraphInfoParams": (
+        "bittensor.Subtensor.subnets.subnet_hyperparameters",
+        "subtensor.subnets.subnet_hyperparameters(netuid) returns them as a dict of raw chain values.",
+    ),
+    "bittensor.SubnetHyperparameters": (
+        "bittensor.Subtensor.subnets.subnet_hyperparameters",
+        "subtensor.subnets.subnet_hyperparameters(netuid) returns a dict of raw chain values, or None when the "
+        "subnet does not exist: read hp[\"tempo\"] instead of hp.tempo.",
+    ),
+    "bittensor.SubnetIdentity": (
+        "bittensor.Subtensor.subnets.subnet_identity",
+        "subtensor.subnets.subnet_identity(netuid) returns a dict or None, and the intent "
+        "bittensor.SetSubnetIdentity writes it.",
+    ),
+    "bittensor.ChainIdentity": (
+        "bittensor.Subtensor.identity.identity",
+        "subtensor.identity.identity(coldkey_ss58) returns a dict or None, and the intent bittensor.SetIdentity "
+        "writes it.",
+    ),
+    "bittensor.SubnetState": (
+        "bittensor.Subtensor.subnets.metagraph",
+        "The neurons of subtensor.subnets.metagraph(netuid) have these values. subtensor.subnets.state(netuid) is "
+        "something else in 11.3: whether the subnet is registered, started or dissolving.",
+    ),
+    "bittensor.WeightCommitInfo": (
+        "bittensor.Subtensor.weights.timelocked_weight_commits",
+        "subtensor.weights.timelocked_weight_commits(netuid) returns {epoch: [commit, ...]}; each commit is a dict "
+        "with hotkey, commit_block, reveal_round, reveals_at and ciphertext.",
+    ),
+    **{
+        f"bittensor.{name}": (
+            "bittensor.Subtensor.balances.coldkey_swap_announcement",
+            "subtensor.balances.coldkey_swap_announcement(coldkey_ss58) returns the state of a swap, its dispute "
+            "included, as a dict, or None.",
+        )
+        for name in ("ColdkeySwapDisputeInfo", "ScheduledColdkeySwapInfo")
+    },
+    **{
+        f"bittensor.{name}": (None, "11.3 has no reads of senate votes: keep a copy if you still need the record.")
+        for name in ("ProposalVoteData", "ProposalCallData")
+    },
+    "bittensor.ProxyInfo": (
+        "bittensor.Subtensor.balances.proxies",
+        "subtensor.balances.proxies(coldkey_ss58) returns {\"proxies\": [...], \"deposit\": ...}; each proxy is a dict "
+        "with delegate, proxy_type and delay.",
+    ),
+    "bittensor.ProxyAnnouncementInfo": (
+        "bittensor.Subtensor.balances.proxy_announcements",
+        "subtensor.balances.proxy_announcements(delegate_ss58) returns {\"announcements\": [...], \"deposit\": ...}; "
+        "each announcement is a dict with real, call_hash and height.",
+    ),
+    "bittensor.ProxyConstants": (
+        "bittensor.constants.Proxy",
+        "Read the ones you need: subtensor.constant(bittensor.constants.Proxy.MaxProxies).",
+    ),
+    "bittensor.ProxyType": (
+        "bittensor.AddProxy",
+        "11.3 names the types with plain strings: bittensor.AddProxy(delegate_ss58=..., proxy_type=\"Staking\").",
+    ),
+    "bittensor.ProxyTypeInfo": (
+        "bittensor.runtime_api.ProxyFilterRuntimeApi.get_proxy_types",
+        "subtensor.runtime(bittensor.runtime_api.ProxyFilterRuntimeApi.get_proxy_types) returns them as dicts.",
+    ),
+    "bittensor.ProxyFilterInfo": (
+        "bittensor.runtime_api.ProxyFilterRuntimeApi.get_proxy_filters",
+        "subtensor.runtime(bittensor.runtime_api.ProxyFilterRuntimeApi.get_proxy_filters, ...) returns them as dicts.",
+    ),
+    "bittensor.SubtensorApi": (
+        "bittensor.Subtensor",
+        "11.3's own bittensor.Subtensor groups its calls (subtensor.neurons, subtensor.staking, subtensor.subnets "
+        "and so on), with other names than 10.x: look each one up.",
+    ),
+    "bittensor.TerminalInfo": (
+        "bittensor.http_auth.Caller",
+        "bittensor.http_auth.verify returns a Caller with the sender's hotkey in hotkey_ss58; address, status and "
+        "timing are those of your HTTP server and client.",
+    ),
+    "bittensor.PriorityThreadPoolExecutor": (
+        None,
+        "11.3 has no thread pool: use concurrent.futures.ThreadPoolExecutor, or keep a copy if you rely on the order.",
+    ),
+    "bittensor.mock": (
+        None,
+        "11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor(\"local\"), or put a "
+        "unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: "
+        "only an instance has the groups such as .neurons).",
+    ),
+    "bittensor.DEFAULTS": (
+        None,
+        "11.3 reads no config: keep your own settings and pass their values to bittensor.Subtensor and bittensor.Wallet.",
+    ),
+    "bittensor.info": (None, _LOG_LEVEL),
+    "bittensor.warning": (None, _LOG_LEVEL),
+    "bittensor.BalanceTypeError": (
+        "bittensor.UnitMismatchError",
+        "11.3 raises TypeError for an operand that does not fit; bittensor.UnitMismatchError is one, for mixed units.",
+    ),
+    **{
+        f"bittensor.{name}": _chain_error(name, code)
+        for name, code in (  # as in bittensor/error_map.py of 11.3.16
+            ("DelegateTakeTooHigh", "INVALID_ARGUMENT"),
+            ("DelegateTakeTooLow", "INVALID_ARGUMENT"),
+            ("DelegateTxRateLimitExceeded", "RATE_LIMITED"),
+            ("DuplicateChild", "INVALID_ARGUMENT"),
+            ("HotKeyAccountNotExists", "NOT_REGISTERED"),
+            ("InvalidChild", "INVALID_ARGUMENT"),
+            ("NonAssociatedColdKey", "NOT_AUTHORIZED"),
+            ("NotEnoughStakeToSetChildkeys", "INSUFFICIENT_BALANCE"),
+            ("ProportionOverflow", "INVALID_ARGUMENT"),
+            ("RegistrationNotPermittedOnRootSubnet", "INVALID_ARGUMENT"),
+            ("SubnetNotExists", "SUBNET_NOT_EXISTS"),
+            ("TooManyChildren", "LIMIT_EXCEEDED"),
+            ("TxRateLimitExceeded", "RATE_LIMITED"),
+        )
+    },
+    **{
+        f"bittensor.core.errors.{name}": _NETWORK_ERROR
+        for name in (
+            "SynapseException", "UnknownSynapseError", "SynapseParsingError", "NotVerifiedException",
+            "BlacklistedException", "PriorityException", "PostProcessException", "RunException",
+            "InternalServerError", "SynapseDendriteNoneException", "InvalidRequestNameError",
+        )
+    },
+    "bittensor.ask_password_to_encrypt": _KEYFILE_PROMPT,
+    "bittensor.validate_password": _KEYFILE_PROMPT,
+    "bittensor.legacy_encrypt_keyfile_data": (
+        "bittensor.sp_core.encrypt_keyfile_data",
+        "11.3 only writes the current format: bittensor.sp_core.encrypt_keyfile_data(keyfile_data, password).",
+    ),
+    "bittensor.get_explorer_url_for_network": (
+        "bittensor.settings.explorer_extrinsic_url",
+        "bittensor.settings.explorer_extrinsic_url(network, extrinsic_id) returns one address or None, and an "
+        "ExtrinsicResult has its own in .explorer_url.",
+    ),
+    "bittensor.ss58_to_vec_u8": (
+        "bittensor.sp_core.ss58_decode", "It is list(bittensor.sp_core.ss58_decode(address)).",
+    ),
+    "bittensor.get_hash": (None, "It is hashlib.sha3_256(text.encode()).hexdigest()."),
+    "bittensor.u16_normalized_float": (None, "It is x / 65535."),
+    "bittensor.u64_normalized_float": (None, "It is x / (2**64 - 1)."),
+    "bittensor.strtobool": (
+        None,
+        "Keep a copy: y, yes, t, true, on and 1 give True, n, no, f, false, off and 0 give False, and anything else "
+        "raises ValueError.",
+    ),
+    "bittensor.utils.get_mechid_storage_index": (None, "It is mechid * 4096 + netuid."),
+    "bittensor.utils.networking.ip_to_int": (None, "It is int(ipaddress.ip_address(ip))."),
+    "bittensor.utils.networking.int_to_ip": (None, "It is str(ipaddress.ip_address(number))."),
+    "bittensor.utils.networking.get_external_ip": (
+        "bittensor.ServeAxon",
+        "11.3 does not look up your address: find it yourself and pass it to the intent bittensor.ServeAxon as ip.",
+    ),
+    "bittensor.core.settings.version_as_int": (
+        None,
+        "bittensor 10 sent it as version_key when it set weights; 11.3 sends 0 unless you pass version_key to "
+        "bittensor.SetWeights, and a subnet refuses keys below its own weights version.",
+    ),
+    "bittensor.core.settings.TYPE_REGISTRY": (
+        None, "Not needed in 11.3, which registers no types of its own: the client reads them from the chain.",
+    ),
 }
 
 # What to do instead of a bittensor 10 module that has no 11.3 home, where the
@@ -1004,6 +1256,10 @@ MODULE_ADVICE: dict[str, str] = {
         "bittensor.ChainError and a transport failure bittensor.RpcConnectionError; both "
         "derive from bittensor.BittensorError."
     ),
+    **{
+        f"bittensor.core.{name}": RULES["C-NEURON"].suggestion
+        for name in ("axon", "dendrite", "synapse", "stream")
+    },
     "bittensor.core.chain_data.metagraph_info": (
         "11.3 has no field selection: subtensor.subnets.metagraph(netuid) returns the whole "
         "snapshot, so drop SelectiveMetagraphIndex and read the fields you need."
@@ -1012,7 +1268,7 @@ MODULE_ADVICE: dict[str, str] = {
 
 
 def module_advice(module: str) -> str | None:
-    """``MODULE_ADVICE`` for a bittensor 10 module or one of its submodules."""
+    """``MODULE_ADVICE`` for a bittensor 10 module, or for what is defined below it."""
     parts = module.split(".")
     for size in range(len(parts), 1, -1):
         advice = MODULE_ADVICE.get(".".join(parts[:size]))

@@ -1,7 +1,7 @@
 # The migration measured on pinned public subnet repositories
 
-Measured on 2026-12-24 (Python 3.13.18, Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, 4 CPUs).
-Tool: the `auditor` package with git tree `41f0df790babb47683d59339a3f9979ace847a7a` (check with `git rev-parse HEAD:auditor`).
+Measured on 2026-12-25 (Python 3.13.18, Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, 4 CPUs).
+Tool: the `auditor` package with git tree `baf4b064bfe195a2f61a7d56818fa845829800d7` (check with `git rev-parse HEAD:auditor`).
 
 Each repository was fetched at the pinned commit and copied three times without `.git`. `before` stays as it is; `adapter` and `work` are migrated in the two ways that the tool offers.
 
@@ -17,16 +17,16 @@ python3 -m auditor migrate tasks adapter --baseline before --json
 
 | Repository | Findings | Gone | Files changed | Lines changed | Files added | Introduced / broken | Tasks left | Seconds |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | 264 | 246 (93.2%) | 21 | 27 | 4 | 0 / 0 | 18 | 2.6 |
-| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | 803 | 800 (99.6%) | 49 | 52 | 2 | 0 / 0 | 3 | 10.2 |
-| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | 103 | 68 (66.0%) | 23 | 32 | 4 | 0 / 0 | 35 | 14.6 |
-| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | 25 | 21 (84.0%) | 5 | 9 | 1 | 0 / 0 | 4 | 3.7 |
-| [manifold-inc/targon](https://github.com/manifold-inc/targon) | 8 | 8 (100.0%) | 2 | 6 | 1 | 0 / 0 | 0 | 1.8 |
-| [ridgesai/ridges](https://github.com/ridgesai/ridges) | 71 | 64 (90.1%) | 22 | 31 | 1 | 0 / 0 | 7 | 14.7 |
-| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 26.8 |
-| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | 2 | 0 (0.0%) | 0 | 0 | 0 | 0 / 0 | 2 | 5.5 |
-| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | 1,018 | 1,011 (99.3%) | 54 | 63 | 3 | 0 / 0 | 7 | 12.3 |
-| **Total** | 2,294 | 2,218 (96.7%) | 176 | 220 | 16 | 0 / 0 | 76 | 92.2 |
+| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | 262 | 244 (93.1%) | 21 | 27 | 4 | 0 / 0 | 18 | 2.8 |
+| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | 803 | 800 (99.6%) | 49 | 52 | 2 | 0 / 0 | 3 | 10.6 |
+| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | 103 | 71 (68.9%) | 26 | 37 | 4 | 0 / 0 | 32 | 16.6 |
+| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | 25 | 24 (96.0%) | 7 | 15 | 1 | 0 / 0 | 1 | 3.8 |
+| [manifold-inc/targon](https://github.com/manifold-inc/targon) | 8 | 8 (100.0%) | 2 | 6 | 1 | 0 / 0 | 0 | 1.7 |
+| [ridgesai/ridges](https://github.com/ridgesai/ridges) | 71 | 64 (90.1%) | 22 | 31 | 1 | 0 / 0 | 7 | 17.3 |
+| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 24.3 |
+| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | 2 | 0 (0.0%) | 0 | 0 | 0 | 0 / 0 | 2 | 5.3 |
+| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | 1,018 | 1,016 (99.8%) | 56 | 69 | 3 | 0 / 0 | 2 | 11.4 |
+| **Total** | 2,292 | 2,227 (97.2%) | 183 | 237 | 16 | 0 / 0 | 65 | 93.8 |
 
 ## To the API of bittensor 11
 
@@ -39,16 +39,16 @@ python3 -m auditor migrate tasks work --baseline before --json
 
 | Repository | Commit | Findings | Rewritten automatically | Network-layer files | Introduced / broken | Tasks left | Seconds |
 |---|---|---:|---:|---:|---:|---:|---:|
-| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | [`539b77c`](https://github.com/RaoFoundation/bittensor-subnet-template/tree/539b77c30d60dea236ab1c48a3bde7f495caf516) | 264 | 115 (43.6%) | 3 | 0 / 0 | 165 | 2.8 |
-| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | [`45adf5a`](https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e) | 803 | 682 (84.9%) | 3 | 0 / 0 | 158 | 12.3 |
-| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | [`be61dab`](https://github.com/backend-developers-ltd/ComputeHorde/tree/be61dabafe5875014fd3a0f59aec9242629a6497) | 103 | 1 (1.0%) | 0 | 0 / 0 | 102 | 14.3 |
-| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | [`1ca51f6`](https://github.com/macrocosm-os/apex/tree/1ca51f65e3de62c060d47185c465f3e76d9503c6) | 25 | 0 (0.0%) | 0 | 0 / 0 | 25 | 3.6 |
-| [manifold-inc/targon](https://github.com/manifold-inc/targon) | [`ea2ec08`](https://github.com/manifold-inc/targon/tree/ea2ec08acb48208d908635318148c5c724a9294a) | 8 | 0 (0.0%) | 0 | 0 / 0 | 8 | 2.0 |
-| [ridgesai/ridges](https://github.com/ridgesai/ridges) | [`0dbb411`](https://github.com/ridgesai/ridges/tree/0dbb41169fbb2555c7abe2c08c48fb6b9c968d80) | 71 | 0 (0.0%) | 0 | 0 / 0 | 71 | 15.0 |
-| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | [`54e1bf3`](https://github.com/rayonlabs/G.O.D/tree/54e1bf3bff069c731041dc884ba1802e5d09d34e) | 0 | 0 | 0 | 0 / 0 | 0 | 30.8 |
-| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | [`dfc0af5`](https://github.com/Datura-ai/desearch/tree/dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff) | 2 | 0 (0.0%) | 0 | 0 / 0 | 2 | 5.8 |
-| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | [`5fd9672`](https://github.com/bitmind-ai/bitmind-subnet/tree/5fd96727b8f41d8376348f6dd8a11cd5069bce45) | 1,018 | 908 (89.2%) | 0 | 0 / 0 | 112 | 12.0 |
-| **Total** | | 2,294 | 1,706 (74.4%) | 6 | 0 / 0 | 643 | 98.6 |
+| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | [`539b77c`](https://github.com/RaoFoundation/bittensor-subnet-template/tree/539b77c30d60dea236ab1c48a3bde7f495caf516) | 262 | 115 (43.9%) | 3 | 0 / 0 | 163 | 3.5 |
+| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | [`45adf5a`](https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e) | 803 | 682 (84.9%) | 3 | 0 / 0 | 158 | 15.6 |
+| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | [`be61dab`](https://github.com/backend-developers-ltd/ComputeHorde/tree/be61dabafe5875014fd3a0f59aec9242629a6497) | 103 | 1 (1.0%) | 0 | 0 / 0 | 102 | 16.5 |
+| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | [`1ca51f6`](https://github.com/macrocosm-os/apex/tree/1ca51f65e3de62c060d47185c465f3e76d9503c6) | 25 | 0 (0.0%) | 0 | 0 / 0 | 25 | 3.8 |
+| [manifold-inc/targon](https://github.com/manifold-inc/targon) | [`ea2ec08`](https://github.com/manifold-inc/targon/tree/ea2ec08acb48208d908635318148c5c724a9294a) | 8 | 0 (0.0%) | 0 | 0 / 0 | 8 | 2.3 |
+| [ridgesai/ridges](https://github.com/ridgesai/ridges) | [`0dbb411`](https://github.com/ridgesai/ridges/tree/0dbb41169fbb2555c7abe2c08c48fb6b9c968d80) | 71 | 0 (0.0%) | 0 | 0 / 0 | 71 | 17.4 |
+| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | [`54e1bf3`](https://github.com/rayonlabs/G.O.D/tree/54e1bf3bff069c731041dc884ba1802e5d09d34e) | 0 | 0 | 0 | 0 / 0 | 0 | 28.1 |
+| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | [`dfc0af5`](https://github.com/Datura-ai/desearch/tree/dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff) | 2 | 0 (0.0%) | 0 | 0 / 0 | 2 | 5.3 |
+| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | [`5fd9672`](https://github.com/bitmind-ai/bitmind-subnet/tree/5fd96727b8f41d8376348f6dd8a11cd5069bce45) | 1,018 | 908 (89.2%) | 0 | 0 / 0 | 112 | 12.9 |
+| **Total** | | 2,292 | 1,706 (74.4%) | 6 | 0 / 0 | 641 | 105.4 |
 
 1,705 of the 1,706 automatic rewrites are `bt.logging` calls moved to Python's `logging` (rules A-LOG-CALL and A-LOG-LEVEL); the others: A-BLOCK 1. The network and chain changes are generated as scaffold or listed as tasks.
 
@@ -56,7 +56,7 @@ What the columns mean:
 
 - **Findings**: places `migrate scan` flags as needing a change for Bittensor 11.
 - **Gone**: findings that are no longer there after `migrate apply --adapter --write --force`.
-- **Files changed**, **Lines changed**: in files that the repository had before: import lines, and the requirements.
+- **Files changed**, **Lines changed**: in files that the repository had before: import lines, paths that tests patch, and the requirements.
 - **Files added**: the adapter, one file or two (the second is for Axon, Dendrite and Synapse), in each place that the code is known to import from.
 - **Rewritten automatically**: findings `migrate apply --write --force` rewrote by itself.
 - **Network-layer files**: files `--scaffold` generated to replace Synapse/Axon/Dendrite (models, server router, client).

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>10 in red, printed over with 11 in blue</title>
+  <clipPath id="ten">
+    <path clip-rule="evenodd" d="M5 7h10v50H5zM41 7a19 19 0 0 1 19 19v12a19 19 0 0 1-38 0V26A19 19 0 0 1 41 7zm0 10a9 9 0 0 0-9 9v12a9 9 0 0 0 18 0V26a9 9 0 0 0-9-9z"/>
+  </clipPath>
+  <path fill="#fff" d="M0 0h64v64H0z"/>
+  <path fill="#d9264a" d="M0 0h64v64H0z" clip-path="url(#ten)"/>
+  <path fill="#1d5fe0" d="M7 7h10v50H7zM36 7h10v50H36z"/>
+  <path fill="#1b1040" d="M7 7h10v50H7zM36 7h10v50H36z" clip-path="url(#ten)"/>
+</svg>

@@ -5,6 +5,7 @@
 | [chain-proof.md](chain-proof.md) / [.json](chain-proof.json) | The adapter against bittensor 10.5.0 on the official local chain: every read, write and message twice, compared ([how it works](../examples/chain-proof/README.md)) |
 | [real-subnets.md](real-subnets.md) / [.json](real-subnets.json) | Nine public subnet repositories at pinned commits, migrated in both ways, with the counts of each. `python3 examples/real-subnets/measure.py WORKDIR` fetches the same commits and reproduces them |
 | [v11-migration-rao-template-539b77c.md](v11-migration-rao-template-539b77c.md) | The archived subnet template, migrated in both ways: every command's own report |
+| [hand-made-migration.md](hand-made-migration.md) | A real team's own migration to bittensor 11, beside what the command changes from the same commit |
 | [real-audits.md](real-audits.md) | The launch readiness audit of three real subnet repositories, and how often it was wrong on 30 |
 | [rao-template-539b77c-audit.md](rao-template-539b77c-audit.md) / [.json](rao-template-539b77c-audit.json) | The launch readiness audit of the same template, described below |
 | [ci-crossrepo-check.md](ci-crossrepo-check.md) | The GitHub Action, and a copy of `examples/github-action.yml`, used from another repository |
@@ -32,7 +33,7 @@ Use two sibling directories, as in the README's judge section:
 
 ```bash
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
+git -C auditor-tool checkout <commit SHA>
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool

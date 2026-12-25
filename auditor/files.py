@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
 
+from auditor.model import AuditError
+
 T = TypeVar("T")
 
 SKIP_DIRS = {
@@ -262,6 +264,16 @@ def module_files(rel: Path) -> list[Path]:
     if rel.suffix == ".py":
         return [rel]
     return [rel.with_name(f"{rel.name}.py"), rel / "__init__.py"]
+
+
+def existing_folder(path: str | Path) -> Path:
+    """The folder that somebody named, or why it is none."""
+    root = Path(path)
+    if not root.exists():
+        raise AuditError(f"path does not exist: {path}")
+    if not root.is_dir():
+        raise AuditError(f"path is not a directory: {path}")
+    return root
 
 
 def load_repo(path: Path) -> Repo:

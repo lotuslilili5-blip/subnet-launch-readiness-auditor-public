@@ -11,7 +11,7 @@ The report of the last run in CI: [`demo-reports/chain-proof.md`](../../demo-rep
 
 ## Run it
 
-It needs Linux, Docker, Python 3.11 or newer and about five minutes. It needs no
+It needs Linux, Docker, Python 3.11 or newer and about ten minutes. It needs no
 wallet, no key and no account:
 
 ```bash
@@ -33,7 +33,7 @@ code is 1. `--no-random-numbers` accepts just that, for a computer without inter
 The same check runs on GitHub whenever the adapter or this folder changes, and every week,
 with 11.3.16 and with the newest release of 11.3:
 [`chain-proof.yml`](../../.github/workflows/chain-proof.yml).
-On 2026-12-23 that was 11.3.17, with the same result. To try a release yourself, install
+On 2026-12-25 that was 11.3.17, with the same result. To try a release yourself, install
 it with what the adapter needs into an environment and name it with
 `--v11-python PATH`.
 
@@ -44,6 +44,7 @@ it with what the adapter needs into an environment and name it with
 | Reads | `auditor migrate prove` | every read that the adapter offers, through both clients, at one block; every field of the metagraph; amounts, keys, wallets, logging and helper functions |
 | Raw reads | [`raw.py`](raw.py) | every storage item and every constant that the chain has, read by name; whole blocks; and, as a small chain does not hold every kind of value, 8 random values of every type that it can store, hand out or take in a call |
 | Writes | [`writes.py`](writes.py) | weights (shares, whole numbers, arrays, bad input, a second mechanism), weights that are committed and revealed, addresses and commitments: what the call returns, and what the chain holds after it |
+| Payments | [`payments.py`](payments.py) | transfers, registrations, and calls that a subnet builds, signs and sends itself, good ones and refused ones: what comes back, where the money went, and what every account holds after it, to the last unit |
 | Subnet | [`subnet.py`](subnet.py) | the [example subnet](../v10-subnet) with a miner and a validator on each SDK, all four in one subnet: the scores, the weights on the chain, and who answered whom |
 | Messages | [`interop.py`](interop.py) | good and bad requests in all four pairs of old and new validator and miner: what each side sees |
 
@@ -57,10 +58,11 @@ ask any chain, the main network too:
 python3 examples/chain-proof/raw.py --network finney --entries 2
 ```
 
-[`chain.py`](chain.py) fills the fresh chain first, with bittensor 10.5.0: three
+[`chain.py`](chain.py) fills the fresh chain first, with bittensor 10.5.0: four
 subnets, ten neurons in the first one, with stakes, weights, identities,
-addresses, child keys and commitments. All keys there are public development
-keys.
+addresses, child keys and commitments. For the payments each SDK gets accounts
+of its own, and all begin with the same money. All keys there are public
+development keys.
 
 ## What it does not show
 
@@ -68,6 +70,6 @@ keys.
   about your own subnet on the main network, read only.
 - Only the example's code runs here, never the code of another repository. A
   green run says that the calls above behave the same, not that your subnet does.
-- Calls that the adapter leaves out (staking, transfers and other calls that move
-  money, among others) raise an error that names the bittensor 11 call to use.
-  They are not compared.
+- Calls that the adapter leaves out (staking, crowdloans and proxies, among
+  others) raise an error that names the bittensor 11 call to use. They are not
+  compared.

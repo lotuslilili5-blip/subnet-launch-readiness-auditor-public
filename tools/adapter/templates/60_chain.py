@@ -215,8 +215,18 @@ def _block_log(log: str) -> ScaleType:
 
 
 class _Rpc(getattr(_sdk, "RpcSubstrate", object)):
-    """bittensor 11's connection. Its results leave out the receipt and the node's own words for a
-    refusal; these two hooks add them. Should they ever stop being called, `_refusal` does without."""
+    """bittensor 11's connection. Its results leave out what was signed, the receipt and the node's own
+    words for a refusal; these hooks add them. Should they ever stop being called, `_send` and
+    `_refusal` do without."""
+
+    async def _submit_and_report(self, extrinsic: Any, **options: Any) -> Any:
+        try:
+            result = await super()._submit_and_report(extrinsic, **options)
+        except Exception as error:
+            error.extrinsic = extrinsic
+            raise
+        result.data["extrinsic"] = extrinsic
+        return result
 
     def _result_from_report(self, report: Any, waited: bool) -> Any:
         result = super()._result_from_report(report, waited)
@@ -312,11 +322,16 @@ class _Chain:
         self.last_block_hash = block_hash or self.last_block_hash
         return _texts(await self._ask("runtime_call", api, method, _plain(params or []), block_hash))
 
-    async def submit(self, call: tuple[str, str, dict], keypair: Any, **options: Any) -> Any:
-        return await self._ask("submit", await self._ask("compose", call), keypair, **options)
+    async def compose(self, call: tuple[str, str, dict]) -> Any:
+        if call[2].get("value", 0) < 0:  # an amount, which bittensor 10 refused in these words
+            raise OverflowError("can't convert negative int to unsigned")
+        return await self._ask("compose", call)
 
-    async def estimate_fee(self, call: tuple[str, str, dict], keypair: Any, **options: Any) -> Any:
-        return await self._ask("estimate_fee", await self._ask("compose", call), keypair, **options)
+    async def submit(self, call: tuple[str, str, dict], keypair: Any, **options: Any) -> Any:
+        return await self._ask("submit", await self.compose(call), keypair, **options)
+
+    async def estimate_fee(self, composed: Any, keypair: Any, **options: Any) -> Any:
+        return await self._ask("estimate_fee", composed, keypair, **options)
 
     async def get_constant(self, module_name: str, constant_name: str, block_hash=None) -> Optional[ScaleType]:
         value = await self._ask("constant", module_name, constant_name, block_hash)

@@ -26,10 +26,9 @@ import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import DIFFERENT, KNOWN, LOST, OPEN, ROOT, SAME, SEALED, SEALERS, SIDES, WORDS, Child, Row
-from common import arguments, differences, finish, give, interpreters, load, without_ids
+from common import CLIENTS, DIFFERENT, KNOWN, LOST, OPEN, ROOT, SAME, SEALED, SEALERS, SIDES, WORDS
+from common import Child, Row, arguments, differences, finish, give, interpreters, load, without_ids
 
-CLIENTS = ("blocking", "async")
 SIGNERS = {
     ("weights", "blocking"): ("owner", 0),
     ("weights", "async"): ("val", 3),
@@ -131,11 +130,15 @@ class Writer:
         now = await settled(self.subtensor.get_current_block())
         await settled(self.subtensor.wait_for_block(now + blocks))
 
+    async def seen(self, result) -> object:
+        """What is compared of the answer to a write."""
+        return await shown(result)
+
     async def write(self, what: str, call, *rows: tuple, blocks: int = 2) -> None:
         """Make the call, let `blocks` go by, and read the rows it may have changed."""
         for _ in range(3):  # a block takes 0.25 s here, so a transaction can come too late in any SDK
             try:
-                answer = await shown(await settled(call()))
+                answer = await self.seen(await settled(call()))
             except Exception as error:
                 answer = {"raised": type(error).__name__, "text": str(error)}
             await self.wait(blocks)
@@ -317,33 +320,38 @@ def unheard(answer: object) -> bool:
     """Whether the connection failed. Then the chain said nothing, also when it failed for both sides."""
     if not isinstance(answer, dict):
         return False
+    if "all" in answer:  # of several at once
+        return any(map(unheard, answer["all"]))
     sys.path.insert(0, str(ROOT))
     from auditor.migrate import prove
 
-    return prove.is_lost({"error": answer["raised"] if "raised" in answer else answer["error"][0]})
+    error = answer.get("raised") or answer.get("error")
+    return prove.is_lost({"error": error[0] if isinstance(error, list) else str(error)})
 
 
-def judge(group: str, name: str, one: object, two: object) -> Row:
+def judge(
+    group: str, name: str, one: object, two: object, part: str = "writes", known: dict = KNOWN_DIFFERENCES
+) -> Row:
     """`one` is what bittensor 10 gave. Only the wording of an error may be another one."""
     one, two = without_ids(one), without_ids(two)
     if unheard(one) or unheard(two):
-        return Row("writes", group, name, LOST, one, two, "the connection failed")
+        return Row(part, group, name, LOST, one, two, "the connection failed")
     nothing = [
         who for who, answer in zip(("bittensor 10", "the adapter"), (one, two)) if answer in (None, LATE)
     ]
     if nothing:
         why = LATE if one == two == LATE else "nothing here from " + " and ".join(nothing)
-        return Row("writes", group, name, LOST, one, two, why)
+        return Row(part, group, name, LOST, one, two, why)
     places = {place for place, _, _ in differences(one, two)}
     words = {"message", "error[1]", "as a tuple[1]", "text"}
     failed = isinstance(one, dict) and not one.get("success")
     if not places:
-        return Row("writes", group, name, SAME, one, two)
+        return Row(part, group, name, SAME, one, two)
     if failed and places <= words:
-        return Row("writes", group, name, WORDS, one, two)
-    if failed and name in KNOWN_DIFFERENCES and places <= {*words, "error[0]"}:
-        return Row("writes", group, name, KNOWN, one, two, KNOWN_DIFFERENCES[name])
-    return Row("writes", group, name, DIFFERENT, one, two, "at " + ", ".join(sorted(places)))
+        return Row(part, group, name, WORDS, one, two)
+    if failed and name in known and places <= {*words, "error[0]"}:
+        return Row(part, group, name, KNOWN, one, two, known[name])
+    return Row(part, group, name, DIFFERENT, one, two, "at " + ", ".join(sorted(places)))
 
 
 def run(pythons: dict[str, str], wallets: Path, network: str) -> list[Row]:

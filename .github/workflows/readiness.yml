@@ -33,11 +33,11 @@ jobs:
           assert data["hard_fail"] is True, data["hard_fail_reasons"]
           assert data["exit_code"] == 2
           expected = [
-              "Miner entrypoint: No miner entrypoint evidence found. Found 1 candidate "
+              "Miner entrypoint: No miner entrypoint evidence found. Found 2 candidate "
               "file(s) without a non-empty entry, a reachable miner role dispatch, or a "
               "reachable reference to wallet, metagraph, axon, dendrite, protocol, or "
               "reward.",
-              "Validator entrypoint: No validator entrypoint evidence found. Found 1 "
+              "Validator entrypoint: No validator entrypoint evidence found. Found 2 "
               "candidate file(s) without a non-empty entry, a reachable validator role "
               "dispatch, or a reachable reference to wallet, metagraph, axon, dendrite, "
               "protocol, or reward.",
@@ -90,6 +90,10 @@ jobs:
       - run: python examples/v10-subnet-demo/run_demo.py
       - run: python -m unittest discover
         if: ${{ !cancelled() }}
+      # The server for AI coding tools, with the client of the protocol's own project.
+      - run: python -m pip install --quiet mcp==2.4.1 && python tools/check_mcp.py
+        if: ${{ !cancelled() }}
+        shell: bash
 
   # The composite action in action.yml, used the way another repository
   # would use it: a gate that passes, a report-only run, a gate that fails,
@@ -132,12 +136,17 @@ jobs:
       - name: Check the action's outputs
         env:
           GATE: ${{ steps.gate.outputs.exit-code }}
+          GATE_SARIF: ${{ steps.gate.outputs.sarif }}
           BELOW: ${{ steps.below.outputs.exit-code }}
+          BELOW_SARIF: ${{ steps.below.outputs.sarif }}
+          BELOW_GATE_SARIF: ${{ steps.below-gate.outputs.sarif }}
           BELOW_GATE_OUTCOME: ${{ steps.below-gate.outcome }}
           SCAN: ${{ steps.scan.outputs.exit-code }}
           SCAN_REPORT: ${{ steps.scan.outputs.report }}
+          SCAN_SARIF: ${{ steps.scan.outputs.sarif }}
           TASKS: ${{ steps.tasks.outputs.exit-code }}
           TASKS_JSON: ${{ steps.tasks.outputs.json }}
+          TASKS_SARIF: ${{ steps.tasks.outputs.sarif }}
         run: |
           test "$GATE" = 0
           test "$BELOW" = 1
@@ -146,5 +155,11 @@ jobs:
           test -s "$SCAN_REPORT"
           test "$TASKS" = 1
           test -s "$TASKS_JSON"
+          test -z "$TASKS_SARIF"
+          # The files for code scanning: findings with a place in this repository, not in the checked folder.
+          jq -e '.version == "2.1.0"' "$GATE_SARIF"
+          jq -e '.runs[0].results | length > 0' "$BELOW_SARIF"
+          jq -e '.runs[0].results | length > 0' "$BELOW_GATE_SARIF"
+          jq -e '.runs[0].results | length > 0 and all(.locations[0].physicalLocation.artifactLocation.uri | startswith("examples/v10-subnet/"))' "$SCAN_SARIF"
           python3 --version | grep -F "Python 3.11."
           echo "action self-test: all outputs as expected"

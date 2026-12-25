@@ -1,6 +1,6 @@
 # Bittensor 11 migration tasks: `work`
 
-165 tasks in 22 files · baseline `before` · bittensor 10.5.0 -> 11.3.16
+163 tasks in 22 files · baseline `before` · bittensor 10.5.0 -> 11.3.16
 
 > For people and AI coding tools: work through the tasks in order, phase by phase, and keep to the rules below in every one. Line numbers are where each place was when this list was made; edits move them, so find each place by its code. When a phase is done, make the list again: it shows what is left.
 
@@ -66,7 +66,7 @@ The generated server answers each request: port each forward function into its H
   - Do: No server was generated for StreamPrompting: serve each request from your own HTTP route (for example FastAPI) that reads the raw body and calls bittensor.http_auth.verify on it before anything else, run the app with an ASGI server such as uvicorn, and publish ip:port on chain with `await client.execute(bittensor.ServeAxon(netuid=..., ip=..., port=...), wallet)` (replaces axon.serve).
   - 11.3 target: `bittensor.ServeAxon`
     ```python
-    bittensor.ServeAxon (class)
+    bittensor.ServeAxon(netuid, ip, port, protocol, version)
     ```
   - What changes: bittensor.axon is not in 11.3; the SDK says: "v11 has no miner/validator networking stack (axon/dendrite/synapse); publish your endpoint with the ServeAxon intent, keep your own HTTP layer, and authenticate requests with bittensor.http_auth".
 
@@ -617,7 +617,7 @@ Port the Subtensor, metagraph, wallet and module calls to the 11.3 targets named
   - Do: use bittensor.ServeAxon
   - 11.3 target: `bittensor.ServeAxon`
     ```python
-    bittensor.ServeAxon (class)
+    bittensor.ServeAxon(netuid, ip, port, protocol, version)
     ```
   - What changes: Subtensor.serve_axon is not in bittensor 11.3. subtensor.execute(bittensor.ServeAxon(netuid=netuid, ip=ip, port=port), wallet) with the axon's external ip and port: there is no Axon argument, and a TLS certificate goes through bittensor.ServeAxonTls. execute() returns an ExtrinsicResult where 10.x returned an ExtrinsicResponse, and wait_for_inclusion, wait_for_finalization and period move to execute().
 - [ ] **T67** line 249 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
@@ -641,7 +641,7 @@ Port the Subtensor, metagraph, wallet and module calls to the 11.3 targets named
   - Do: use bittensor.SetWeights
   - 11.3 target: `bittensor.SetWeights`
     ```python
-    bittensor.SetWeights (class)
+    bittensor.SetWeights(netuid, uids, weights, mechid, version_key, for_hotkey, raw_u16)
     ```
   - What changes: Subtensor.set_weights is not in bittensor 11.3. Run the intent on this client: subtensor.execute(bittensor.SetWeights(netuid=netuid, uids=uids, weights=weights, mechid=mechid), wallet), or pass weights as a {uid: weight} mapping. wait_for_inclusion, wait_for_finalization and period move to execute(); it returns an ExtrinsicResult (check .success or call .raise_for_failure()) instead of (success, message). version_key now defaults to 0, not the SDK version: pass the subnet's key if it enforces one. bittensor.set_weights(...) is no drop-in: it connects to its own network argument (finney by default), not to this client.
 - [ ] **T70** line 297 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
@@ -1044,7 +1044,7 @@ Once the replacements are in place, delete the bittensor 10 protocol: its Synaps
   - 11.3 target: `template/protocol_v11.py:DummyRequest`
   - What changes: bittensor 11.3 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 23).
 
-## 8. Tests (33)
+## 8. Tests (31)
 
 Bring the tests to the migrated code.
 
@@ -1057,17 +1057,29 @@ Bring the tests to the migrated code.
 
 ### `tests/helpers.py`
 
-- [ ] **T133** line 21 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T133** line 21 · B-MOVED — name that moved to a new 11.3 location
   - Code: `NeuronInfo,`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
-  - What changes: bittensor.NeuronInfo is not in bittensor 11.3.16.
+  - Do: Import it with `from bittensor import Neuron as NeuronInfo` instead.
+  - 11.3 target: `bittensor.Neuron`
+    ```python
+    bittensor.Neuron(uid, hotkey, coldkey, active, validator_permit, last_update, total_stake, raw)
+    ```
+  - What changes: bittensor.NeuronInfo moved to bittensor.Neuron in 11.3. Field names differ; check each field you read.
 - [ ] **T134** line 22 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `AxonInfo,`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: Each neuron of subtensor.subnets.metagraph(netuid) has the address it serves in .axon ("ip:port", or None), next to .hotkey and .coldkey; the chain's whole record is in the metagraph's .raw["axons"].
+  - 11.3 target: `bittensor.MetagraphNeuron.axon`
+    ```python
+    bittensor.MetagraphNeuron.axon (attribute)
+    ```
   - What changes: bittensor.AxonInfo is not in bittensor 11.3.16.
 - [ ] **T135** line 23 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `PrometheusInfo,`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: subtensor.query(bittensor.storage.SubtensorModule.Prometheus, [netuid, hotkey_ss58]) reads the record, and the intent bittensor.ServePrometheus publishes it.
+  - 11.3 target: `bittensor.storage.SubtensorModule.Prometheus`
+    ```python
+    bittensor.storage.SubtensorModule.Prometheus (attribute)
+    ```
   - What changes: bittensor.PrometheusInfo is not in bittensor 11.3.16.
 - [ ] **T136** line 24 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `__ss58_format__,`
@@ -1075,68 +1087,68 @@ Bring the tests to the migrated code.
   - What changes: bittensor.__ss58_format__ is not in bittensor 11.3.16, and not in 10.5.0 either.
 - [ ] **T137** line 26 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `from bittensor.mock.wallet_mock import MockWallet as _MockWallet`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 - [ ] **T138** line 27 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `from bittensor.mock.wallet_mock import get_mock_coldkey as _get_mock_coldkey`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 - [ ] **T139** line 28 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `from bittensor.mock.wallet_mock import get_mock_hotkey as _get_mock_hotkey`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 - [ ] **T140** line 29 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `from bittensor.mock.wallet_mock import get_mock_keypair as _get_mock_keypair`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 - [ ] **T141** line 30 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `from bittensor.mock.wallet_mock import get_mock_wallet as _get_mock_wallet`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 - [ ] **T142** line 36 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `def __mock_wallet_factory__(*args, **kwargs) -> _MockWallet:`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 - [ ] **T143** line 39 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `mock_wallet = _get_mock_wallet()`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
-- [ ] **T144** line 68 · B-UNKNOWN — bittensor name that 11.3 does not define
-  - Code: `def get_mock_neuron(**kwargs) -> NeuronInfo:`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
-  - What changes: bittensor.NeuronInfo is not in bittensor 11.3.16.
-- [ ] **T145** line 76 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T144** line 76 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `"axon_info": AxonInfo(`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: Each neuron of subtensor.subnets.metagraph(netuid) has the address it serves in .axon ("ip:port", or None), next to .hotkey and .coldkey; the chain's whole record is in the metagraph's .raw["axons"].
+  - 11.3 target: `bittensor.MetagraphNeuron.axon`
+    ```python
+    bittensor.MetagraphNeuron.axon (attribute)
+    ```
   - What changes: bittensor.AxonInfo is not in bittensor 11.3.16.
-- [ ] **T146** line 86 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T145** line 86 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `"prometheus_info": PrometheusInfo(`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: subtensor.query(bittensor.storage.SubtensorModule.Prometheus, [netuid, hotkey_ss58]) reads the record, and the intent bittensor.ServePrometheus publishes it.
+  - 11.3 target: `bittensor.storage.SubtensorModule.Prometheus`
+    ```python
+    bittensor.storage.SubtensorModule.Prometheus (attribute)
+    ```
   - What changes: bittensor.PrometheusInfo is not in bittensor 11.3.16.
-- [ ] **T147** line 120 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T146** line 120 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `mock_neuron = NeuronInfo._neuron_dict_to_namespace(mock_neuron_d)`
   - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
-  - What changes: bittensor.NeuronInfo is not in bittensor 11.3.16.
-- [ ] **T148** line 125 · B-UNKNOWN — bittensor name that 11.3 does not define
-  - Code: `def get_mock_neuron_by_uid(uid: int, **kwargs) -> NeuronInfo:`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
-  - What changes: bittensor.NeuronInfo is not in bittensor 11.3.16.
-- [ ] **T149** line 128 · B-UNKNOWN — bittensor name that 11.3 does not define
+  - What changes: bittensor.NeuronInfo moved to bittensor.Neuron in 11.3, which has no _neuron_dict_to_namespace, and 10.5.0's has none either.
+- [ ] **T147** line 128 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `hotkey=_get_mock_hotkey(uid),`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
-- [ ] **T150** line 129 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T148** line 129 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `coldkey=_get_mock_coldkey(uid),`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: 11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).
   - What changes: bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
 
 ### `tests/test_mock.py`
 
-- [ ] **T151** line 10 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T149** line 10 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `@pytest.mark.parametrize("wallet", [bt.MockWallet(), None])`
   - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
   - What changes: bittensor.MockWallet is not in bittensor 11.3.16, and not in 10.5.0 either.
-- [ ] **T152** line 13 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
+- [ ] **T150** line 13 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
   - Code: `neurons = subtensor.neurons(netuid=netuid)`
   - Do: Replace `subtensor.neurons(netuid=netuid)` with `subtensor.neurons.all(netuid=netuid, lite=False)`.
   - 11.3 target: `bittensor.Subtensor.neurons.all`
@@ -1144,7 +1156,7 @@ Bring the tests to the migrated code.
     bittensor.Subtensor.neurons.all(netuid, block, *, lite)
     ```
   - What changes: Subtensor.neurons changed in bittensor 11.3: it is a namespace of neuron reads, not a method. subtensor.neurons.all(netuid, lite=False) lists the neurons as Neuron records (uid, hotkey, coldkey, active, validator_permit, last_update, total_stake), with the weights and bonds only in .raw; lite=True, the default, leaves them out.
-- [ ] **T153** line 15 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
+- [ ] **T151** line 15 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
   - Code: `assert subtensor.subnet_exists(netuid)`
   - Do: use bittensor.Subtensor.query
   - 11.3 target: `bittensor.Subtensor.query`
@@ -1152,7 +1164,7 @@ Bring the tests to the migrated code.
     bittensor.Subtensor.query(item, params, *, block, block_hash)
     ```
   - What changes: Subtensor.subnet_exists is not in bittensor 11.3. 10.x read the NetworksAdded storage item; in 11.3 that is bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron count without looking at NetworksAdded.
-- [ ] **T154** line 18 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
+- [ ] **T152** line 18 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
   - Code: `assert subtensor.chain_endpoint == "mock_endpoint"`
   - Do: Replace `subtensor.chain_endpoint` with `subtensor.endpoint`.
   - 11.3 target: `bittensor.Subtensor.endpoint`
@@ -1160,7 +1172,7 @@ Bring the tests to the migrated code.
     bittensor.Subtensor.endpoint (attribute)
     ```
   - What changes: Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.
-- [ ] **T155** line 23 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
+- [ ] **T153** line 23 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
   - Code: `assert subtensor.is_hotkey_registered(`
   - Do: Change the flagged code (lines 23-25) to `subtensor.neurons.uid(netuid=netuid, hotkey_ss58=wallet.hotkey.ss58_address) is not None`.
   - 11.3 target: `bittensor.Subtensor.neurons.uid`
@@ -1168,11 +1180,15 @@ Bring the tests to the migrated code.
     bittensor.Subtensor.neurons.uid(hotkey_ss58, netuid, *, block)
     ```
   - What changes: Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
-- [ ] **T156** line 28 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T154** line 28 · B-MOVED — name that moved to a new 11.3 location
   - Code: `assert type(neuron) == bt.NeuronInfo`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
-  - What changes: bittensor.NeuronInfo is not in bittensor 11.3.16.
-- [ ] **T157** line 29 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
+  - Do: Replace `bt.NeuronInfo` with `bittensor.Neuron`.
+  - 11.3 target: `bittensor.Neuron`
+    ```python
+    bittensor.Neuron(uid, hotkey, coldkey, active, validator_permit, last_update, total_stake, raw)
+    ```
+  - What changes: bittensor.NeuronInfo moved to bittensor.Neuron in 11.3. Field names differ; check each field you read.
+- [ ] **T155** line 29 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have
   - Code: `assert subtensor.is_hotkey_registered(`
   - Do: Change the flagged code (lines 29-31) to `subtensor.neurons.uid(netuid=netuid, hotkey_ss58=neuron.hotkey) is not None`.
   - 11.3 target: `bittensor.Subtensor.neurons.uid`
@@ -1180,23 +1196,31 @@ Bring the tests to the migrated code.
     bittensor.Subtensor.neurons.uid(hotkey_ss58, netuid, *, block)
     ```
   - What changes: Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
-- [ ] **T158** line 43 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T156** line 43 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `assert type(axon) == bt.AxonInfo`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: Each neuron of subtensor.subnets.metagraph(netuid) has the address it serves in .axon ("ip:port", or None), next to .hotkey and .coldkey; the chain's whole record is in the metagraph's .raw["axons"].
+  - 11.3 target: `bittensor.MetagraphNeuron.axon`
+    ```python
+    bittensor.MetagraphNeuron.axon (attribute)
+    ```
   - What changes: bittensor.AxonInfo is not in bittensor 11.3.16.
-- [ ] **T159** line 82 · B-UNKNOWN — bittensor name that 11.3 does not define
+- [ ] **T157** line 82 · B-UNKNOWN — bittensor name that 11.3 does not define
   - Code: `and type(synapse.dendrite) == bt.TerminalInfo`
-  - Do: Find the 11.3 replacement for this name, unless a later 11.3 release added it.
+  - Do: bittensor.http_auth.verify returns a Caller with the sender's hotkey in hotkey_ss58; address, status and timing are those of your HTTP server and client.
+  - 11.3 target: `bittensor.http_auth.Caller`
+    ```python
+    bittensor.http_auth.Caller(hotkey_ss58, nonce_ns, crypto_type)
+    ```
   - What changes: bittensor.TerminalInfo is not in bittensor 11.3.16.
 
 ### `tests/test_template_validator.py`
 
-- [ ] **T160** line 27 · stop loading the protocol module
+- [ ] **T158** line 27 · stop loading the protocol module
   - Code: `from template.protocol import Dummy`
   - Do: Stop loading template.protocol here. Use the generated replacements: the DummyRequest/DummyResponse models from template/protocol_v11.py, query_dummy from template/protocol_v11_client.py, and Handlers and check_caller from template/protocol_v11_server.py. Move anything else this file takes from template/protocol.py into a module that stays.
   - 11.3 target: `template/protocol_v11.py:DummyRequest`
   - What changes: bittensor 11.3 has no Synapse, so template/protocol.py (which defines Dummy) fails when it is imported; this file loads it (line 27).
-- [ ] **T161** line 68 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
+- [ ] **T159** line 68 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
   - Code: `self.neuron.metagraph.axons[uid] for uid in self.miner_uids`
   - Do: Replace `self.neuron.metagraph.axons` with `[n.axon for n in self.neuron.metagraph.neurons]`.
   - 11.3 target: `bittensor.MetagraphNeuron.axon`
@@ -1204,7 +1228,7 @@ Bring the tests to the migrated code.
     bittensor.MetagraphNeuron.axon (attribute)
     ```
   - What changes: Metagraph.axons is not in bittensor 11.3.
-- [ ] **T162** line 83 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
+- [ ] **T160** line 83 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
   - Code: `axons=[self.metagraph.axons[uid] for uid in self.miner_uids],`
   - Do: Replace `self.metagraph.axons` with `[n.axon for n in self.metagraph.neurons]`.
   - 11.3 target: `bittensor.MetagraphNeuron.axon`
@@ -1212,7 +1236,7 @@ Bring the tests to the migrated code.
     bittensor.MetagraphNeuron.axon (attribute)
     ```
   - What changes: Metagraph.axons is not in bittensor 11.3.
-- [ ] **T163** line 99 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
+- [ ] **T161** line 99 · B-METAGRAPH — Metagraph constructor or attribute that 11.3 does not have
   - Code: `axons=[self.metagraph.axons[uid] for uid in self.miner_uids],`
   - Do: Replace `self.metagraph.axons` with `[n.axon for n in self.metagraph.neurons]`.
   - 11.3 target: `bittensor.MetagraphNeuron.axon`
@@ -1220,7 +1244,7 @@ Bring the tests to the migrated code.
     bittensor.MetagraphNeuron.axon (attribute)
     ```
   - What changes: Metagraph.axons is not in bittensor 11.3.
-- [ ] **T164** line 111 · B-LOG-CONFIG — bittensor logging configuration
+- [ ] **T162** line 111 · B-LOG-CONFIG — bittensor logging configuration
   - Code: `with self.assertLogs(bt.logging, level="WARNING") as cm:`
   - Do: Configure the standard library instead: logging.basicConfig(level=...) for your own code and logging.getLogger('bittensor').setLevel(...) for the SDK's logs.
   - What changes: bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace".
@@ -1231,7 +1255,7 @@ Last: declare what the migrated code imports, and pin bittensor 11.
 
 ### `requirements.txt`
 
-- [ ] **T165** line 1 · declare the packages the scaffold imports
+- [ ] **T163** line 1 · declare the packages the scaffold imports
   - Code: `starlette>=0.30.0`
   - Do: Declare fastapi (the server), httpx (the client) in requirements.txt, and an ASGI server to run the app, such as uvicorn.
   - What changes: The generated scaffold imports packages bittensor 11.3 does not install: the server is a FastAPI app, the client sends with httpx, the models are pydantic models.

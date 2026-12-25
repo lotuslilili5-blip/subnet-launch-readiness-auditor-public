@@ -26,11 +26,21 @@ ADAPTER = ROOT / "auditor" / "migrate" / "adapter"
 SIDES = ("v10", "v11")
 NETWORK = "ws://127.0.0.1:9944"
 LOCAL = "127.0.0.1,127.0.0.2"  # never through a proxy
+CLIENTS = ("blocking", "async")
 # The subnets that chain.py makes, and the neurons in them.
-OPEN, SEALED, EXAMPLE = 2, 3, 4
+OPEN, SEALED, EXAMPLE, PRICED = 2, 3, 4, 5
 TEAM = ("owner", "m1", "m2", "val", "m3", "m4", "m5", "m6", "m7", "m8")
 SEALERS = tuple(f"sealer{number}" for number in range(1, 9))
 EXAMPLES = ("val10", "val11", "miner10", "miner11", "silent")
+PRICE = 500_000_000  # what a registration in the subnet PRICED costs, always, in the smallest unit
+ROOT_PRICE = 200_000_000  # and one on the root network
+FIXED = "//Somebody"  # the one address that both SDKs pay to
+# Who pays, and with how much TAO each begins. The poor one cannot pay for a registration.
+PURSES = {
+    **dict.fromkeys(("payer", "builder"), 2000),
+    **dict.fromkeys(("saver", "closer", "leaver", "joiner", "limited", "third", "fourth", "grouper"), 10),
+    "poor": 0.4,
+}
 SAME, WORDS, KNOWN = "same", "same error, other words", "known difference"
 DIFFERENT, LOST = "different", "not compared"
 STATUSES = (SAME, WORDS, KNOWN, DIFFERENT, LOST)
@@ -48,6 +58,21 @@ class Row:
     v10: object = None
     v11: object = None
     why: str = ""
+
+
+def account(role: str, side: str, client: str) -> str:
+    """The wallet that pays in this role: each SDK has one of its own for each of its clients."""
+    return f"{role}-{side}-{client}"
+
+
+def purses() -> dict[str, float]:
+    """Every such wallet, and the money it begins with."""
+    return {
+        account(role, side, client): money
+        for side in SIDES
+        for client in CLIENTS
+        for role, money in PURSES.items()
+    }
 
 
 def load(side: str):
@@ -172,7 +197,7 @@ def interpreters(args: argparse.Namespace) -> dict[str, str]:
     sys.path.insert(0, str(ROOT))
     from auditor.migrate.prove import sides
 
-    found = sides(args.v10_python, args.v11_python, None)
+    found = sides(args.v10_python, args.v11_python, own_calls=True)
     return {side: str(one.interpreter) for side, one in zip(SIDES, found)}
 
 

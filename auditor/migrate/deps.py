@@ -32,7 +32,7 @@ _REQUIREMENT_RE = re.compile(
 )
 _OPERATORS = ("===", "~=", "==", "!=", ">=", "<=", ">", "<", "^", "~")
 LOCK_MAX_BYTES = 16_000_000  # lock files of large projects pass the 1 MB source limit
-_LOCK_TOOLS = {"uv.lock": "uv lock", "poetry.lock": "poetry lock", "pdm.lock": "pdm lock", "pipfile.lock": "pipenv lock"}
+LOCK_TOOLS = {"uv.lock": "uv lock", "poetry.lock": "poetry lock", "pdm.lock": "pdm lock", "pipfile.lock": "pipenv lock"}
 _PYLOCK = re.compile(r"^pylock(?:\.[^.]+)?\.toml$")  # PEP 751
 _PYLOCK_AGAIN = "export it again with the tool that wrote it"
 _PROJECT = re.compile(r"^\s*\[(?:project|dependency-groups|tool\.poetry|options)\b", re.M)
@@ -138,7 +138,7 @@ def find_locks(repo: Repo, name: str = _NAME) -> tuple[LockedVersion, ...]:
     wanted = _normalize(name)
     found: list[LockedVersion] = []
     for rel in _lock_files(repo.root):
-        regenerate = _LOCK_TOOLS.get(rel.name.lower(), _PYLOCK_AGAIN)
+        regenerate = LOCK_TOOLS.get(rel.name.lower(), _PYLOCK_AGAIN)
         text = read_text(repo.abs(rel), max_bytes=LOCK_MAX_BYTES)
         if text is None:
             continue
@@ -158,7 +158,7 @@ def _lock_files(root: Path) -> list[Path]:
         for name in filenames:
             lower = name.lower()
             path = Path(dirpath, name)
-            if (lower in _LOCK_TOOLS or _PYLOCK.match(lower)) and not path.is_symlink():
+            if (lower in LOCK_TOOLS or _PYLOCK.match(lower)) and not path.is_symlink():
                 found.append(path.relative_to(root))
     return found
 

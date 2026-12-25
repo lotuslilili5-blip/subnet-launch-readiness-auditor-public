@@ -1,0 +1,51 @@
+# The web page
+
+Enter a subnet's repository, or open its folder or a zip: the page shows every
+line that bittensor 11 breaks, gives the patch that `migrate apply --adapter`
+writes, and runs the launch check. It is the command-line tool itself, run by
+Python in the browser ([Pyodide](https://pyodide.org)). There is no server.
+
+- **Your code stays with you.** Files are read in a worker of this tab and never
+  run. The page may reach two other addresses, `api.github.com` and
+  `raw.githubusercontent.com`, and those only for a repository that you name; its
+  Content-Security-Policy blocks everything else. For a folder or a zip nothing
+  is downloaded at all.
+- **The same result as the command line.** The build puts `auditor/` into a zip
+  as it is, and a test in a real browser compares the patch from the page with
+  the one from `python3 -m auditor migrate apply`, byte by byte.
+- **It says where it ends.** More than 6,000 files, or more than 80 MB, are too
+  much for a browser tab: the page then gives the command for your own computer.
+
+## Build it and try it
+
+```bash
+python3 web/build.py site            # needs git and the internet, nothing to install
+python3 -m http.server --directory site 8000
+```
+
+The build downloads two packages from npm, Pyodide and the typeface
+[Recursive](https://www.recursive.design), and stops if one is not the file whose
+SHA-512 stands in [`build.py`](build.py).
+
+```bash
+python3 -m unittest tests.test_web                      # what the page is told
+node --test web/source.test.mjs                         # how it gets a repository
+npm install --no-save playwright && npx playwright install chromium
+SITE=site node --test web/page.test.mjs                 # the built page in a browser
+```
+
+[`page.yml`](../.github/workflows/page.yml) does all this for every change and
+publishes the page with GitHub Pages where that is switched on. To run a page of
+your own, fork the repository and choose *GitHub Actions* under Settings, Pages.
+
+## What is what
+
+| File | What it does |
+|---|---|
+| [`index.html`](index.html), [`style.css`](style.css) | the page and how it looks |
+| [`app.js`](app.js) | the form: get the files, hand them to the worker, show the result |
+| [`source.js`](source.js) | a repository on GitHub, or a folder; leaves out what the tool does not read |
+| [`worker.js`](worker.js) | Python in the browser, with the tool as it is |
+| [`job.py`](job.py) | one check: scan, patch and launch check, as plain data |
+| [`result.js`](result.js) | the map, the patch, what is left, every place |
+| [`build.py`](build.py) | puts all this into one folder that any web server can hand out |

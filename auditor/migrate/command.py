@@ -1,10 +1,12 @@
-"""``python3 -m auditor migrate scan|apply|verify|prove|tasks PATH|URL ...`` and ``migrate ai PATH ...``.
+"""``python3 -m auditor migrate scan|apply|verify|prove|tasks PATH|URL ...``, ``migrate lookup NAME...``
+and ``migrate ai PATH ...``.
 
-``scan PATH|URL [--json] [--output FILE]`` lists the migration work.
+``scan PATH|URL [--json | --lines] [--output FILE] [--sarif FILE]`` lists the migration work.
 ``apply PATH|URL [--adapter | --scaffold] [--keep-pins] [--write] [--force] [--json]
 [--output FILE] [--diff FILE]`` rewrites the automatic tier: a dry run that prints
-the diff unless ``--write``. With ``--adapter`` only imports change: a file added to
-the repository keeps bittensor 10's names working on 10 and on 11.3.
+the diff unless ``--write``. With ``--adapter`` only imports change, and the paths that
+tests patch: a file added to the repository keeps bittensor 10's names working on 10
+and on 11.3.
 ``--scaffold`` also generates the bittensor 11.3 replacement of each served
 Synapse as new files (never overwriting one).
 ``verify PATH|URL [--baseline DIR] [--json] [--output FILE]`` checks a migrated
@@ -14,9 +16,15 @@ tree: what is left, and against the code before what the migration introduced.
 [--answers DIR] [--json] [--output FILE]`` asks one chain the same questions with bittensor 10.5.0
 and with the adapter on 11.3 and compares the answers. It reads only, needs no wallet and runs no
 code of the repository; with PATH the report also says which of the answers that code uses.
+``rehearse PATH [--baseline DIR] [--python PYTHON] [--v10-python PYTHON] [--v11-python PYTHON]
+[--install "PIP ARGUMENTS"] [--env NAME]... [--keep DIR] [--timeout S] [--json] [--output FILE]
+[-- PYTEST ARGUMENTS]`` runs the repository's own tests on two copies, as it is with bittensor 10 and
+migrated with 11.3, and compares them test by test. The only command that runs the repository's code.
 ``tasks PATH|URL [--baseline DIR] [--json | --out FILE]`` lists what is left as
 tasks an AI coding tool can execute; ``--out`` writes the Markdown to FILE and
 ``migration_tasks.json`` beside it. Nothing is written into the target.
+``lookup NAME... [--json]`` says what names of bittensor 10 are in 11.3, or how names of 11.3 are
+called, from the two packages' indexes: ``lookup subtensor.get_current_block bt.SetWeights``.
 ``ai PATH --baseline DIR --api anthropic|openai --model M [--base-url URL]
 [--api-key-env NAME] [--task ID]... [--phase NAME]... [--max-tries N] [--max-calls N]
 [--max-tokens N] [--timeout S] [--write] [--force] [--json] [--output FILE] [--diff FILE]``
@@ -32,8 +40,10 @@ baseline, adds a copy of bittensor or imports a module the migration deleted, or
 without a baseline a file that mentions bittensor does not compile), 3 tool or
 input error. ``prove`` exits 0 when every question got the same answer (known
 differences aside), 1 when one did not or could not be compared, 3 on an input or
-tool error. ``tasks`` exits 0 with no task and 1 with tasks: a verification
-failure is a task there, not exit 2. ``ai`` exits 0 with no task left, 1 with
+tool error. ``rehearse`` exits 0 when every test that passed before the migration passes after it,
+and 1 when one does not, or when the tests show nothing. ``tasks`` exits 0 with no task and 1 with tasks: a verification
+failure is a task there, not exit 2. ``lookup`` exits 0 when it knows every name and 1
+when neither release has one of them. ``ai`` exits 0 with no task left, 1 with
 tasks left, and 3 on an input or tool error or when the endpoint stopped the run
 (the report is still printed then).
 """
@@ -43,17 +53,22 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import os
+import shlex
 import sys
 from pathlib import Path
 
+from auditor.files import existing_folder
 from auditor.invocation import started_as
 from auditor.model import AuditError
 from auditor.remote import cloned_repo, is_url
+from auditor.sarif import in_repository, scan_to_sarif
 
 from .aifix import AiResult, run_ai
 from .apply import TOGETHER, ApplyResult, apply_repo
 from .llm import APIS, DEFAULT_KEY_ENV, endpoint_from
+from .lookup import Lookup, look_up
 from .prove import CLIENTS, ProveResult, prove_repo
+from .rehearse import WARNING, Rehearsal, rehearse_repo
 from .report import (
     ai_to_json,
     ai_to_markdown,
@@ -64,16 +79,17 @@ from .report import (
     tasks_to_json,
     tasks_to_markdown,
     to_json,
+    to_lines,
     to_markdown,
     verify_to_json,
     verify_to_markdown,
 )
-from .scan import ScanResult, scan_repo
+from .scan import ScanResult, load_sdk, scan_repo
 from .sdkindex import SdkIndexError
 from .tasks import TaskList, build_tasks
 from .verify import VerifyResult, verify_repo
 
-SUBCOMMANDS = ("scan", "apply", "verify", "prove", "tasks", "ai")
+SUBCOMMANDS = ("scan", "apply", "verify", "prove", "rehearse", "tasks", "lookup", "ai")
 TASKS_JSON = "migration_tasks.json"
 _TARGET_HELP = "local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)"
 
@@ -87,8 +103,8 @@ class _Parser(argparse.ArgumentParser):
 def _parser() -> _Parser:
     parser = _Parser(
         prog=f"{started_as()} migrate",
-        description="Bittensor 10 → 11 migration assistant. It never imports or runs the target's code. "
-        "Only prove runs bittensor itself: both official SDKs, each in an environment of its own.",
+        description="Bittensor 10 → 11 migration assistant. It never imports or runs the target's code, "
+        "except rehearse, which is there to run its tests. prove runs the two official SDKs.",
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     scan = commands.add_parser(
@@ -99,8 +115,13 @@ def _parser() -> _Parser:
         "C (structural) and U (uncertain).",
     )
     scan.add_argument("path", help=_TARGET_HELP)
-    scan.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    form = scan.add_mutually_exclusive_group()
+    form.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    form.add_argument("--lines", action="store_true", help="one line for each finding, as linters print them")
     scan.add_argument("--output", help="also write the report to this file")
+    scan.add_argument(
+        "--sarif", metavar="FILE", help="also write the findings to this file, for code scanning on GitHub"
+    )
     apply = commands.add_parser(
         "apply",
         help="rewrite the automatic tier (a dry run that prints the diff unless --write)",
@@ -126,8 +147,9 @@ def _parser() -> _Parser:
     )
     apply.add_argument(
         "--adapter", action="store_true",
-        help="change only imports: add bittensor_v10.py to the repository, which keeps bittensor 10's names, "
-        "arguments and results on bittensor 10 and on 11.3, and let the code take them from there",
+        help="change only imports, and paths that tests patch: add bittensor_v10.py to the repository, which "
+        "keeps bittensor 10's names, arguments and results on bittensor 10 and on 11.3, and let the code take "
+        "them from there",
     )
     apply.add_argument(
         "--keep-pins", action="store_true",
@@ -185,6 +207,34 @@ def _parser() -> _Parser:
     prove.add_argument("--answers", metavar="DIR", help="keep every answer of both sides in this folder")
     prove.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     prove.add_argument("--output", help="also write the report to this file")
+    rehearse = commands.add_parser(
+        "rehearse",
+        help="run the repository's own tests before and after the migration, and compare them",
+        description="Run the repository's own tests (pytest) on two copies: the code as it is with bittensor 10, "
+        "and after apply --adapter with bittensor 11.3. Compare them test by test. This is the one command that "
+        "runs the code of the repository, on this computer and without a sandbox: use it on your own. The tests "
+        "see an empty home folder and none of your settings, so no wallet; the repository itself is not "
+        "changed. Exit 0 every test that passed before passes after, 1 one does not or the tests show nothing, "
+        "3 tool or input error. Options for pytest come last, after --.",
+    )
+    rehearse.add_argument("path", help="local folder: the code before the migration (with --baseline: after it)")
+    rehearse.add_argument("--baseline", metavar="DIR",
+                          help="the code before the migration, if PATH is migrated already")
+    rehearse.add_argument("--python", metavar="PYTHON",
+                          help="the Python to make both environments with (default: the one that runs this)")
+    rehearse.add_argument("--install", metavar="ARGUMENTS",
+                          help="what pip installs for the repository, in quotes (default: its requirements*.txt "
+                          'at the top, and the project itself with its test extras): "-r a.txt -e .[test]"')
+    rehearse.add_argument("--v10-python", metavar="PYTHON",
+                          help="an interpreter that has bittensor 10, the repository's packages and pytest")
+    rehearse.add_argument("--v11-python", metavar="PYTHON", help="the same with bittensor 11.3")
+    rehearse.add_argument("--env", action="append", metavar="NAME",
+                          help="an environment variable that the tests may see (repeatable)")
+    rehearse.add_argument("--keep", metavar="DIR", help="keep the copies and the environments in this new folder")
+    rehearse.add_argument("--timeout", type=float, default=1800.0, metavar="SECONDS",
+                          help="longest time for one side's tests (default 1800)")
+    rehearse.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    rehearse.add_argument("--output", help="also write the report to this file")
     tasks = commands.add_parser(
         "tasks",
         help="list what is left as tasks an AI coding tool can execute",
@@ -204,6 +254,17 @@ def _parser() -> _Parser:
         help=f"write the Markdown to FILE and {TASKS_JSON} in FILE's directory (made if missing), and print "
         "a short summary",
     )
+    lookup = commands.add_parser(
+        "lookup",
+        help="say what a name of bittensor 10 is in 11.3, or how a name of 11.3 is called",
+        description="Say for each name whether bittensor 10.5.0 and 11.3 have it, with its arguments, what took the "
+        "place of one that is gone and whether the adapter has it. Works offline, from indexes of the two official "
+        "packages. A name can be written as code writes it: bt.Subtensor, subtensor.get_current_block(), "
+        "\"from bittensor.utils import ss58_to_vec_u8\". Exit 0 every name is known, 1 neither release has one of "
+        "them, 3 input error.",
+    )
+    lookup.add_argument("names", nargs="+", metavar="NAME", help="a name, as code or documentation writes it")
+    lookup.add_argument("--json", action="store_true", help="emit JSON instead of text")
     keys = " or ".join(DEFAULT_KEY_ENV[api] for api in APIS)
     ai = commands.add_parser(
         "ai",
@@ -248,8 +309,12 @@ def _parser() -> _Parser:
 def main(argv: list[str]) -> int:
     """Run ``migrate`` with the arguments that follow it on the command line."""
     try:
+        for_pytest: list[str] = []
+        if argv[:1] == ["rehearse"] and "--" in argv:  # not argparse's: before Python 3.12 it loses them
+            at = argv.index("--")
+            argv, for_pytest = argv[:at], argv[at + 1:]
         args = _parser().parse_args(argv)
-        result: ScanResult | ApplyResult | VerifyResult | ProveResult | TaskList | AiResult
+        result: ScanResult | ApplyResult | VerifyResult | ProveResult | Rehearsal | TaskList | Lookup | AiResult
         if args.command == "ai":
             result = _ai(args)
             if args.diff:
@@ -266,14 +331,23 @@ def main(argv: list[str]) -> int:
         elif args.command == "prove":
             result = _prove(args)
             text = prove_to_json(result) if args.json else prove_to_markdown(result)
+        elif args.command == "rehearse":
+            result = _rehearse(args, for_pytest)
+            text = result.to_json() if args.json else result.to_markdown()
         elif args.command == "tasks":
             result = _tasks(args)
             text = tasks_to_json(result) if args.json else tasks_to_markdown(result)
             if args.out:
                 text = _write_tasks(result, text, Path(args.out))
+        elif args.command == "lookup":
+            result = Lookup(tuple(look_up(load_sdk(), name) for name in args.names))
+            text = result.to_json() if args.json else result.to_text()
         else:
             result = _scan(args.path)
-            text = to_json(result) if args.json else to_markdown(result)
+            text = (to_json if args.json else to_lines if args.lines else to_markdown)(result)
+            if args.sarif:
+                folder = "" if is_url(args.path) else in_repository(Path(args.path))
+                Path(args.sarif).write_text(scan_to_sarif(result, folder), encoding="utf-8")
         if getattr(args, "output", None):
             Path(args.output).write_text(text, encoding="utf-8")
     except (OSError, ValueError):
@@ -295,7 +369,7 @@ def _scan(target: str) -> ScanResult:
         with cloned_repo(target) as dest:
             result = scan_repo(dest)
         return dataclasses.replace(result, target=target)
-    return scan_repo(_local(target))
+    return scan_repo(existing_folder(target))
 
 
 def _apply(args: argparse.Namespace) -> ApplyResult:
@@ -314,7 +388,7 @@ def _apply(args: argparse.Namespace) -> ApplyResult:
         with cloned_repo(args.path) as dest:
             result = apply_repo(dest, **how)
     else:
-        result = apply_repo(_local(args.path), write=args.write, force=args.force, **how)
+        result = apply_repo(existing_folder(args.path), write=args.write, force=args.force, **how)
     return dataclasses.replace(result, target=args.path)
 
 
@@ -324,7 +398,7 @@ def _ai(args: argparse.Namespace) -> AiResult:
         raise AuditError("--force only applies with --write")
     if is_url(args.path):
         raise AuditError("ai needs a local path: it reads and, with --write, changes your working copy")
-    root = _local(args.path)
+    root = existing_folder(args.path)
     baseline = Path(args.baseline)
     if not baseline.is_dir():
         raise AuditError(f"baseline is not a local directory: {args.baseline}")
@@ -349,7 +423,7 @@ def _verify(args: argparse.Namespace) -> VerifyResult:
         with cloned_repo(args.path) as dest:
             result = verify_repo(dest, baseline=baseline)
     else:
-        result = verify_repo(_local(args.path), baseline=baseline)
+        result = verify_repo(existing_folder(args.path), baseline=baseline)
     return dataclasses.replace(result, target=args.path, baseline=args.baseline)
 
 
@@ -363,10 +437,34 @@ def _prove(args: argparse.Namespace) -> ProveResult:
     if args.path is None:
         return prove_repo(None, **how)
     if not is_url(args.path):
-        return dataclasses.replace(prove_repo(_local(args.path), **how), target=args.path)
+        return dataclasses.replace(prove_repo(existing_folder(args.path), **how), target=args.path)
     with cloned_repo(args.path) as dest:
         result = prove_repo(dest, **how)
     return dataclasses.replace(result, target=args.path)
+
+
+def _rehearse(args: argparse.Namespace, for_pytest: list[str]) -> Rehearsal:
+    if is_url(args.path):
+        raise AuditError("rehearse runs the code of the repository, so it takes only a local folder: "
+                         "one that is yours, or that you have read")
+    _positive(args.timeout)
+    root, baseline = existing_folder(args.path), None
+    if args.baseline is not None:
+        baseline = Path(args.baseline)
+        if not baseline.is_dir():
+            raise AuditError(f"baseline is not a local directory: {args.baseline}")
+    print(WARNING, file=sys.stderr, flush=True)
+    result = rehearse_repo(
+        root, baseline=baseline, v10_python=args.v10_python, v11_python=args.v11_python, python=args.python,
+        install=shlex.split(args.install) if args.install is not None else None, tests=for_pytest,
+        env=args.env or (), timeout=args.timeout, keep=Path(args.keep) if args.keep else None,
+    )
+    return dataclasses.replace(result, target=args.path)
+
+
+def _positive(seconds: float) -> None:
+    if not 0 < seconds < float("inf"):
+        raise AuditError("--timeout must be a positive number of seconds")
 
 
 def _tasks(args: argparse.Namespace) -> TaskList:
@@ -378,7 +476,8 @@ def _tasks(args: argparse.Namespace) -> TaskList:
         if not baseline.is_dir():
             raise AuditError(f"baseline is not a local directory: {args.baseline}")
     if not is_url(args.path):
-        return build_tasks(_local(args.path), baseline=baseline, target=args.path, baseline_label=args.baseline)
+        root = existing_folder(args.path)
+        return build_tasks(root, baseline=baseline, target=args.path, baseline_label=args.baseline)
     with cloned_repo(args.path) as dest:
         result = build_tasks(dest, baseline=baseline, target=args.path, baseline_label=args.baseline)
     clone = (
@@ -398,12 +497,3 @@ def _write_tasks(result: TaskList, markdown: str, out: Path) -> str:
     head = (f"{count} migration task{'s' if count != 1 else ''} in {len(result.files())} "
             f"file{'s' if len(result.files()) != 1 else ''}" if count else "No migration tasks")
     return f"{head}: written to {out} and {beside}.\nAcceptance: {result.acceptance}\n"
-
-
-def _local(target: str) -> Path:
-    root = Path(target)
-    if not root.exists():
-        raise AuditError(f"path does not exist: {target}")
-    if not root.is_dir():
-        raise AuditError(f"path is not a directory: {target}")
-    return root

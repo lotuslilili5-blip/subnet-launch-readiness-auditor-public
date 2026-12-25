@@ -78,6 +78,47 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(result.adapter.importers, ("miner.py",))
         self.assertEqual(result.adapter.problems, ())
 
+    def test_payments_are_carried_and_staking_is_not(self) -> None:
+        result = scan(
+            flat(
+                "sub = bt.Subtensor()\n"
+                "sub.transfer(wallet, destination_ss58=you, amount=bt.Balance.from_tao(1))\n"
+                "sub.burned_register(wallet, 1)\n"
+                "call = sub.compose_call('SubtensorModule', 'burn_alpha', {})\n"
+                "sub.sign_and_send_extrinsic(call, wallet, sign_with='hotkey')\n"
+                "sub.add_stake(wallet, netuid=1, hotkey_ss58=hot, amount=amount)\n"
+            )
+        )
+        self.assertEqual(found(result), [("B-SUBTENSOR", 7, "bittensor.AddStake")])
+
+    def test_the_grouped_client(self) -> None:
+        result = scan(
+            flat(
+                "api = bt.SubtensorApi('finney')\n"
+                "api.queries.query_subtensor('Owner', [hot])\n"
+                "print(api.block, api.is_async, api.network, api.inner_subtensor.tempo(1), api.neurons.neurons(1))\n"
+                "api.staking.add_stake(wallet, netuid=1, hotkey_ss58=hot, amount=amount)\n"
+                "api.start_call(wallet, 1)\n"
+                "class Miner:\n"
+                "    def __init__(self):\n"
+                "        self.chain = bt.extras.subtensor_api.SubtensorApi(async_subtensor=True)\n"
+                "    async def pay(self):\n"
+                "        await self.chain.extrinsics.transfer(wallet, you, amount)\n"
+                "        await self.chain.staking.add_stake(wallet, netuid=1, hotkey_ss58=hot, amount=amount)\n"
+            )
+        )
+        self.assertEqual(
+            found(result),
+            [
+                ("B-SUBTENSOR", 5, "bittensor.AddStake"),
+                ("B-SUBTENSOR", 6, "bittensor.StartCall"),
+                ("B-SUBTENSOR", 12, "bittensor.AddStake"),
+            ],
+        )
+        # Without the adapter the class is gone, and that says it all.
+        plain = scan({"m.py": "import bittensor as bt\napi = bt.SubtensorApi()\napi.staking.add_stake(wallet)\n"})
+        self.assertEqual([finding.line for finding in plain.findings], [2])
+
     def test_every_form_of_the_import(self) -> None:
         use = {"bt": "bt.Subtensor().get_current_block()", "Subtensor": "Subtensor().get_current_block()"}
         for line, name in (
@@ -101,12 +142,12 @@ class ScanTests(unittest.TestCase):
             "    def __init__(self):\n"
             "        self.sub = bt.Subtensor()\n"
             "    def pay(self):\n"
-            "        self.sub.transfer(w, d, 1)\n"
+            "        self.sub.add_stake(w, 1, h, 1)\n"
             "        bt.MockSubtensor()\n"
         )
         after = scan(flat(code))
         before = scan({"miner.py": f"import bittensor as bt\n{code}"})
-        self.assertEqual(found(after), [("B-SUBTENSOR", 6, "bittensor.Transfer"), ("C-MOCK", 7, None)])
+        self.assertEqual(found(after), [("B-SUBTENSOR", 6, "bittensor.AddStake"), ("C-MOCK", 7, None)])
         # word for word the finding of the code before, or verify would call it introduced
         messages = {finding.message for finding in before.findings}
         self.assertLessEqual({finding.message for finding in after.findings}, messages)
@@ -120,7 +161,7 @@ class ScanTests(unittest.TestCase):
             "def run(subtensor, metagraph):\n"
             "    subtensor.get_current_block()\n"
             "    print(metagraph.S)\n"
-            "    subtensor.transfer(w, d, 1)\n"
+            "    subtensor.add_stake(w, 1, h, 1)\n"
         )
         # one file imports the adapter, the other still bittensor itself: whose its objects are is not known
         result = scan(flat(code, **{"own.py": f"import bittensor\n{code}"}))
@@ -168,7 +209,12 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(
             [(finding.rule, finding.line, finding.message) for finding in result.findings],
             [
-                ("B-UNKNOWN", 2, "bittensor_v10.NeuronInfo has no _neuron_dict_to_namespace."),
+                (
+                    "B-UNKNOWN",
+                    2,
+                    "bittensor_v10.NeuronInfo has no _neuron_dict_to_namespace, and bittensor 10.5.0's has "
+                    "none either.",
+                ),
                 (
                     "B-UNKNOWN",
                     3,
@@ -258,12 +304,23 @@ class ScanTests(unittest.TestCase):
             ("getattr(bt.Balance, name)", []),
             ("getattr(bt, 'Subtensor')", []),
             ("hasattr(bt.utils, 'balance')", []),
-            ("getattr(bt, name)", ["U-DYNAMIC"]),
-            ("getattr(bt.utils, name)", ["U-DYNAMIC"]),
-            ("getattr(bt, 'MockSubtensor')", ["U-DYNAMIC"]),
+            ("getattr(bt, name)", []),  # a note: see the next test
+            ("getattr(bt.utils, name)", []),
+            ("getattr(bt, 'MockSubtensor')", ["C-MOCK"]),
+            ("getattr(bt, 'MockSubtensor', None)", ["C-MOCK"]),
+            ("hasattr(bt, 'nonsense')", []),
         ):
             with self.subTest(line):
                 self.assertEqual([finding.rule for finding in scan(flat(f"{line}\n")).findings], rules)
+
+    def test_a_name_chosen_at_run_time_is_a_note(self) -> None:
+        result = scan(flat("getattr(bt, name, None)\nsetattr(bt, name, 1)\ngetattr(bt.logging, name)\n"))
+        self.assertEqual(found(result), [])
+        asked, changed = (note for note in result.notes if note.kind == "name-at-run-time")
+        self.assertEqual((asked.line, changed.line), (2, 3))
+        self.assertIn("MockSubtensor", asked.message)
+        self.assertNotIn(" Subtensor,", asked.message)
+        self.assertIn("setattr() changes the adapter", changed.message)
 
     def test_the_adapter_reached_through_another_module(self) -> None:
         files = {
@@ -351,6 +408,20 @@ class ProblemTests(unittest.TestCase):
             undeclared("bt.Subtensor().substrate.query('A', 'B')\n", "numpy\n"),
             ["async-substrate-interface (imported as async_substrate_interface)"],
         )
+        for use in (  # calls that a subnet builds itself go through that package too
+            "bt.Subtensor().compose_call('A', 'b', {})\n",
+            "bt.Subtensor().sign_and_send_extrinsic(call, wallet)\n",
+            "bt.Subtensor().get_extrinsic_fee(call, wallet.coldkeypub)\n",
+            "async def pay(): await bt.AsyncSubtensor().validate_extrinsic_params('A', 'b', {})\n",
+            "bt.SubtensorApi().compose_call('A', 'b', {})\n",
+            "bt.SubtensorApi().inner_subtensor.substrate.close()\n",
+        ):
+            with self.subTest(use):
+                self.assertEqual(
+                    undeclared(use, "numpy\n"),
+                    ["async-substrate-interface (imported as async_substrate_interface)"],
+                )
+        self.assertEqual(undeclared("bt.Subtensor().transfer(wallet, you, amount)\n", "numpy\n"), [])
         self.assertEqual(
             undeclared("bt.Tensor.serialize(1)\n", "numpy\naiohttp\nfastapi\nuvicorn\n"),
             ["msgpack-numpy-opentensor (imported as msgpack_numpy)"],

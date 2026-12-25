@@ -160,7 +160,7 @@ class WriteTests(AdapterCase):
         self.assertEqual(len(after), len(files) + 2)
 
     def test_what_the_adapter_lacks_keeps_the_pin_where_it_is(self) -> None:
-        self.write({**REPO, "pkg/pay.py": "import bittensor as bt\n\nbt.Subtensor().transfer(bt.Wallet())\n"})
+        self.write({**REPO, "pkg/pay.py": "import bittensor as bt\n\nbt.Subtensor().add_stake(bt.Wallet())\n"})
         result = self.apply()
         files = self.files()
         self.assertEqual(files["pkg/chain.py"], SWAPPED)
@@ -310,12 +310,12 @@ class ReportTests(AdapterCase):
 
     def test_a_file_with_code_for_both_is_not_called_finished(self) -> None:
         both = (
-            "import bittensor as bt\n\n\ndef new():\n    return bt.Client()\n\n\n"
+            "import bittensor as bt\n\n\ndef new():\n    return bt.Client().subnets.metagraph(1)\n\n\n"
             "def old(s: bt.Subtensor):\n    return s.get_hotkey_owner('5F')\n"
         )
         self.write({**REPO, "pkg/both.py": both})
         code, out, _err = run(["migrate", "apply", str(self.root), "--adapter"])
-        why = "it uses Client (line 5), which only bittensor 11 has, so at least part of it is written for 11"
+        why = "it uses subnets.metagraph (line 5), which only bittensor 11 has, so at least part of it is written for 11"
         self.assertIn(f"- `pkg/both.py`: {why}\n", out)
         self.assertIn(
             "`pkg/both.py:9` `return s.get_hotkey_owner('5F')`", out[out.index("## Left for hand work") :]

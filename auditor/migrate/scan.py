@@ -30,6 +30,9 @@ from .deps import V10, V11, DependencyPin, LockedVersion, Services, admits, find
 from .notes import (
     REPLACED,
     REPLACED_MESSAGE,
+    RUN_TIME,
+    RUN_TIME_CHANGE_MESSAGE,
+    RUN_TIME_MESSAGE,
     STAND_IN,
     STAND_IN_MESSAGE,
     VERSION_KEY,
@@ -54,6 +57,7 @@ from .rules import (
     METAGRAPH_CTORS,
     METAGRAPH_REFS,
     MOVED_SYMBOLS,
+    NAME_ADVICE,
     MethodMap,
     NEURON_TARGETS,
     REMOVED_RULES,
@@ -80,6 +84,12 @@ _OBJECT_NAMES = frozenset({"subtensor", "metagraph"})
 GROUPED = frozenset(
     {"chain.is_fast_blocks", "chain.tx_rate_limit", "neurons.neurons", "subnets.commit_reveal_enabled",
      "subnets.subnet"}
+)
+# SubtensorApi itself: where bittensor 10 has it, and its groups, which hold methods of the client
+_API_CTORS = frozenset(f"{PACKAGE}{module}.SubtensorApi" for module in ("", ".extras", ".extras.subtensor_api"))
+_API_GROUPS = frozenset(
+    {"chain", "commitments", "crowdloans", "delegates", "extrinsics", "metagraphs", "mev_shield", "neurons",
+     "proxies", "queries", "staking", "subnets", "wallets"}
 )
 # bittensor's argparse integration on classes that still exist in 11.3
 _CONFIG_MEMBERS = frozenset({"add_args", "add_defaults", "check_config", "config", "help"})
@@ -462,11 +472,10 @@ class Sdk:
             symbol = v10.resolve(f"{PACKAGE}.{name}")
             if symbol is not None:
                 self._removed_ids.setdefault(_identity(symbol), name)
-        self._moved_ids: dict[str, str] = {}
-        for key in MOVED_SYMBOLS:
-            symbol = v10.resolve(key)
-            if symbol is not None:
-                self._moved_ids.setdefault(_identity(symbol), key)
+        self._moved_ids, self._advised_ids = (
+            {_identity(symbol): key for key in reversed(table) if (symbol := v10.resolve(key)) is not None}
+            for table in (MOVED_SYMBOLS, NAME_ADVICE)
+        )
         self._cache: dict[tuple[int, str], Symbol | None] = {}
 
     def r10(self, dotted: str) -> Symbol | None:
@@ -491,8 +500,8 @@ class Sdk:
         client = self.v11.members(class_of(self.r11(f"{PACKAGE}.Client")) or "")
         found = {
             f"{space}.{name}"
-            for space, symbol in client.items() if _is_container(symbol)
-            for name in self.v11.members(class_of(symbol) or "") if name != "get"
+            for space, symbol in client.items() if _is_container(symbol) and _public(space)
+            for name in self.v11.members(class_of(symbol) or "") if name != "get" and _public(name)
         }
         return frozenset(found) - GROUPED
 
@@ -519,8 +528,10 @@ class Sdk:
 
     def moved_head(self, parts: list[str]) -> tuple[str, int] | None:
         """The ``MOVED_SYMBOLS`` key a path starts with, and how many parts name it."""
-        for size in range(len(parts), 2, -1):
+        for size in range(len(parts), 1, -1):
             prefix = ".".join(parts[:size])
+            if size == 2 and self.r11(prefix) is not None:
+                return None  # bittensor.Balance: 11.3 has it under the same name
             if prefix in MOVED_SYMBOLS:
                 return prefix, size
             symbol = self.r10(prefix)
@@ -528,11 +539,25 @@ class Sdk:
                 return self._moved_ids[_identity(symbol)], size
         return None
 
+    def advice(self, parts: list[str]) -> tuple[str | None, str] | None:
+        """For a path 11.3 lacks: what does the job of the name it starts with, or what is known of its module."""
+        for size in range(len(parts), 1, -1):
+            prefix = ".".join(parts[:size])
+            symbol = self.r10(prefix)
+            if symbol is None:
+                continue
+            if _identity(symbol) in self._advised_ids:
+                return NAME_ADVICE[self._advised_ids[_identity(symbol)]]
+            known = module_advice(prefix) or module_advice(symbol.qualname)
+            if known is not None:
+                return None, known
+        return None
+
     def failure_point(self, parts: list[str], version: int = 11) -> tuple[Symbol, str, str] | None:
         """For a path 11.3 (or 10.5.0) lacks: the deepest symbol it has, its path, the missing part.
 
-        ``None`` where the index cannot tell: a private name, what hangs below a value, and what
-        Python itself or a base class from another package may give.
+        ``None`` where the index cannot tell: a module's private name, what hangs below a value,
+        and what Python itself or a base class from another package may give.
         """
         index = self.v11 if version == 11 else self.v10
         for size in range(2, len(parts) + 1):
@@ -543,7 +568,7 @@ class Sdk:
                     parent is None
                     or not _is_container(parent)
                     or index.inherits_unknown(class_of(parent) or "")
-                    or not _public(missing)
+                    or (parent.kind == "module" and not _public(missing))
                     or missing in _PYTHONS_OWN
                 ):
                     return None
@@ -585,7 +610,7 @@ def _identity(symbol: Symbol) -> str:
 
 @dataclass(frozen=True)
 class _Obj:
-    kind: str  # "subtensor" or "metagraph"
+    kind: str  # "subtensor", "metagraph" or "api", the adapter's SubtensorApi
     confidence: str  # "certain" or "name"
     is_async: bool = False
     adapted: bool = False  # the adapter's, which works as in bittensor 10
@@ -918,8 +943,12 @@ class _FileScan:
             base = node.value
             if node.attr == "v11":  # the adapter's way to bittensor 11's own client
                 client = self._object(base, scope)
-                if client is not None and client.kind == "subtensor" and client.adapted:
-                    return replace(client, adapted=False)
+                if client is not None and client.kind != "metagraph" and client.adapted:
+                    return replace(client, kind="subtensor", adapted=False)
+            if node.attr in _API_GROUPS or node.attr == "inner_subtensor":
+                api = self._object(base, scope)
+                if api is not None and api.kind == "api":
+                    return replace(api, kind="subtensor")
             if isinstance(base, ast.Name) and scope.cls is not None and base.id == scope.self_name:
                 found = scope.cls.attrs.get(node.attr)
                 if found is not None:
@@ -945,12 +974,15 @@ class _FileScan:
             path = _in_sdk(path)
         if path in SUBTENSOR_CTORS:
             return _Obj("subtensor", "certain", path in _ASYNC_CTORS, adapted)
+        if path in _API_CTORS and adapted:  # without the adapter the class is gone, and is reported
+            return _Obj("api", "certain", adapted=True)
         return _Obj("metagraph", "certain", adapted=adapted) if path in METAGRAPH_CTORS else None
 
     def _object_from_call(self, call: ast.Call, scope: _Scope) -> _Obj | None:
         built = self._built(self._chain_path(call.func))
         if built is not None:
-            return built
+            awaiting = [ast.unparse(word.value) for word in call.keywords if word.arg == "async_subtensor"]
+            return replace(built, is_async=built.is_async or awaiting == ["True"])
         func = call.func
         if isinstance(func, ast.Attribute) and func.attr == "metagraph":
             owner = func.value
@@ -991,25 +1023,17 @@ class _FileScan:
         return True
 
     def _adapter_class_lacks(self, parts: list[str]) -> str | None:
-        """The message for a member that a class of the adapter has not, where 11.3 has no such class at all."""
+        """The message for a member that a class of the adapter has not; of a class that 11.3 has too, a private one."""
         size = next((size for size in range(len(parts) - 1, 0, -1) if adapter.resolve(parts[:size]) is not None), 0)
         if not size or adapter.resolve(parts[:size]).kind == "module":
             return None
         path = ".".join(parts[:size])
-        if self.sdk.r11(f"{PACKAGE}.{path}") is not None:
+        if _public(parts[size]) and self.sdk.r11(f"{PACKAGE}.{path}") is not None:
             return None
         message = f"{ADAPTER}.{path} has no {parts[size]}"
         if self.sdk.failure_point([PACKAGE, *parts[: size + 1]], 10) is None:
             return f"{message}."
         return f"{message}, and bittensor {V10}'s has none either."
-
-    def _adapter_answers(self, call: ast.Call, base: str, rest: list[str]) -> bool:
-        """The same for ``getattr(bt.logging, name)``: any name on a value it carries, or a constant one it has."""
-        parts = [*base.split(".")[1:], *rest]
-        name = call.args[1] if len(call.args) > 1 else None
-        if isinstance(name, ast.Constant) and isinstance(name.value, str):
-            return self._adapter_has([*parts, name.value], call)
-        return self._adapter_has(parts, call, called=True)
 
     def _adapted_member(self, node: ast.Attribute, found: _Obj) -> bool:
         """Whether nothing is left to check about a member of the adapter's client or metagraph.
@@ -1153,17 +1177,17 @@ class _FileScan:
             else:
                 self._emit(rule, alias, message, RULES[rule].suggestion, v11_ref=_removed_ref(name))
             return
-        if len(parts) > 1 and parts[1] in _OLD_PACKAGES:
-            moved = None if star else self.sdk.moved_head(parts)
-            if moved is None:
-                self._module_use(alias, parts)
-                return
+        moved = None if star else self.sdk.moved_head(parts)
+        if moved is not None:
             key, used = moved
             target, _note = MOVED_SYMBOLS[key]
             self._emit(
                 "B-MOVED", alias, self._moved_message(".".join(parts[:used]), key),
                 _import_line(target, asname, parts[used:]), v11_ref=target,
             )
+            return
+        if len(parts) > 1 and parts[1] in _OLD_PACKAGES:
+            self._module_use(alias, parts)
             return
         symbol = self.sdk.r11(path)
         if symbol is None:
@@ -1177,8 +1201,10 @@ class _FileScan:
         chain = self._chain(node)
         if chain is None:
             return
-        base, rest = chain
-        call = self._call_of(node)
+        self._check_path(node, self._call_of(node), *chain)
+
+    def _check_path(self, node: ast.AST, call: ast.Call | None, base: str, rest: list[str]) -> None:
+        """What ``node`` names: ``rest`` below ``base``, which an import brought; ``call`` when it is called."""
         own = next((index for index, name in enumerate(rest) if name in _PYTHONS_OWN), None)
         if own is not None:  # Subtensor.__name__: only Subtensor is the SDK's
             rest, call = rest[:own], None
@@ -1201,7 +1227,7 @@ class _FileScan:
             if self.sdk.r11(there) is not None:  # but the adapter's own name hides that
                 message = f"{ADAPTER}.{name} is bittensor 10's, which has no {member}."
                 suggestion = f"import {PACKAGE}, and use {there}"
-            else:  # a private name: neither release is asked for those
+            else:  # a module's private name: neither release is asked for those
                 message, suggestion = f"{ADAPTER}.{name} has no {member}.", RULES["B-UNKNOWN"].suggestion
             self._emit("B-UNKNOWN", call if call is not None else node, message, suggestion)
 
@@ -1221,20 +1247,18 @@ class _FileScan:
         if call is not None and path in METAGRAPH_CTORS:
             self._metagraph_constructor(call, path)
             return
+        moved = self.sdk.moved_head(parts)
+        if moved is not None:
+            self._moved_use(node, call, parts, *moved, written=moved[1] > base_len)
+            return
         if len(parts) > 1 and parts[1] in _OLD_PACKAGES:
-            moved = self.sdk.moved_head(parts)
-            if moved is not None:
-                key, used = moved
-                if used > base_len:  # otherwise the import or alias already carries it
-                    target, _note = MOVED_SYMBOLS[key]
-                    self._emit(
-                        "B-MOVED", span, self._moved_message(".".join(parts[:used]), key),
-                        ".".join([target, *parts[used:]]), v11_ref=target,
-                    )
-            elif rest and self.sdk.v10_is_module(base):
+            if rest and self.sdk.v10_is_module(base):
                 # a helper reached through an imported module; a name imported from a
                 # dead module (SelectiveMetagraphIndex.Hotkeys) is reported at its import
                 self._module_use(span, parts)
+            elif (failure := self.sdk.failure_point(parts, 10)) is not None:  # nor was it there before
+                name = f"{failure[1]}.{failure[2]}"
+                self._emit("B-UNKNOWN", span, self.sdk.missing(name, parts), RULES["B-UNKNOWN"].suggestion)
             return
         symbol = self.sdk.r11(path)
         if symbol is not None:
@@ -1246,6 +1270,43 @@ class _FileScan:
                 self._unchecked(span, path)
         elif call is not None:
             self._check_call(call, symbol, path)
+
+    def _moved_use(
+        self, node: ast.AST, call: ast.Call | None, parts: list[str], key: str, used: int, *, written: bool
+    ) -> None:
+        """A name that has another place in 11.3, reported where it is ``written`` out.
+
+        Below a name that an import or alias brought, which is reported there, it is what the
+        new place does not have, or takes otherwise: a new import does not mend that.
+        """
+        target, _note = MOVED_SYMBOLS[key]
+        span = call if call is not None else node
+        old, there = ".".join(parts[:used]), [*target.split("."), *parts[used:]]
+        symbol = self.sdk.r11(".".join(there))
+        failure = self.sdk.failure_point(there) if symbol is None else None
+        if failure is not None and self._config_use(span, *failure):
+            return
+        problem = None
+        if call is not None and symbol is not None and symbol.kind in _SIGNATURE_KINDS and symbol.params is not None:
+            problem = _signature_problem(symbol.params, call)
+        if not written:
+            if failure is not None:
+                before = self.sdk.failure_point(parts, 10) is not None
+                self._emit(
+                    "B-UNKNOWN", span,
+                    f"{old} moved to {failure[1]} in 11.3, which has no {failure[2]}"
+                    + (f", and {V10}'s has none either." if before else "."),
+                    RULES["B-UNKNOWN"].suggestion,
+                )
+            elif problem is not None:
+                self._signature(call, symbol.params, ".".join(there), problem)
+            return
+        message = self._moved_message(old, key)
+        if failure is not None:
+            message, there = f"{message} There it has no {failure[2]}.", failure[1].split(".")
+        elif problem is not None:
+            message += f" In 11.3 {'.'.join(there)}({_signature_text(symbol.params)}) {problem}."
+        self._emit("B-MOVED", span, message, ".".join(there), v11_ref=target)
 
     def _logging_use(
         self, node: ast.AST, call: ast.Call | None, written: list[str], rest: list[str]
@@ -1299,28 +1360,37 @@ class _FileScan:
         )
 
     def _module_use(self, span: ast.AST, parts: list[str]) -> None:
-        module = self.sdk.v10_module(parts)
+        target, advice = self.sdk.advice(parts) or (None, RULES["B-MODULE"].suggestion)
         self._emit(
             "B-MODULE", span,
-            f"{module} does not exist in 11.3, which has no bittensor.core or bittensor.utils "
-            "packages.",
-            module_advice(module) or RULES["B-MODULE"].suggestion,
+            f"{self.sdk.v10_module(parts)} does not exist in 11.3, which has no bittensor.core or "
+            "bittensor.utils packages.",
+            advice, v11_ref=target,
         )
 
     def _unknown(self, span: ast.AST, parts: list[str]) -> None:
         failure = self.sdk.failure_point(parts)
         if failure is None:
             return
-        parent, parent_path, missing = failure
-        if missing in _CONFIG_MEMBERS and parent.kind == "class":
-            self._emit(
-                "C-CONFIG", span,
-                f"{parent_path}.{missing} is bittensor's argparse integration, which 11.3 removed.",
-                RULES["C-CONFIG"].suggestion,
-            )
+        _parent, parent_path, missing = failure
+        if self._config_use(span, *failure):
             return
         message = self.sdk.missing(f"{parent_path}.{missing}", parts)
-        self._emit("B-UNKNOWN", span, message, RULES["B-UNKNOWN"].suggestion)
+        target, advice = (self.sdk.advice(parts) if parent_path == PACKAGE else None) or (
+            None, RULES["B-UNKNOWN"].suggestion,
+        )
+        self._emit("B-UNKNOWN", span, message, advice, v11_ref=target)
+
+    def _config_use(self, span: ast.AST, parent: Symbol, path: str, missing: str) -> bool:
+        """Whether what 11.3 lacks there is bittensor's argparse integration, which is then reported."""
+        if missing not in _CONFIG_MEMBERS or parent.kind != "class":
+            return False
+        self._emit(
+            "C-CONFIG", span,
+            f"{path}.{missing} is bittensor's argparse integration, which 11.3 removed.",
+            RULES["C-CONFIG"].suggestion,
+        )
+        return True
 
     def _check_call(self, call: ast.Call, symbol: Symbol, path: str) -> None:
         if symbol.kind == "module":
@@ -1364,6 +1434,9 @@ class _FileScan:
             return
         self._note_namespace(node)
         found = self._object(node.value, self.scopes.get(node, self.module))
+        if found is not None and found.kind == "api":  # what it hands on is its client's
+            known = node.attr not in _API_GROUPS and self.sdk.r10(f"{PACKAGE}.Subtensor.{node.attr}")
+            found = replace(found, kind="subtensor") if known else None
         if found is None or (found.adapted and self._adapted_member(node, found)):
             return
         if found.kind == "subtensor":
@@ -1628,16 +1701,8 @@ class _FileScan:
         first = call.args[0]
         if isinstance(func, ast.Name) and func.id in _DYNAMIC_ATTRS:
             chain = self._chain(first)
-            name = call.args[1].value if len(call.args) > 1 and isinstance(call.args[1], ast.Constant) else None
-            if chain is not None and isinstance(name, str) and not _is_adapter(chain[0]):
-                parts = [*chain[0].split("."), *chain[1], name]
-                if self.sdk.r11(".".join(parts)) is not None:
-                    self._note_newer(call, parts)
-            if chain is not None and not (_is_adapter(chain[0]) and self._adapter_answers(call, *chain)):
-                self._emit(
-                    "U-DYNAMIC", call, f"{func.id}() on bittensor: the name is chosen at run time.",
-                    RULES["U-DYNAMIC"].suggestion,
-                )
+            if chain is not None:
+                self._check_named(call, func.id, *chain)
             return
         name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
         if (
@@ -1652,6 +1717,38 @@ class _FileScan:
             )
         elif name in _REPLACERS and isinstance(first, ast.Constant) and isinstance(first.value, str):
             self._check_replaced(call, name, first.value)
+
+    def _check_named(self, call: ast.Call, func: str, base: str, rest: list[str]) -> None:
+        """``getattr(bt, name)`` and its like, where the name can stand there as text."""
+        given = call.args[1].value if len(call.args) > 1 and isinstance(call.args[1], ast.Constant) else None
+        changes = func in ("setattr", "delattr")
+        if isinstance(given, str) and not changes:
+            self._check_asked(call, func, base, [*rest, given])
+        elif not _is_adapter(base):
+            what = "on bittensor: the name is chosen at run time"
+            what = "changes the installed bittensor package" if changes else what
+            self._emit("U-DYNAMIC", call, f"{func}() {what}.", RULES["U-DYNAMIC"].suggestion)
+        elif not self._adapter_has([*base.split(".")[1:], *rest], call, called=True):  # a value it has answers any name
+            message = (RUN_TIME_CHANGE_MESSAGE if changes else RUN_TIME_MESSAGE).format(
+                func=func, lacks=", ".join(adapter.lacks(self.sdk.v10))
+            )
+            self.notes.append(Note(RUN_TIME, self.rel, call.lineno, message))
+
+    def _check_asked(self, call: ast.Call, func: str, base: str, rest: list[str]) -> None:
+        """A name given as text is checked as the attribute it is; asking for one may be no error."""
+        parts = [*_in_sdk(base).split("."), *rest]
+        if not _is_adapter(base) and self.sdk.r11(".".join(parts[:-1])) is None:
+            return  # what it is asked of is gone, which is reported where that stands
+        asks = func == "hasattr" or len(call.args) > 2
+        if asks and self.sdk.r11(".".join(parts)) is None and self.sdk.failure_point(parts, 10) is not None:
+            return  # neither release has it, so the answer is the same
+        count = len(self.findings)
+        self._check_path(call, None, base, rest)
+        if asks:
+            then = "hasattr() then answers False." if func == "hasattr" else "getattr() then gives the default."
+            self.findings[count:] = [
+                replace(found, message=f"{found.message} {then}") for found in self.findings[count:]
+            ]
 
     def _check_replaced(self, call: ast.Call, func: str, path: str) -> None:
         """A name that a test replaces by its path: 11.3 may not have it, and the adapter has its own."""
@@ -1783,7 +1880,7 @@ def _at_line(entries: dict[int, object], line: int):  # type: ignore[no-untyped-
 def _entered_async(found: _Obj) -> _Obj:
     """What ``await client`` and ``async with client as c`` give: in 11.3 the async
     ``Client`` (``Subtensor.__await__`` and ``__aenter__`` return one)."""
-    return replace(found, is_async=True) if found.kind == "subtensor" else found
+    return found if found.kind == "metagraph" else replace(found, is_async=True)
 
 
 def _settings_free(node: ast.AST) -> bool:
@@ -1960,7 +2057,8 @@ def _removed_ref(name: str) -> str | None:
     return None
 
 
-def _signature_text(params: tuple[Param, ...]) -> str:
+def _signature_text(params: tuple[Param, ...], *, optional: bool = False) -> str:
+    """The parameters as a call has them; ``optional`` marks those that a call may leave out."""
     out: list[str] = []
     starred = False
     for param in params:
@@ -1973,7 +2071,7 @@ def _signature_text(params: tuple[Param, ...]) -> str:
         elif param.kind == "var_keyword":
             out.append(f"**{param.name}")
         else:
-            out.append(param.name)
+            out.append(f"{param.name}=..." if optional and param.has_default else param.name)
     return ", ".join(out)
 
 

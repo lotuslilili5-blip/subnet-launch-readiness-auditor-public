@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 
 from auditor.migrate.rules import (
@@ -12,6 +13,7 @@ from auditor.migrate.rules import (
     METAGRAPH_REFS,
     MODULE_ADVICE,
     MOVED_SYMBOLS,
+    NAME_ADVICE,
     NEURON_STACK,
     NEURON_TARGETS,
     REMOVED_RULES,
@@ -137,8 +139,20 @@ class RuleCatalogueTests(unittest.TestCase):
         texts += [note for _target, note in WALLET_SYMBOLS.values()]
         texts += list(SUPERSEDED_PACKAGES.values())
         texts += list(MODULE_ADVICE.values())
+        texts += [advice for _target, advice in NAME_ADVICE.values()]
         for text in texts:
             self.assertNotEqual(safe_snippet(text, limit=len(text) + 1), "<redacted>", text)
+
+    def test_advice_for_a_name_leads_to_names_that_11_has(self) -> None:
+        for old, (target, advice) in NAME_ADVICE.items():
+            self.assertIsNotNone(IDX10.resolve(old), old)
+            self.assertIsNone(IDX11.resolve(old), old)
+            self.assertNotIn(old, MOVED_SYMBOLS)
+            named = [target] if target else []
+            named += re.findall(r"\bbittensor(?:\.\w+)+", advice)
+            named += [f"bittensor.Subtensor{path}" for path in re.findall(r"\bsubtensor((?:\.\w+)+)", advice)]
+            for name in named:
+                self.assertIsNotNone(IDX11.resolve(name), f"{old}: {name}")
 
     def test_module_advice_names_dead_10_modules(self) -> None:
         for module in MODULE_ADVICE:

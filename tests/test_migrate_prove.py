@@ -286,6 +286,12 @@ class RunTests(ProveCase):
         with self.assertRaisesRegex(AuditError, r"-m pip install 'fastapi>=[^']+' 'numpy>=[^']+'$"):
             prove_repo(None, netuid=2, **{**good, "v11_python": self.stand_in(V11, {}, lacks=lacks)})
 
+    def test_an_interpreter_for_calls_of_its_own_must_have_the_client_for_them(self) -> None:
+        pythons = self.stand_in(V10, {}), self.stand_in(V11, {}, lacks=("async_substrate_interface",))
+        prove.sides(*pythons)
+        with self.assertRaisesRegex(AuditError, r"-m pip install 'async-substrate-interface>=[^']+'$"):
+            prove.sides(*pythons, own_calls=True)
+
     def test_an_address_with_a_key_in_it_is_not_shown(self) -> None:
         secret = "wss://user:hunter2@node.example.com/v1/hunter3?key=hunter4"
         answers = {"a": error("X", f"cannot reach {secret}")}
@@ -488,6 +494,12 @@ class EnvironmentTests(ProveCase):
         self.assertIn(adapter.REQUIRES[adapter.CORE]["numpy"], needs)
         self.assertIn(adapter.REQUIRES[adapter.NET]["fastapi"], needs)
         self.assertEqual(prove.requirements(V10), {})
+
+    def test_calls_of_its_own_need_one_package_more(self) -> None:
+        raw = set(adapter.REQUIRES_LATER["substrate"].values())
+        self.assertFalse(raw & set(prove.requirements(V11).values()))  # nothing that is asked here needs it
+        self.assertLessEqual(raw, set(prove.requirements(V11, own_calls=True).values()))
+        self.assertEqual(prove.requirements(V10, own_calls=True), {})  # bittensor 10 brings it
 
 
 class CommandTests(ProveCase):

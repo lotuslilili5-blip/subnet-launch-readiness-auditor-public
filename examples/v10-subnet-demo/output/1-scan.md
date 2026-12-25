@@ -146,7 +146,7 @@ Pass only the arguments the 11.3 signature accepts (listed in the finding).
 
 ## What next
 
-- **Keep the code:** `python3 -m auditor migrate apply before --adapter` changes only import lines and requirements. The files it adds carry bittensor 10's API over to 11.3.
+- **Keep the code:** `python3 -m auditor migrate apply before --adapter` changes only import lines, paths that tests patch, and requirements. The files it adds carry bittensor 10's API over to 11.3.
 - **Move to the API of 11:** `python3 -m auditor migrate apply before --scaffold` makes the automatic rewrites and generates the server and the client that sign and check requests; `python3 -m auditor migrate tasks before` lists what is left, for a person or an AI coding tool.
 
 `apply` prints the diff and writes nothing. With `--write`, in a clean git work tree, it makes the change.

@@ -35,6 +35,9 @@ outputs:
   report:
     description: "Markdown report path"
     value: ${{ steps.run.outputs.report }}
+  sarif:
+    description: "audit and migrate-scan: path of the findings for github/codeql-action/upload-sarif"
+    value: ${{ steps.run.outputs.sarif }}
   json:
     description: "migrate-tasks only: path of migration_tasks.json"
     value: ${{ steps.run.outputs.json }}

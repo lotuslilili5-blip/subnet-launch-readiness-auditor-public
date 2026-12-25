@@ -20,6 +20,8 @@ local checkout to reproduce a specific revision.
 subnet-auditor path/to/subnet
 subnet-auditor path/to/subnet --json
 subnet-auditor path/to/subnet --threshold 80 --output report.md
+subnet-auditor path/to/subnet --lines                    # file:line:column, as linters print it
+subnet-auditor path/to/subnet --sarif readiness.sarif    # for GitHub's code scanning
 subnet-auditor path/to/archived-repo --archived
 # Nonstandard shared entrypoint, named explicitly:
 subnet-auditor path/to/subnet --entrypoint scripts/cli.py
@@ -185,7 +187,7 @@ python3 -m auditor examples/fixtures/missing-validator --threshold 80 --json
 
 ## In CI
 
-The [GitHub Action](../README.md#with-the-github-action) is the short way. This repository's own
+The [GitHub Action](integrations.md#github-action) is the short way. This repository's own
 `.github/workflows/readiness.yml` runs the tests, a report-only self-audit at 70 (this tool has no
 subnet roles, so it must fail for exactly that reason), and the three fixture gates at 80. On Linux,
 macOS and Windows it also installs the command and compares it with the clone.

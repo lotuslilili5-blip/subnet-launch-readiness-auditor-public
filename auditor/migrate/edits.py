@@ -7,6 +7,7 @@ are counted the way Python's tokenizer counts them (``\\r\\n``, ``\\r``, ``\\n``
 
 from __future__ import annotations
 
+import bisect
 import difflib
 import re
 from collections.abc import Iterable
@@ -51,6 +52,9 @@ class Source:
     def line_end(self, line: int) -> int:
         """Offset just past the line's break, or the end of the text."""
         return self.line_starts[line] if line < len(self.line_starts) else len(self.text)
+
+    def line_of(self, offset: int) -> int:
+        return bisect.bisect_right(self.line_starts, offset)
 
     def offset(self, line: int, byte_col: int) -> int:
         """Character offset of an ``ast`` position (1-based line, UTF-8 byte column)."""

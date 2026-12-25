@@ -29,12 +29,12 @@ is not changed. Exit 1 means that work is left.
 
 ## What the scan finds
 
-264 findings in 21 of 35 Python files:
+262 findings in 21 of 35 Python files:
 
 | Tier | Meaning | Findings |
 |---|---|---:|
 | A | automatic rewrite | 119 |
-| B | exact 11.3 target, by hand | 119 |
+| B | exact 11.3 target, by hand | 117 |
 | C | structural: scaffold and tasks | 26 |
 | U | uncertain | 0 |
 
@@ -42,7 +42,7 @@ The template declares no bittensor requirement, so there is no pin to change.
 
 ## Keep the code
 
-`apply --adapter --write` settles 246 of the 264 findings. It changes the
+`apply --adapter --write` settles 244 of the 262 findings. It changes the
 bittensor import in 21 files and no other line, and adds the adapter's two files
 in two places: in `template/`, and in `docs/stream_tutorial/`, whose scripts run
 from their own folder. `verify` finds nothing introduced and nothing broken.
@@ -78,7 +78,7 @@ that they find the adapter are weaker, and it names one file that it left alone.
   streaming Synapse in the docs tutorial, was not scaffolded; a task explains how
   to serve it.
 
-165 tasks in 22 files are left for a person or an AI coding tool, by phase:
+163 tasks in 22 files are left for a person or an AI coding tool, by phase:
 
 | Phase | Tasks |
 |---|---:|
@@ -89,7 +89,7 @@ that they find the adapter are weaker, and it names one file that it left alone.
 | Command-line configuration | 7 |
 | Logging | 32 |
 | Retire the bittensor 10 protocol | 13 |
-| Tests | 33 |
+| Tests | 31 |
 | Dependencies | 1 |
 
 Each task names the file and line, the code there, what to do, and the 11.3
@@ -100,7 +100,7 @@ target with its signature.
 - **Static only.** The template's code was parsed and compiled, never imported
   or run, and no package was installed. That the adapter gives bittensor 10's
   answers is shown elsewhere, on a real chain: [chain-proof.md](chain-proof.md).
-- **Nobody worked through the 165 tasks here.** This report shows how much the
+- **Nobody worked through the 163 tasks here.** This report shows how much the
   tool does by itself on a real, public bittensor 10 code base, and what it
   hands over. The [example subnet](../examples/v10-subnet-demo/README.md) goes
   the second way to its end, AI step included.

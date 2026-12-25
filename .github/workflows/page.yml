@@ -1,0 +1,86 @@
+# The web page (web/): built from this commit, tried in a browser, then published with GitHub Pages.
+# Where Pages is off, the page is only built and tried.
+name: page
+
+on:
+  push:
+    paths:
+      - ".github/workflows/page.yml"
+      - "web/**"
+      - "auditor/**"
+      - "demo-reports/chain-proof.json"
+      - "examples/real-subnets/subnets.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: page-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.pages.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Build the page
+        run: python3 web/build.py site
+      - name: Try it in a browser
+        env:
+          CHANNEL: chrome  # the one that this machine has
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+          SITE: site
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          node --test web/source.test.mjs web/page.test.mjs
+      - name: Is GitHub Pages on in this repository?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "$MAIN" ]; then
+            echo "Built and tried. Only $MAIN is published." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ]; then
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Built and tried, not published: under Settings, Pages, choose GitHub Actions as the source." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.pages.outputs.publish == 'yes'
+        with:
+          path: site
+
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy
+      - name: Is it there?
+        env:
+          PAGE: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          for file in index.html app.js worker.js tool.zip example.json pyodide/pyodide.asm.wasm; do
+            curl --fail --silent --show-error --retry 8 --retry-all-errors --output /dev/null \
+              --write-out "%{http_code} %{size_download} bytes  $file\n" "$PAGE$file"
+          done
+          curl --silent "$PAGE" | grep --quiet "$GITHUB_SHA"

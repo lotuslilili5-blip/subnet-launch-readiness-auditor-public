@@ -330,8 +330,8 @@ def render_markdown(rows: list[dict], meta: dict) -> str:
         "",
         "- **Findings**: places `migrate scan` flags as needing a change for Bittensor 11.",
         "- **Gone**: findings that are no longer there after `migrate apply --adapter --write --force`.",
-        "- **Files changed**, **Lines changed**: in files that the repository had before: import lines, and the "
-        "requirements.",
+        "- **Files changed**, **Lines changed**: in files that the repository had before: import lines, paths "
+        "that tests patch, and the requirements.",
         "- **Files added**: the adapter, one file or two (the second is for Axon, Dendrite and Synapse), in each "
         "place that the code is known to import from.",
         "- **Rewritten automatically**: findings `migrate apply --write --force` rewrote by itself.",

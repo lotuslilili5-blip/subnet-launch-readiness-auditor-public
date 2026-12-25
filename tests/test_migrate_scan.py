@@ -341,6 +341,48 @@ class ResolutionTests(unittest.TestCase):
         )
         self.assertEqual(pairs(result), [("U-DYNAMIC", 2), ("U-DYNAMIC", 3)])
 
+    def test_a_name_that_is_given_as_text_is_checked_as_that_name(self) -> None:
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    'client = getattr(bt, "Subtensor", None)\n'
+                    'version = getattr(bt, "__version__", "?")\n'
+                    'config = getattr(bt, "Config", None)\n'
+                    'if hasattr(bt, "logging"):\n'
+                    "    pass\n"
+                    'balance = getattr(bt.utils, "balance")\n'
+                    'if hasattr(bt.Subtensor, "get_subnet_price"):\n'
+                    "    pass\n"
+                )
+            }
+        )
+        self.assertEqual(
+            pairs(result), [("C-CONFIG", 4), ("B-LOG-CONFIG", 5), ("B-MODULE", 7), ("B-UNKNOWN", 8)]
+        )
+        config, logging, balance, price = (finding.message for finding in result.findings)
+        self.assertTrue(config.startswith("bittensor.Config is not in 11.3"), config)
+        self.assertTrue(config.endswith("getattr() then gives the default."), config)
+        self.assertTrue(logging.endswith("hasattr() then answers False."), logging)
+        self.assertNotIn("getattr()", balance)  # it raises, like bt.utils.balance
+        self.assertTrue(price.endswith("hasattr() then answers False."), price)
+
+    def test_a_question_that_both_releases_answer_with_no_is_no_finding(self) -> None:
+        code = 'import bittensor as bt\n{}\n'
+        for asked, found in (
+            ('hasattr(bt, "nonsense")', []),
+            ('getattr(bt, "nonsense", None)', []),
+            ('getattr(bt.Subtensor, "nonsense", None)', []),
+            ('getattr(bt, "nonsense")', [("B-UNKNOWN", 2)]),  # raises with both, like bt.nonsense
+        ):
+            with self.subTest(asked):
+                self.assertEqual(pairs(scan({"a.py": code.format(asked)})), found)
+
+    def test_a_name_that_is_set_at_run_time(self) -> None:
+        result = scan({"a.py": 'import bittensor as bt\nsetattr(bt, "wallet", bt.Wallet)\n'})
+        self.assertEqual(pairs(result), [("U-DYNAMIC", 2)])
+        self.assertEqual(result.findings[0].message, "setattr() changes the installed bittensor package.")
+
     def test_names_that_a_test_replaces_by_their_path(self) -> None:
         result = scan(
             {
@@ -811,7 +853,7 @@ class GuideCheckTests(unittest.TestCase):
                     "from bittensor.core.errors import SubstrateRequestException\n"
                     "from bittensor.core.extrinsics.serving import serve_extrinsic\n"
                     "from bittensor.core.chain_data.metagraph_info import SelectiveMetagraphIndex\n"
-                    "from bittensor.utils.networking import ip_to_int\n"
+                    "from bittensor.utils.networking import ip__str__\n"
                     "w = bt.utils.weight_utils.process_weights_for_netuid(u, w, 1, st, mg)\n"
                 )
             }
@@ -849,6 +891,125 @@ class GuideCheckTests(unittest.TestCase):
         )
         self.assertIn("raise_for_failure()", result.findings[0].message)
         self.assertIn("explorer_url", result.findings[1].message)
+
+    def test_a_name_at_the_top_that_moved_says_where(self) -> None:
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "from bittensor import NeuronInfo, Balance\n"
+                    "def of(neuron: bt.NeuronInfo, amount: bt.Balance) -> None: ...\n"
+                    "bt.StakeInfo\n"
+                )
+            }
+        )
+        self.assertEqual(
+            [(f.rule, f.line, f.suggestion, f.v11_ref) for f in result.findings],
+            [
+                ("B-MOVED", 2, "from bittensor import Neuron as NeuronInfo", "bittensor.Neuron"),
+                ("B-MOVED", 3, "bittensor.Neuron", "bittensor.Neuron"),
+                ("B-MOVED", 4, "bittensor.StakePosition", "bittensor.StakePosition"),
+            ],
+        )
+
+    def test_what_the_new_place_of_a_name_lacks(self) -> None:
+        # the import is one break; what stands below the name is another, which a new import does not mend
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "from bittensor.core.chain_data import NeuronInfo, AxonInfo\n"
+                    "from bittensor.core.subtensor import Subtensor\n"
+                    "from bittensor.utils.balance import Balance\n"
+                    "NeuronInfo.get_null_neuron()\n"
+                    "NeuronInfo.from_vec_u8(b'')\n"
+                    "NeuronInfo._neuron_dict_to_namespace({})\n"
+                    "Subtensor(config=None)\n"
+                    "Balance.from_float(1.0)\n"
+                    "Balance.from_tao(1.0)\n"  # has it
+                    "bt.StakeInfo.from_dict({})\n"
+                    "bt.core.subtensor.Subtensor(config=None)\n"
+                    "AxonInfo.from_string('')\n"  # the import says it
+                    "AxonInfo.from_vec_u8(b'')\n"  # bittensor 10 had none either
+                    "Subtensor.add_args(None)\n"
+                    "bt.core.subtensor.Subtensor.add_args(None)\n"
+                )
+            }
+        )
+        found = {f.line: (f.rule, f.message, f.suggestion) for f in result.findings if f.line > 4}
+        old, new = "bittensor.core.chain_data.NeuronInfo", "bittensor.Neuron"
+        unknown = RULES["B-UNKNOWN"].suggestion
+        self.assertEqual(
+            {line: found[line] for line in (5, 6, 7, 9, 14)},
+            {
+                5: ("B-UNKNOWN", f"{old} moved to {new} in 11.3, which has no get_null_neuron.", unknown),
+                6: (
+                    "B-UNKNOWN",
+                    f"{old} moved to {new} in 11.3, which has no from_vec_u8, and 10.5.0's has none either.",
+                    unknown,
+                ),
+                7: (
+                    "B-UNKNOWN",
+                    f"{old} moved to {new} in 11.3, which has no _neuron_dict_to_namespace, and 10.5.0's has "
+                    "none either.",
+                    unknown,
+                ),
+                9: (
+                    "B-UNKNOWN",
+                    "bittensor.utils.balance.Balance moved to bittensor.Balance in 11.3, which has no from_float.",
+                    unknown,
+                ),
+                14: (
+                    "B-UNKNOWN",
+                    "bittensor.core.chain_data.AxonInfo.from_vec_u8 is not in bittensor 11.3.16, and not in "
+                    "10.5.0 either.",
+                    unknown,
+                ),
+            },
+        )
+        self.assertEqual(found[8][0], "B-SIGNATURE")
+        self.assertIn("bittensor.Subtensor(", found[8][1])
+        self.assertIn("config", found[8][1])
+        rule, message, suggestion = found[11]  # in one finding, and the advice names nothing that is not there
+        self.assertEqual((rule, suggestion), ("B-MOVED", "bittensor.StakePosition"))
+        self.assertTrue(message.endswith(" are gone. There it has no from_dict."), message)
+        rule, message, suggestion = found[12]
+        self.assertEqual((rule, suggestion), ("B-MOVED", "bittensor.Subtensor"))
+        self.assertRegex(message, r" In 11\.3 bittensor\.Subtensor\(.+\) does not accept config=\.$")
+        self.assertEqual([found[line][0] for line in (15, 16)], ["C-CONFIG"] * 2)
+        self.assertEqual(set(found), {5, 6, 7, 8, 9, 11, 12, 14, 15, 16})
+
+    def test_a_name_without_a_new_name_says_what_does_its_job(self) -> None:
+        result = scan(
+            {
+                "a.py": (
+                    "import bittensor as bt\n"
+                    "from bittensor.core.chain_data import AxonInfo, MetagraphInfo\n"
+                    "from bittensor.core.axon import FastAPIThreadedServer\n"
+                    "def of(axon: bt.AxonInfo) -> None: ...\n"
+                    "from bittensor.mock.wallet_mock import get_mock_wallet\n"
+                    "from bittensor.utils import nothing_known_of_this\n"
+                )
+            }
+        )
+        self.assertEqual(
+            [(f.rule, f.line, f.v11_ref) for f in result.findings],
+            [
+                ("B-MODULE", 2, "bittensor.MetagraphNeuron.axon"),
+                ("B-MODULE", 2, None),
+                ("B-MODULE", 3, None),
+                ("B-UNKNOWN", 4, "bittensor.MetagraphNeuron.axon"),
+                ("B-UNKNOWN", 5, None),
+                ("B-MODULE", 6, None),
+            ],
+        )
+        axon, metagraph, server, same_axon, mock, other = (f.suggestion for f in result.findings)
+        self.assertEqual(axon, same_axon)
+        self.assertIn("ip:port", axon)
+        self.assertIn("subtensor.subnets.metagraph(netuid)", metagraph)
+        self.assertEqual(server, RULES["C-NEURON"].suggestion)
+        self.assertIn("unittest.mock", mock)
+        self.assertEqual(other, RULES["B-MODULE"].suggestion)
 
     def test_a_template_is_offered_only_when_the_call_fits_the_11_signature(self) -> None:
         # 11.3.16 namespace reads take block by keyword only, and neurons.uid needs a netuid:

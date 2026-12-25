@@ -10,6 +10,9 @@ the blocking copy, where each such question is yielded,
 and a driver that either hands the answer straight back or awaits it first.
 What counts as a question is read from v10 itself: calls on `.substrate`, and
 calls of the methods that its async copy defines with `async def`.
+
+`self._chain` is bittensor 11's connection. A few methods hand out and take back
+objects of async-substrate-interface, v10's connection: those keep `.substrate`.
 """
 
 from __future__ import annotations
@@ -21,15 +24,18 @@ from edits import SKIP, WRITTEN
 # Names under which v10's code holds the client (outside the client's own class).
 _CLIENTS = frozenset({"subtensor", "self.subtensor"})
 # Answered without asking the chain, on both clients.
-_AT_ONCE = frozenset({"create_storage_key"})
+_AT_ONCE = frozenset({"create_storage_key", "clear_nonce_cache_for_account"})
+# What a subnet composes, signs and sends itself, call by call.
+_RAW = frozenset({"compose_call", "validate_extrinsic_params", "sign_and_send_extrinsic", "get_extrinsic_fee"})
 # v10's builders for the calls of one pallet: SubtensorModule(subtensor).set_mechanism_weights(...)
 _PALLETS = frozenset({"SubtensorModule", "Commitments"})
 # Questions that templates/70_subtensor.py adds to the client.
-_ADDED = frozenset({"_number_of", "_send", "_external_ip"})
+_ADDED = frozenset({"_number_of", "_send", "_external_ip", "_pause"})
 # How every writing function ends. `_send` is in templates/70_subtensor.py; it refuses `mev_protection`.
 _SEND = (
-    "response = subtensor._send(call, wallet, mev_protection=mev_protection, period=period, raise_error=raise_error,"
-    " wait_for_inclusion=wait_for_inclusion, wait_for_finalization=wait_for_finalization, calling_function={name!r})"
+    "response = subtensor._send(call, wallet, sign_with={key}, mev_protection=mev_protection, period=period,"
+    " raise_error=raise_error, wait_for_inclusion=wait_for_inclusion, wait_for_finalization=wait_for_finalization,"
+    " calling_function={name!r})"
 )
 
 
@@ -46,6 +52,7 @@ class _Recipe(ast.NodeTransformer):
         self.own = own  # methods of this class that the async copy awaits
         self.client = client  # the same for AsyncSubtensor
         self.inner = 0  # inside a comprehension or lambda, where Python allows no yield
+        self.raw = name.rpartition(".")[2] in _RAW
 
     def _ask(self, node: ast.expr) -> ast.expr:
         if self.inner:
@@ -55,7 +62,10 @@ class _Recipe(ast.NodeTransformer):
     def visit_If(self, node: ast.If) -> ast.stmt:
         """`if mev_protection: ... else: response = subtensor.sign_and_send_extrinsic(...)` becomes one call."""
         if ast.unparse(node.test) == "mev_protection":
-            return self.visit(ast.parse(_SEND.format(name=self.name)).body[0])
+            (sending,) = node.orelse
+            given = {word.arg: ast.unparse(word.value) for word in sending.value.keywords}
+            key = given.get("sign_with", "'coldkey'")  # v10's default
+            return self.visit(ast.parse(_SEND.format(key=key, name=self.name)).body[0])
         self.generic_visit(node)
         return node
 
@@ -82,7 +92,7 @@ class _Recipe(ast.NodeTransformer):
                 [ast.Constant(word.arg) for word in node.keywords], [word.value for word in node.keywords]
             )
             return ast.Tuple([ast.Constant(pallet), ast.Constant(name), params], ast.Load())
-        if owner.endswith("._chain"):
+        if owner.endswith("._chain") or (self.raw and owner == "self.substrate"):
             return node if name in _AT_ONCE else self._ask(node)
         if (owner == "self" and name in self.own) or (owner in _CLIENTS and name in self.client):
             return self._ask(node)
@@ -91,7 +101,7 @@ class _Recipe(ast.NodeTransformer):
     def visit_Attribute(self, node: ast.Attribute) -> ast.expr:
         self.generic_visit(node)
         if node.attr == "substrate":
-            node.attr = "_chain"
+            node.attr = "substrate" if self.raw else "_chain"
         elif node.attr == "block" and isinstance(node.ctx, ast.Load):
             owner = ast.unparse(node.value)
             if owner in _CLIENTS or (owner == "self" and "get_current_block" in self.own):

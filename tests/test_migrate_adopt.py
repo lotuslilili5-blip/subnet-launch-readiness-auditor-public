@@ -92,7 +92,7 @@ class PlanTests(PlanCase):
 
     def test_an_unclear_access_needs_no_copy(self) -> None:
         # nothing says that it breaks
-        unclear = "import bittensor as bt\n\nprint(getattr(bt, 'Subtensor', None))\n"
+        unclear = "import bittensor as bt\n\n\ndef find(name):\n    return getattr(bt, name, None)\n"
         self.assertPlan(plan({"a.py": unclear}), [], [], ["U-DYNAMIC"])
         self.assertEqual(plan({"a.py": unclear}).left, {"a.py": ALONE})
         found = plan({"a.py": unclear, "b.py": CHAIN})
@@ -123,6 +123,50 @@ class PlanTests(PlanCase):
             [copy.path for copy in plan(files).copies],
             ["a/bittensor_v10.py", "a/bittensor_v10_net.py", "b/bittensor_v10.py", "b/bittensor_v10_net.py"],
         )
+
+    def test_a_script_of_a_package_whose_start_is_not_known(self) -> None:
+        # it finds a copy whether it is started as a file or with `python -m`, and so do the network classes
+        started = "\n\nif __name__ == '__main__':\n    print(bt)\n"
+        found = plan({"pkg/__init__.py": "", "pkg/run.py": SERVER + started, "notes.py": QUIET})
+        self.assertPlan(
+            found,
+            ["bittensor_v10.py", "bittensor_v10_net.py", "pkg/bittensor_v10.py", "pkg/bittensor_v10_net.py"],
+            ["notes.py", "pkg/run.py"],
+            [],
+        )
+        self.assertEqual(found.homes["pkg/run.py"].whole("bt"), "import bittensor_v10 as bt")
+
+    REPLACES = "from unittest.mock import patch\n\n{}\n\ndef test_it():\n    with patch('bittensor.logging.info'):\n        pass\n"
+
+    def test_a_test_that_replaces_a_name_by_its_path(self) -> None:
+        log = "import bittensor as bt\n\n\ndef say():\n    bt.logging.info('x')\n"
+        files = {
+            "pkg/__init__.py": "",
+            "pkg/say.py": log,
+            "tests/test_say.py": self.REPLACES.format("from pkg.say import say"),
+            "tests/test_late.py": self.REPLACES.format("def f():\n    from pkg import say\n"),
+            "tests/test_other.py": self.REPLACES.format("import json"),
+        }
+        found = plan(files)
+        self.assertEqual([copy.path for copy in found.copies], ["pkg/bittensor_v10.py"])
+        self.assertEqual(
+            [one.path for one in found.plans], ["pkg/say.py", "tests/test_late.py", "tests/test_say.py"]
+        )
+        self.assertIn(b"patch('pkg.bittensor_v10.logging.info')", found.plans[1].updated)
+        self.assertEqual(
+            [(finding.path, finding.rule) for finding in found.after.findings],
+            [("tests/test_other.py", "B-UNKNOWN")],  # nothing says what it tests
+        )
+        # nor is a copy made for a path alone, or a path changed where the code stays as it is
+        alone = {"tests/test_say.py": self.REPLACES.format("import json")}
+        self.assertEqual((plan(alone).copies, plan(alone).plans), ((), ()))
+        ahead = "import bittensor as bt\n\n\ndef new(c):\n    bt.Client().subnets.metagraph(1)\n"
+        mixed = {
+            **files,
+            "tests/test_say.py": self.REPLACES.format("from pkg.say import say\nimport ahead"),
+            "ahead.py": ahead,
+        }
+        self.assertNotIn("tests/test_say.py", [one.path for one in plan(mixed).plans])
 
     def test_what_is_no_candidate_is_left_with_the_reason(self) -> None:
         found = plan(

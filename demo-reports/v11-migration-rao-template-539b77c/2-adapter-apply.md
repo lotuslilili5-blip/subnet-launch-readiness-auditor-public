@@ -4,15 +4,15 @@
 
 | Findings before | Findings after | Files changed | Files added |
 |---:|---:|---:|---:|
-| 264 | 18 | 21 | 4 |
+| 262 | 18 | 21 | 4 |
 
 ## Adapter
 
 `bittensor_v10.py` becomes part of this repository. It keeps bittensor 10's names, arguments and results, on bittensor 10 and on 11.3, so the code that uses them stays as it is.
 
-- `docs/stream_tutorial/bittensor_v10.py`: new, 9,077 lines, SHA-256 `55bdf7cec014b975ebd554ea49fb84f0e2e0c630c81fbe05e7a41db0e924ce98`
+- `docs/stream_tutorial/bittensor_v10.py`: new, 10,123 lines, SHA-256 `7b60556032f9167a9b36e0e054ca182c5170dc92ea531e053a1d5fd3fcc1d4a3`
 - `docs/stream_tutorial/bittensor_v10_net.py`: new, 1,812 lines, SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`
-- `template/bittensor_v10.py`: new, 9,077 lines, SHA-256 `55bdf7cec014b975ebd554ea49fb84f0e2e0c630c81fbe05e7a41db0e924ce98`
+- `template/bittensor_v10.py`: new, 10,123 lines, SHA-256 `7b60556032f9167a9b36e0e054ca182c5170dc92ea531e053a1d5fd3fcc1d4a3`
 - `template/bittensor_v10_net.py`: new, 1,812 lines, SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`
 
 An image or a package that lists its files one by one has to list these too.
@@ -150,11 +150,11 @@ Find the 11.3 replacement for this name, unless a later 11.3 release added it.
   bittensor.MockWallet is not in bittensor 11.3.16, and not in 10.5.0 either.
 - `tests/helpers.py:20` `from bittensor import __ss58_format__` (test file)
   bittensor.__ss58_format__ is not in bittensor 11.3.16, and not in 10.5.0 either.
-- `tests/helpers.py:21` `from bittensor.mock.wallet_mock import MockWallet as _MockWallet` (test file)
+- `tests/helpers.py:21` `from bittensor.mock.wallet_mock import MockWallet as _MockWallet` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
   bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
-- `tests/helpers.py:22` `from bittensor.mock.wallet_mock import get_mock_coldkey as _get_mock_coldkey` (test file)
-- `tests/helpers.py:23` `from bittensor.mock.wallet_mock import get_mock_hotkey as _get_mock_hotkey` (test file)
-- `tests/helpers.py:24` `from bittensor.mock.wallet_mock import get_mock_keypair as _get_mock_keypair` (test file)
+- `tests/helpers.py:22` `from bittensor.mock.wallet_mock import get_mock_coldkey as _get_mock_coldkey` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:23` `from bittensor.mock.wallet_mock import get_mock_hotkey as _get_mock_hotkey` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:24` `from bittensor.mock.wallet_mock import get_mock_keypair as _get_mock_keypair` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
 - … and 7 more (see --json)
 
 ### C-MOCK — MockSubtensor (1)

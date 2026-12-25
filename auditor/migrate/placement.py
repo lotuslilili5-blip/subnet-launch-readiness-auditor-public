@@ -58,6 +58,16 @@ class Home:
     after: int  # the line that the import must follow, as sys.path is right only then; 0 if it can stay
     evidence: str  # "own", "importer", "folder" or "script"
     because: str
+    also: tuple[str, ...] = ()  # more folders that need it, as the file may be started in another way
+
+    @property
+    def folders(self) -> tuple[str, ...]:
+        """Where the module has to be for this import."""
+        return self.folder, *self.also
+
+    @property
+    def absolute(self) -> bool:
+        return not self.package.startswith(".")
 
     @property
     def module(self) -> str:
@@ -85,6 +95,7 @@ class _Why(NamedTuple):
     after: int
     evidence: str
     because: str
+    also: tuple[str, ...] = ()
 
 
 _Choice = dict[_Key, _Why]
@@ -306,6 +317,31 @@ class Planner:
             self.loaded[path] = tuple(seen)
         return self.loaded[path]
 
+    def reaches(self, path: str) -> set[str]:
+        """The files that run when ``path`` is loaded, or later by an import in one of its functions."""
+        file = self._file(path)
+        later = {target for one in (file.imports if file is not None else ()) for target in one.files}
+        return {found for start in {path, *later} for found in self._loads(start)}
+
+    def full_name(self, path: str, folders: Iterable[str]) -> str:
+        """How ``path`` can name the module in one of ``folders`` in a text; "" when nothing shows it."""
+        found = [(one, self._file(one)) for one in self.reaches(path)]
+        roots = {
+            one.root
+            for other, file in found
+            for one in (file.imports if file is not None else ())
+            if one.root is not None and (one.strong or other == path)
+        }
+        names = [
+            [*posixpath.relpath(folder or ".", root or ".").split("/"), ADAPTER]
+            for root in roots
+            for folder in folders
+            if not root or f"{folder}/".startswith(f"{root}/")
+        ]
+        names = [[part for part in parts if part != "."] for parts in names]
+        good = [".".join(parts) for parts in names if all(map(str.isidentifier, parts))]
+        return min(good, key=lambda name: (name.count("."), name), default="")
+
     def _after(self, file: _File, one: _Import) -> int:
         """The line below which sys.path is as ``one`` finds it."""
         lines = [line for line in file.changes if not one.strong or line < one.line]
@@ -519,30 +555,38 @@ class Planner:
             ways = "; ".join(dict.fromkeys(way.because for way in self.ways[path]))
             conflict = f"{ways}: there is no place that all of them can import from"
         own = self._proven(path)
-        alone, unclear = self._alone(file)
         settled = conflict or file.unclear
         for found in (
             {**shared, **own} if own and self._trusted(path) else own,
             shared,
             self._own(path, strong=False),
             {} if settled else self._beside(file),
-            {} if settled else alone,
+            {} if settled else self._alone(file),
         ):
             if found:
-                free = {home: Home(*home, *why) for home, why in found.items() if home[0] not in self.taken}
-                folder = next(iter(found))[0] or "the repository's root"
+                homes = {home: Home(*home, *why) for home, why in found.items()}
+                free = {key: home for key, home in homes.items() if self.taken.isdisjoint(home.folders)}
+                first = next(iter(homes.values())).folders
+                folder = next((one for one in first if one in self.taken), "") or "the repository's root"
                 return free, "" if free else f"{folder} has another module called {ADAPTER}"
         if file.unclear and not conflict:
             return {}, f"its import of {file.unclear[0]} can mean more than one folder of the repository"
-        return {}, conflict or unclear
+        return {}, conflict
 
-    def _alone(self, file: _File) -> tuple[_Choice, str]:
+    def _alone(self, file: _File) -> _Choice:
+        """Where a file finds the module that nothing says anything about."""
         if f"{file.folder}/__init__.py" not in self.known or not file.folder:
             because = "nothing else imports it, so it is taken for a script"
-            return {(file.folder, ""): _Why(0, "script", because)}, ""
+            return {(file.folder, ""): _Why(0, "script", because)}
         if file.started:
-            return {}, "nothing shows whether it is started as a script or with `python -m`"
-        return {(file.folder, "."): _Why(0, "script", f"it is in the package {file.folder}")}, ""
+            because = (
+                "nothing shows whether it is started as a script or with `python -m`, so both find a copy"
+            )
+            above = file.folder
+            while f"{above}/__init__.py" in self.known:
+                above = posixpath.dirname(above)
+            return {(file.folder, ""): _Why(0, "script", because, (above,))}
+        return {(file.folder, "."): _Why(0, "script", f"it is in the package {file.folder}")}
 
     def programs(self) -> list[tuple[str, ...]]:
         """All files, in groups that import each other, directly or through other files."""
@@ -579,7 +623,7 @@ class Planner:
         while choices:
             counts = Counter(folder for found in choices.values() for folder in {home[0] for home in found})
             self._assign(min(counts, key=lambda folder: self._rank(folder, counts)), choices, imports)
-        copies = tuple(sorted({home.folder for home in imports.values()}))
+        copies = tuple(sorted({folder for home in imports.values() for folder in home.folders}))
         return Homes(copies, dict(sorted(imports.items())), dict(sorted(declined.items())))
 
     def _rank(self, folder: str, counts: Counter[str]) -> tuple[int, bool, int, str]:

@@ -4,12 +4,16 @@
 
 It is for the official local chain only: everything is signed with development keys that
 everybody knows (`//Alice` owns the money and the admin rights there). WALLETS is a new
-folder for their key files. Three subnets are left behind:
+folder for their key files. Four subnets are left behind:
 
     2  ten neurons with stakes, weights in two mechanisms, bonds, identities, addresses,
        child keys and commitments; weights are written openly
     3  weights are committed first and revealed later
     4  neurons for the example miners and validators
+    5  hardly anybody in it, and a registration costs the same at any time
+
+There are accounts besides that only pay. Each SDK has its own ones for each of its clients,
+and all begin with the same money.
 """
 
 import argparse
@@ -20,7 +24,10 @@ from types import SimpleNamespace
 
 import bittensor as bt
 
-from common import EXAMPLE, EXAMPLES, NETWORK, OPEN, SEALED, SEALERS, TEAM
+from common import EXAMPLE, EXAMPLES, FIXED, NETWORK, OPEN, PRICE, PRICED, ROOT_PRICE, SEALED, SEALERS
+from common import TEAM, purses
+
+SUBNETS = {OPEN: 20, SEALED: 60, EXAMPLE: 10, PRICED: 20}  # and how many blocks an epoch has there
 
 STAKES = {"owner": 40, "val": 150, "m1": 3, "m3": 17.5, "m4": 1.234567891, "m6": 60}
 IDENTITY = {
@@ -62,7 +69,7 @@ def make_wallet(name: str, folder: str) -> bt.Wallet:
 class Chain:
     def __init__(self, subtensor: bt.Subtensor, folder: str) -> None:
         self.subtensor = subtensor
-        names = ("alice", *TEAM, *SEALERS, *EXAMPLES)
+        names = ("alice", *TEAM, *SEALERS, *EXAMPLES, *purses())
         self.wallets = {name: make_wallet(name, folder) for name in names}
 
     def address(self, name: str) -> str:
@@ -91,14 +98,13 @@ class Chain:
         self.send(what, "alice", self.call("sudo", "Sudo", call=self.together(calls).value))
 
     def fund(self) -> None:
+        named = {**dict.fromkeys((*TEAM, *SEALERS, *EXAMPLES), 2_000), "owner": 100_000, **purses()}
+        money = {self.wallets[name].coldkeypub.ss58_address: amount for name, amount in named.items()}
+        # The first payment to an address opens an account, so this one is made here.
+        money[bt.Keypair.create_from_uri(FIXED).ss58_address] = 1
         calls = [
-            self.call(
-                "transfer_keep_alive",
-                "Balances",
-                dest=self.wallets[name].coldkeypub.ss58_address,
-                value=bt.Balance.from_tao(100_000 if name == "owner" else 2_000).rao,
-            )
-            for name in (*TEAM, *SEALERS, *EXAMPLES)
+            self.call("transfer_keep_alive", "Balances", dest=to, value=bt.Balance.from_tao(amount).rao)
+            for to, amount in money.items()
         ]
         self.send("funding", "alice", self.together(calls))
 
@@ -109,27 +115,43 @@ class Chain:
             self.call("sudo_set_network_rate_limit", "AdminUtils", rate_limit=0),
             self.call("sudo_set_admin_freeze_window", "AdminUtils", window=0),
         )
-        for netuid in (OPEN, SEALED, EXAMPLE):
+        for netuid in SUBNETS:
             self.do(f"registering subnet {netuid}", s.register_subnet(owner, **SOON))
         found = sorted(s.get_all_subnets_netuid())
-        if found[-3:] != [OPEN, SEALED, EXAMPLE]:
+        if found[-len(SUBNETS) :] != list(SUBNETS):
             raise SystemExit(f"the chain is not fresh: it has the subnets {found}")
-        settings = []
-        for netuid, tempo in ((OPEN, 20), (SEALED, 60), (EXAMPLE, 10)):
+        lowest, fixed = {"min_burn": PRICE}, {"burn_increase_mult": {"bits": 1 << 64}}  # that is 1.0
+        settings = [
+            # A registration never costs more than the least: demand does not raise the price.
+            self.call("sudo_set_min_burn", "AdminUtils", netuid=PRICED, **lowest),
+            self.call("sudo_set_burn_increase_mult", "AdminUtils", netuid=PRICED, **fixed),
+            self.call("sudo_set_burn_half_life", "AdminUtils", netuid=PRICED, burn_half_life=1),
+            # On the root network demand always does, but not above the most, which is one unit more than the
+            # least. The next block takes that one off again.
+            self.call("sudo_set_max_burn", "AdminUtils", netuid=0, max_burn=ROOT_PRICE + 1),
+            self.call("sudo_set_min_burn", "AdminUtils", netuid=0, min_burn=ROOT_PRICE),
+        ]
+        for netuid in (0, *SUBNETS):  # as many registrations as there are tests, also on the root network
+            settings += [
+                self.call(function, "AdminUtils", netuid=netuid, **{name: 50})
+                for function, name in (
+                    ("sudo_set_max_registrations_per_block", "max_registrations_per_block"),
+                    ("sudo_set_target_registrations_per_interval", "target_registrations_per_interval"),
+                )
+            ]
+        for netuid, tempo in SUBNETS.items():
             settings += [
                 self.call(function, "AdminUtils", netuid=netuid, **{name: value})
                 for function, name, value in (
                     ("sudo_set_tempo", "tempo", tempo),
                     ("sudo_set_weights_set_rate_limit", "weights_set_rate_limit", 0),
                     ("sudo_set_serving_rate_limit", "serving_rate_limit", 0),
-                    ("sudo_set_max_registrations_per_block", "max_registrations_per_block", 50),
-                    ("sudo_set_target_registrations_per_interval", "target_registrations_per_interval", 50),
                     ("sudo_set_commit_reveal_weights_enabled", "enabled", netuid == SEALED),
                 )
             ]
         self.admin("setting up the subnets", *settings)
         s.wait_for_block(s.get_current_block() + 11)  # a subnet cannot start right away
-        for netuid in (OPEN, SEALED, EXAMPLE):
+        for netuid in SUBNETS:
             self.do(f"starting subnet {netuid}", s.start_call(owner, netuid, **SOON))
 
     def join(self, name: str, netuid: int, stake: float = 0) -> None:
@@ -232,6 +254,9 @@ class Chain:
         for name, netuid in (("val10", EXAMPLE), ("val11", EXAMPLE), *((name, SEALED) for name in SEALERS)):
             if not s.get_neuron_for_pubkey_and_subnet(self.address(name), netuid).validator_permit:
                 raise SystemExit(f"{name} has no validator permit in subnet {netuid}")
+        for netuid, right in ((PRICED, PRICE), (0, ROOT_PRICE)):
+            if (price := s.recycle(netuid)).rao != right:
+                raise SystemExit(f"a registration in subnet {netuid} costs {price}, not {right / 1e9} TAO")
 
 
 def main() -> None:

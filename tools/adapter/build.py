@@ -17,6 +17,7 @@ Template lines this script replaces:
     #:recipe-functions MODULE NAME...
                                     the same for functions
     #:left-out                      v10 methods the adapter does not carry, with their v11 name
+    #:groups PACKAGE                the client methods in each group of v10's `SubtensorApi`
     #:names MODULE NAME...          names the template defines itself, with their v10 module
     #:paths                         the table of all names, by v10 module
     #:net-paths                     the same for the names in `bittensor_v10_net.py`
@@ -241,6 +242,24 @@ class Builder:
             rows.append(f"    {name!r}: {rule.v11_ref if rule else None!r},\n")
         return "_LEFT_OUT = {\n" + "".join(rows) + "}"
 
+    def groups(self, package: str) -> str:
+        """`{"Queries": "query_constant query_map ...", ...}`: v10 has a class for each that only copies them."""
+        rows = []
+        for item in self.tree(f"{package}/__init__.py").body:
+            if not isinstance(item, ast.ImportFrom) or item.level != 1 or item.module == "utils":
+                continue
+            group = item.names[0].name
+            (init,) = [
+                node
+                for node in ast.walk(self.tree(f"{package}/{item.module}.py"))
+                if isinstance(node, ast.FunctionDef)
+            ]
+            names = [node.targets[0].attr for node in init.body]
+            if [ast.unparse(node) for node in init.body] != [f"self.{n} = subtensor.{n}" for n in names]:
+                raise SystemExit(f"{group} of {package} does more than copy methods")
+            rows.append(f"    {group!r}: {' '.join(names)!r},\n")
+        return "_GROUPS = {\n" + "".join(rows) + "}"
+
     def name_table(self, title: str, *, in_net: bool) -> str:
         by_module: dict[str, list[str]] = {}
         for name, module in self._names.items():
@@ -265,6 +284,8 @@ class Builder:
                     out.append(self.take(rest[0], rest[1:]))
                 elif word == "#:names":
                     self.name(rest[0], rest[1:])
+                elif word == "#:groups":
+                    out.append(self.groups(*rest))
                 elif word == "#:recipes":
                     out.append(recipes.build(self, *rest))
                 elif word == "#:recipe-functions":

@@ -212,7 +212,7 @@ Port the Subtensor, metagraph, wallet and module calls to the 11.3 targets named
   - Do: use bittensor.SetWeights
   - 11.3 target: `bittensor.SetWeights`
     ```python
-    bittensor.SetWeights (class)
+    bittensor.SetWeights(netuid, uids, weights, mechid, version_key, for_hotkey, raw_u16)
     ```
   - What changes: Subtensor.set_weights is not in bittensor 11.3. Run the intent on this client: subtensor.execute(bittensor.SetWeights(netuid=netuid, uids=uids, weights=weights, mechid=mechid), wallet), or pass weights as a {uid: weight} mapping. wait_for_inclusion, wait_for_finalization and period move to execute(); it returns an ExtrinsicResult (check .success or call .raise_for_failure()) instead of (success, message). version_key now defaults to 0, not the SDK version: pass the subnet's key if it enforces one. bittensor.set_weights(...) is no drop-in: it connects to its own network argument (finney by default), not to this client.
 - [ ] **T22** line 66 · B-SUBTENSOR — Subtensor method or attribute that 11.3 does not have

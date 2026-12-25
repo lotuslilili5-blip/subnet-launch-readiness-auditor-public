@@ -7,7 +7,8 @@ from auditor.audit import run_audit
 from auditor.invocation import INSTALLED, started_as
 from auditor.model import AuditError
 from auditor.remote import cloned_repo, is_url
-from auditor.report import to_json, to_markdown
+from auditor.report import to_json, to_lines, to_markdown
+from auditor.sarif import audit_to_sarif, in_repository
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
@@ -39,12 +40,17 @@ def main(argv: list[str] | None = None) -> int:
                 epilog=f"bittensor 10 to 11 migration: {started_as()} migrate --help")
     p.add_argument("--version", action="version", version=f"{INSTALLED} {__version__}")
     p.add_argument("path", help="local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)")
-    p.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    form = p.add_mutually_exclusive_group()
+    form.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    form.add_argument("--lines", action="store_true",
+                      help="one line for each place of a check that did not pass, as linters print them")
     p.add_argument("--threshold", type=float, default=70.0, help="minimum percent (default 70)")
     p.add_argument("--archived", action="store_true",
                    help="caller-supplied metadata: repository is archived on its host; "
                         "adds a maintenance-risk banner (offline audit cannot detect this)")
     p.add_argument("--output", help="also write report to this file")
+    p.add_argument("--sarif", metavar="FILE",
+                   help="also write what did not pass to this file, for code scanning on GitHub")
     p.add_argument("--entrypoint",
                    help="shared entrypoint path inside the target repo "
                         "(e.g. scripts/cli.py) when layout detection cannot "
@@ -60,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
                         "optionally with the entry function; or 'none'")
     try:
         a = p.parse_args(args)
+        folder = ""
         if is_url(a.path):
             with cloned_repo(a.path) as dest:
                 report = run_audit(dest, a.threshold, archived=a.archived, entrypoint=a.entrypoint,
@@ -70,9 +77,12 @@ def main(argv: list[str] | None = None) -> int:
             report = run_audit(a.path, a.threshold, archived=a.archived, entrypoint=a.entrypoint,
                                miner_entrypoint=a.miner_entrypoint,
                                validator_entrypoint=a.validator_entrypoint)
-        text = to_json(report) if a.json else to_markdown(report)
+            folder = in_repository(Path(a.path))
+        text = (to_json if a.json else to_lines if a.lines else to_markdown)(report)
         if a.output:
             Path(a.output).write_text(text, encoding="utf-8")
+        if a.sarif:
+            Path(a.sarif).write_text(audit_to_sarif(report, folder), encoding="utf-8")
     except (OSError, ValueError):
         print("error: cannot process input or write report", file=sys.stderr)
         return 3

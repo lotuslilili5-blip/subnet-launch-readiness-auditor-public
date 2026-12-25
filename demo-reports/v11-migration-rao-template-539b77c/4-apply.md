@@ -4,7 +4,7 @@
 
 | Findings before | Rewritten | Not rewritten | Left for tasks | Files changed |
 |---:|---:|---:|---:|---:|
-| 264 | 115 | 4 | 145 | 12 |
+| 262 | 115 | 4 | 143 | 12 |
 
 ## Rewritten
 
@@ -169,7 +169,7 @@
 
 ## Left for tasks
 
-145 findings in tiers B, C and U need hand work: `python3 -m auditor migrate scan work` lists them with their targets.
+143 findings in tiers B, C and U need hand work: `python3 -m auditor migrate scan work` lists them with their targets.
 
 ## Scaffold
 

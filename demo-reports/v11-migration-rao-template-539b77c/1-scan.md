@@ -1,13 +1,13 @@
 # Bittensor 11 migration scan: before
 
-bittensor 10.5.0 → 11.3.16 · 264 findings in 21 files (35 Python files scanned) · 45% of A–C findings are automatic rewrites
+bittensor 10.5.0 → 11.3.16 · 262 findings in 21 files (35 Python files scanned) · 45% of A–C findings are automatic rewrites
 
 > Mappings come from the bittensor 10.5.0 and 11.3.16 sources and were checked against the official migration guide (docs/migration.mdx in RaoFoundation/subtensor at commit a6f6ac7f, 2026-12-21); where the two disagree, findings follow the source. A finding that says "The migration guide maps it to" repeats the guide's target, which 11.3.16 has, without comparing its arguments or result with 10.x.
 
 | Tier | Meaning | Findings | Files |
 |---|---|---:|---:|
 | A | automatic rewrite | 119 | 12 |
-| B | task with an exact v11 target | 119 | 16 |
+| B | task with an exact v11 target | 117 | 16 |
 | C | structural: scaffold and tasks | 26 | 11 |
 | U | uncertain: dynamic access | 0 | 0 |
 
@@ -199,7 +199,15 @@ Fetch metagraphs with subtensor.subnets.metagraph(netuid) and read per-neuron fi
 - `template/base/neuron.py:166` `(self.block - self.metagraph.last_update[self.uid])` → `[n.last_update for n in self.metagraph.neurons]`
 - … and 20 more (see --json)
 
-### B-UNKNOWN — bittensor name that 11.3 does not define (27)
+### B-MOVED — name that moved to a new 11.3 location (2)
+
+Import it from the 11.3 location named in the finding.
+
+- `tests/helpers.py:21` `NeuronInfo,` → `from bittensor import Neuron as NeuronInfo` (test file)
+  bittensor.NeuronInfo moved to bittensor.Neuron in 11.3. Field names differ; check each field you read.
+- `tests/test_mock.py:28` `assert type(neuron) == bt.NeuronInfo` → `bittensor.Neuron` (test file)
+
+### B-UNKNOWN — bittensor name that 11.3 does not define (23)
 
 Find the 11.3 replacement for this name, unless a later 11.3 release added it.
 
@@ -211,31 +219,30 @@ Find the 11.3 replacement for this name, unless a later 11.3 release added it.
 - `template/api/dummy.py:26` `class DummyAPI(SubnetsAPI):`
 - `template/base/neuron.py:83` `self.wallet = bt.MockWallet(config=self.config)`
   bittensor.MockWallet is not in bittensor 11.3.16, and not in 10.5.0 either.
-- `tests/helpers.py:21` `NeuronInfo,` (test file)
-  bittensor.NeuronInfo is not in bittensor 11.3.16.
-- `tests/helpers.py:22` `AxonInfo,` (test file)
+- `tests/helpers.py:22` `AxonInfo,` → `Each neuron of subtensor.subnets.metagraph(netuid) has the address it serves in .axon ("ip:port", or None), next to .hotkey and .coldkey; the chain's whole record is in the metagraph's .raw["axons"].` (test file)
   bittensor.AxonInfo is not in bittensor 11.3.16.
-- `tests/helpers.py:23` `PrometheusInfo,` (test file)
+- `tests/helpers.py:23` `PrometheusInfo,` → `subtensor.query(bittensor.storage.SubtensorModule.Prometheus, [netuid, hotkey_ss58]) reads the record, and the intent bittensor.ServePrometheus publishes it.` (test file)
   bittensor.PrometheusInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:24` `__ss58_format__,` (test file)
   bittensor.__ss58_format__ is not in bittensor 11.3.16, and not in 10.5.0 either.
-- `tests/helpers.py:26` `from bittensor.mock.wallet_mock import MockWallet as _MockWallet` (test file)
+- `tests/helpers.py:26` `from bittensor.mock.wallet_mock import MockWallet as _MockWallet` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
   bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
-- `tests/helpers.py:27` `from bittensor.mock.wallet_mock import get_mock_coldkey as _get_mock_coldkey` (test file)
-- `tests/helpers.py:28` `from bittensor.mock.wallet_mock import get_mock_hotkey as _get_mock_hotkey` (test file)
-- `tests/helpers.py:29` `from bittensor.mock.wallet_mock import get_mock_keypair as _get_mock_keypair` (test file)
-- `tests/helpers.py:30` `from bittensor.mock.wallet_mock import get_mock_wallet as _get_mock_wallet` (test file)
-- `tests/helpers.py:36` `def __mock_wallet_factory__(*args, **kwargs) -> _MockWallet:` (test file)
-- `tests/helpers.py:39` `mock_wallet = _get_mock_wallet()` (test file)
-- `tests/helpers.py:68` `def get_mock_neuron(**kwargs) -> NeuronInfo:` (test file)
-  bittensor.NeuronInfo is not in bittensor 11.3.16.
-- `tests/helpers.py:76` `"axon_info": AxonInfo(` (test file)
+- `tests/helpers.py:27` `from bittensor.mock.wallet_mock import get_mock_coldkey as _get_mock_coldkey` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:28` `from bittensor.mock.wallet_mock import get_mock_hotkey as _get_mock_hotkey` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:29` `from bittensor.mock.wallet_mock import get_mock_keypair as _get_mock_keypair` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:30` `from bittensor.mock.wallet_mock import get_mock_wallet as _get_mock_wallet` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:36` `def __mock_wallet_factory__(*args, **kwargs) -> _MockWallet:` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:39` `mock_wallet = _get_mock_wallet()` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- `tests/helpers.py:76` `"axon_info": AxonInfo(` → `Each neuron of subtensor.subnets.metagraph(netuid) has the address it serves in .axon ("ip:port", or None), next to .hotkey and .coldkey; the chain's whole record is in the metagraph's .raw["axons"].` (test file)
   bittensor.AxonInfo is not in bittensor 11.3.16.
-- `tests/helpers.py:86` `"prometheus_info": PrometheusInfo(` (test file)
+- `tests/helpers.py:86` `"prometheus_info": PrometheusInfo(` → `subtensor.query(bittensor.storage.SubtensorModule.Prometheus, [netuid, hotkey_ss58]) reads the record, and the intent bittensor.ServePrometheus publishes it.` (test file)
   bittensor.PrometheusInfo is not in bittensor 11.3.16.
 - `tests/helpers.py:120` `mock_neuron = NeuronInfo._neuron_dict_to_namespace(mock_neuron_d)` (test file)
-  bittensor.NeuronInfo is not in bittensor 11.3.16.
-- … and 7 more (see --json)
+  bittensor.NeuronInfo moved to bittensor.Neuron in 11.3, which has no _neuron_dict_to_namespace, and 10.5.0's has none either.
+- `tests/helpers.py:128` `hotkey=_get_mock_hotkey(uid),` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+  bittensor.mock is not in bittensor 11.3.16, and 10.5.0 has no bittensor.mock.wallet_mock.
+- `tests/helpers.py:129` `coldkey=_get_mock_coldkey(uid),` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
+- … and 3 more (see --json)
 
 ### B-SIGNATURE — call that 11.3 would reject (4)
 
@@ -313,7 +320,7 @@ Pass only the arguments the 11.3 signature accepts (listed in the finding).
 
 ## What next
 
-- **Keep the code:** `python3 -m auditor migrate apply before --adapter` changes only import lines and requirements. The files it adds carry bittensor 10's API over to 11.3.
+- **Keep the code:** `python3 -m auditor migrate apply before --adapter` changes only import lines, paths that tests patch, and requirements. The files it adds carry bittensor 10's API over to 11.3.
 - **Move to the API of 11:** `python3 -m auditor migrate apply before --scaffold` makes the automatic rewrites and generates the server and the client that sign and check requests; `python3 -m auditor migrate tasks before` lists what is left, for a person or an AI coding tool.
 
 `apply` prints the diff and writes nothing. With `--write`, in a clean git work tree, it makes the change.

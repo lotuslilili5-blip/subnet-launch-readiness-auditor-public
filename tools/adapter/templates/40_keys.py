@@ -617,3 +617,15 @@ class Wallet:
     ) -> Wallet:
         self.set_hotkeypub(Keypair(ss58_address, public_key, crypto_type=crypto_type), overwrite=overwrite)
         return self
+
+
+#:names bittensor_wallet.mock get_mock_wallet
+def get_mock_wallet(coldkey: Optional[Any] = None, hotkey: Optional[Any] = None) -> Wallet:
+    """A wallet for tests: these keys or new ones, not encrypted, in the folder bittensor-wallet uses for it."""
+    wallet = Wallet("mock_wallet", "mock", "/tmp/mock_wallet")
+    coldkey = coldkey or Keypair.create_from_mnemonic(Keypair.generate_mnemonic())
+    hotkey = hotkey or Keypair.create_from_mnemonic(Keypair.generate_mnemonic())
+    wallet.set_coldkey(coldkey, encrypt=False, overwrite=True)
+    wallet.set_coldkeypub(coldkey, encrypt=False, overwrite=True)
+    wallet.set_hotkey(hotkey, encrypt=False, overwrite=True)
+    return wallet

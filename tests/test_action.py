@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import re
 import shutil
 import tempfile
@@ -141,6 +142,20 @@ class ActionRunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.count("::warning "), 10)
         self.assertIn("30 more", out)
+
+    def test_a_scan_and_an_audit_come_with_a_file_for_code_scanning(self):
+        for command, path in (("migrate-scan", "examples/v10-subnet"), ("audit", "examples/fixtures/below")):
+            with self.subTest(command=command):
+                self.output.write_text("", encoding="utf-8")
+                self.run_action(command=command, path=path)
+                outputs = self.outputs()
+                self.assertEqual(outputs["sarif"], outputs["report"] + ".sarif")
+                (run,) = json.loads(Path(outputs["sarif"]).read_text(encoding="utf-8"))["runs"]
+                self.assertTrue(run["results"])
+                self.assertIn(f"/{command}/", run["automationDetails"]["id"])
+        self.output.write_text("", encoding="utf-8")
+        self.run_action(command="migrate-tasks", path="examples/v10-subnet")
+        self.assertNotIn("sarif", self.outputs())
 
     def test_migrate_tasks_writes_json_output(self):
         code, _ = self.run_action(command="migrate-tasks", path="examples/v10-subnet", fail="false")

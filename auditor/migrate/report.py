@@ -9,7 +9,7 @@ import dataclasses
 import json
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import TYPE_CHECKING
 
 from auditor.invocation import quoted, started_as
@@ -142,6 +142,24 @@ def to_markdown(result: ScanResult, *, per_rule_limit: int = 20) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def to_lines(result: ScanResult) -> str:
+    """One line for each finding, as linters print them, and what they are together."""
+    problems = () if result.adapter is None else result.adapter.problems
+    lines = [f"{one.path}:{one.line}:{one.col + 1}: {one.rule} {one.message}" for one in result.findings]
+    lines += [f"{one.path}:{max(one.line, 1)}:1: ADAPTER {one.message}" for one in problems]
+    lines += [f"{one.path}:{max(one.line, 1)}:1: NOT-READ {one.message}" for one in result.unparseable]
+    line_of_11 = result.sdk_to.rpartition(".")[0]
+    if not result.findings and not problems:
+        return "\n".join([*lines, f"Nothing here breaks with bittensor {line_of_11}."]) + "\n"
+    places = [one.path for one in (*result.findings, *problems)]
+    count = len(places)
+    last = f"{_plural(count, 'place')} in {_plural(len(set(places)), 'file')} break{'s' if count == 1 else ''} "
+    last += f"with bittensor {line_of_11}."
+    if result.wants_adapter:
+        last += f" Next: {started_as()} migrate apply {quoted(result.target)} --adapter"
+    return "\n".join([*lines, last]) + "\n"
+
+
 def _what_next(result: ScanResult) -> list[str]:
     """The commands that go on from the scan: both ways to 11 as long as neither is taken."""
     if not result.findings:
@@ -161,8 +179,9 @@ def _what_next(result: ScanResult) -> list[str]:
     else:
         return [
             *lines,
-            f"- **Keep the code:** {_code(f'{apply} --adapter')} changes only import lines and requirements. The files "
-            f"it adds carry bittensor 10's API over to {result.sdk_to.rpartition('.')[0]}.",
+            f"- **Keep the code:** {_code(f'{apply} --adapter')} changes only import lines, paths that tests "
+            "patch, and requirements. The files it adds carry bittensor 10's API over to "
+            f"{result.sdk_to.rpartition('.')[0]}.",
             f"- **Move to the API of 11:** {_code(f'{apply} --scaffold')} makes the automatic rewrites and generates "
             f"the server and the client that sign and check requests; {_code(tasks)} lists what is left, for a person "
             "or an AI coding tool.",
@@ -219,6 +238,12 @@ def _note_lines(notes: tuple[Note, ...], *, places: int = 5) -> list[str]:
         more = f" and {len(found) - places} more (see --json)" if len(found) > places else ""
         lines += [f"- {', '.join(found[:places])}{more}", f"  {message}"]
     return [*lines, ""]
+
+
+def findings_to_markdown(findings: Iterable[Finding], notes: Iterable[Note] = (), *, limit: int) -> str:
+    """Findings and notes alone, without what is said of the repository as a whole."""
+    lines = [*_by_rule(findings, limit), *_note_lines(tuple(notes))]
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def _tier_table(result: ScanResult) -> list[str]:
@@ -386,9 +411,10 @@ def apply_to_json(result: ApplyResult) -> str:
 
 
 def apply_to_markdown(
-    result: ApplyResult, *, diff_file: str | None = None, per_file_limit: int = 20, per_reason_limit: int = 10
+    result: ApplyResult, *, diff_file: str | None = None, per_file_limit: int = 20, per_reason_limit: int = 10,
+    diff: bool = True,
 ) -> str:
-    """The rewrite for a person: what changed, what did not and why, what is left, the diff.
+    """The rewrite for a person: what changed, what did not and why, what is left, the diff unless it is not wanted.
 
     The printed diff hides secret-shaped lines; with ``diff_file`` it is replaced by
     a pointer to that file, which holds the exact patch.
@@ -481,21 +507,18 @@ def apply_to_markdown(
         ]
     if result.scaffold is not None:
         lines += _scaffold_lines(result, per_reason_limit=2 * per_file_limit)
-    if changed or (result.scaffold is not None and result.scaffold.files) or (adoption and adoption.copies):
+    new = (result.scaffold is not None and result.scaffold.files) or (adoption and adoption.copies)
+    if diff and (changed or new):
         lines += ["## Diff", ""]
         if diff_file is not None:
             lines += [f"Exact patch written to {diff_file}.", ""]
         else:
-            shown = _redacted_diff(result.diff(copies=False))
-            fence = "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", shown))])
             hidden = "The adapter's own files are not shown, and l" if adoption and adoption.copies else "L"
             lines += [
                 f"{hidden}ines that look like keys or seed phrases are shown as <redacted>; "
                 "--diff FILE writes the exact patch.",
                 "",
-                f"{fence}diff",
-                shown.rstrip("\n"),
-                fence,
+                *patch_lines(result.diff(copies=False)),
                 "",
             ]
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -601,6 +624,13 @@ def _apply_summary(result: ApplyResult) -> dict:
         "findings_after": len(result.remaining),
         "files_changed": len(result.changed),
     }
+
+
+def patch_lines(diff: str) -> list[str]:
+    """The diff in a fence, and without what looks like a key."""
+    shown = _redacted_diff(diff).rstrip("\n").split("\n")
+    fence = "`" * max([3, *(len(run) + 1 for line in shown for run in re.findall(r"`+", line))])
+    return [f"{fence}diff", *shown, fence]
 
 
 def _redacted_diff(diff: str) -> str:
@@ -1134,8 +1164,11 @@ def tasks_to_json(tl: TaskList) -> str:
     return json.dumps(tasks_to_dict(tl), indent=2, sort_keys=True) + "\n"
 
 
-def tasks_to_markdown(tl: TaskList) -> str:
-    """The task list for an AI coding tool, or a person: rules, acceptance, then the tasks phase by phase."""
+def tasks_to_markdown(tl: TaskList, shown: Collection[Task] | None = None, *, rules: bool = True) -> str:
+    """The task list for an AI coding tool, or a person: rules, acceptance, then the tasks phase by phase.
+
+    With ``shown`` only these tasks; without ``rules`` nothing of what holds for all of them.
+    """
     from .tasks import PHASES
 
     against = f"baseline {_code(tl.baseline)}" if tl.baseline is not None else "no baseline"
@@ -1154,11 +1187,32 @@ def tasks_to_markdown(tl: TaskList) -> str:
         if tl.before:
             lines += ["## Before you start", "", *(f"{n}. {_redact(step)}" for n, step in enumerate(tl.before, 1)), ""]
         return "\n".join(lines).rstrip("\n") + "\n"
-    lines += [f"> {TASKS_GUIDE}", ""]
+    lines += _tasks_rules(tl) if rules else []
+    number = 0
+    for phase, heading in PHASES:
+        tasks = [task for task in tl.tasks if task.phase == phase]
+        if not tasks:
+            continue
+        number += 1
+        listed = tasks if shown is None else [task for task in tasks if task in shown]
+        if not listed:
+            continue
+        lines += [f"## {number}. {heading} ({len(tasks)})", "", _PHASE_INTRO.get(phase, ""), ""]
+        for path in dict.fromkeys(task.path for task in listed):
+            lines += [f"### {_code(path)}", ""]
+            for task in (t for t in listed if t.path == path):
+                lines += _task_lines(task)
+            lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _tasks_rules(tl: TaskList) -> list[str]:
+    """What holds for every task: how to work, what not to do, when it is done, what comes first."""
+    lines = [f"> {TASKS_GUIDE}", ""]
     if tl.instead:
         lines += [
             f"This list moves the code to bittensor 11's own API. To keep the code as it is, run {_code(tl.instead)} "
-            "instead: it changes only import lines and requirements.",
+            "instead: it changes only import lines, paths that tests patch, and requirements.",
             "",
         ]
     lines += ["## Rules for every task", ""]
@@ -1172,19 +1226,7 @@ def tasks_to_markdown(tl: TaskList) -> str:
     ]
     if tl.before:
         lines += ["## Before you start", "", *(f"{n}. {_redact(step)}" for n, step in enumerate(tl.before, 1)), ""]
-    number = 0
-    for phase, heading in PHASES:
-        tasks = [task for task in tl.tasks if task.phase == phase]
-        if not tasks:
-            continue
-        number += 1
-        lines += [f"## {number}. {heading} ({len(tasks)})", "", _PHASE_INTRO.get(phase, ""), ""]
-        for path in dict.fromkeys(task.path for task in tasks):
-            lines += [f"### {_code(path)}", ""]
-            for task in (t for t in tasks if t.path == path):
-                lines += _task_lines(task)
-            lines.append("")
-    return "\n".join(lines).rstrip("\n") + "\n"
+    return lines
 
 
 def _task_lines(task: Task) -> list[str]:

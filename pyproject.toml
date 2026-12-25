@@ -1,4 +1,5 @@
-# For `uvx`, `pipx` and `pip`: installs the command `subnet-auditor`. A clone runs without it.
+# For `uvx`, `pipx` and `pip`: installs the command `subnet-auditor`, and `subnet-auditor-mcp` for AI coding
+# tools. A clone runs without it.
 [build-system]
 requires = ["flit_core>=3.11,<4"]
 build-backend = "flit_core.buildapi"
@@ -18,6 +19,7 @@ Source = "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-p
 
 [project.scripts]
 subnet-auditor = "auditor.__main__:main"
+subnet-auditor-mcp = "auditor.mcp:main"
 
 [tool.flit.module]
 name = "auditor"

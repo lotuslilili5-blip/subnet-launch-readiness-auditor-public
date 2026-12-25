@@ -13,9 +13,9 @@ replacement as new files beside each protocol module (``scaffold.plan_scaffold``
 They are created only where no file exists yet, never overwritten, and together
 with the rewrites: all or nothing.
 
-With ``adapter`` the code stays as it is and only its imports change: they take
-bittensor 10's names from ``bittensor_v10.py``, which is added where they find it
-(``adopt.plan_adoption``).
+With ``adapter`` the code stays as it is and only its imports change (and the paths
+that tests patch): they take bittensor 10's names from ``bittensor_v10.py``, which is
+added where they find it (``adopt.plan_adoption``).
 
 Moving the pin takes away packages that only bittensor 10 brought along, so the
 ones that the code imports are declared beside it (``requires``).
@@ -89,20 +89,23 @@ class ApplyResult:
     def changed(self) -> tuple[FilePlan, ...]:
         return tuple(plan for plan in self.plans if plan.updated is not None)
 
-    def diff(self, *, copies: bool = True) -> str:
-        """The exact unified diff of every changed file in path order, then each new file.
-
-        Without ``copies`` the adapter's own files are left out.
-        """
-        own = {copy.path for copy in self.adapter.copies} if self.adapter is not None else set()
-        rewrites = "".join(
-            unified_diff(plan.path, Source.from_bytes(plan.original).text, Source.from_bytes(plan.updated).text)
+    def patches(self) -> dict[str, str]:
+        """The exact unified diff of every changed file in path order, then of each new file."""
+        changed = {
+            plan.path: unified_diff(
+                plan.path, Source.from_bytes(plan.original).text, Source.from_bytes(plan.updated).text
+            )
             for plan in self.changed
-            if plan.updated is not None and (copies or plan.path not in own)
-        )
+            if plan.updated is not None
+        }
         new = [*(self.scaffold.files if self.scaffold is not None else ())]
-        new += [copy for copy in self.adapter.copies if not copy.restored] if self.adapter and copies else []
-        return rewrites + "".join(new_file_diff(one.path, one.text) for one in new)
+        new += [copy for copy in self.adapter.copies if not copy.restored] if self.adapter else []
+        return changed | {one.path: new_file_diff(one.path, one.text) for one in new}
+
+    def diff(self, *, copies: bool = True) -> str:
+        """All patches as one; without ``copies`` the adapter's own files are left out."""
+        own = {copy.path for copy in self.adapter.copies} if self.adapter is not None else set()
+        return "".join(text for path, text in self.patches().items() if copies or path not in own)
 
 
 def apply_repo(
@@ -285,7 +288,7 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     try:
         return subprocess.run(
             [git, "-c", "core.fsmonitor=false", "--no-optional-locks", "-C", str(root), *args],
-            capture_output=True, env=env, timeout=120,
+            stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=120,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise AuditError(f"cannot read the git status of the target; {_FORCE}") from exc

@@ -5,10 +5,13 @@ import re
 import unittest
 from pathlib import Path
 
+from auditor.migrate.command import SUBCOMMANDS
+from auditor.tools import TOOLS
+
 ROOT = Path(__file__).resolve().parents[1]
 PITCH = ROOT / "PITCH.md"
 TEMPLATE = ROOT / ".github" / "ISSUE_TEMPLATE" / "migration-report.md"
-DOCS = [ROOT / "docs" / "migration.md", ROOT / "docs" / "audit.md"]
+DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md")]
 TOTALS = json.loads((ROOT / "demo-reports" / "real-subnets.json").read_text(encoding="utf-8"))["totals"]
 PROOF = json.loads((ROOT / "demo-reports" / "chain-proof.json").read_text(encoding="utf-8"))
 
@@ -87,7 +90,26 @@ class DocsTests(unittest.TestCase):
         self.assertIn(f"**{template['percent']:.2f}/100**", _text(ROOT / "demo-reports" / "README.md"))
 
     def test_action_usage_is_pinned(self):
-        self.assertEqual(_pin_problems(self.readme), [])
+        for text in (self.readme, _text(DOCS[2])):
+            self.assertEqual(_pin_problems(text), [])
+        self.assertIn("rev: <commit SHA>" if "@<commit SHA>" in self.readme else "rev: ", _text(DOCS[2]))
+
+    def test_everything_that_a_tool_can_be_given_is_described(self):
+        page = _text(DOCS[2])
+        action = _text(ROOT / "action.yml")
+        inputs, outputs = action.split("\ninputs:\n")[1].split("\nruns:\n")[0].split("\noutputs:\n")
+        for kind, block in (("input", inputs), ("output", outputs)):
+            names = re.findall(r"^  ([\w-]+):$", block, re.M)
+            self.assertGreater(len(names), 3)
+            for name in names:
+                with self.subTest(kind, name=name):
+                    self.assertIn(f"| `{name}` |", page)
+        self.assertEqual(re.findall(r"^\| `(\w+)` \| .*\|$", page.split("| Tool of the server |")[1].split("\n\n")[0], re.M),
+                         list(TOOLS))
+        for hook in re.findall(r"^- id: (\S+)", _text(ROOT / ".pre-commit-hooks.yaml"), re.M):
+            self.assertIn(f"- id: {hook}", page)
+        for command in SUBCOMMANDS:
+            self.assertIn(f"\n## {command}", _text(DOCS[0]))
 
     def test_pin_check_accepts_any_full_sha(self):
         line = "- uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@{}\n"
@@ -140,8 +162,9 @@ class DocsTests(unittest.TestCase):
     def test_limits_are_disclosed(self):
         logging_share = f"{TOTALS['logging_rewrites']:,} of the {TOTALS['rewritten']:,}"
         required = {
-            "README.md": (self.readme, (logging_share, "first 10 findings", "11.3", "No outside team has used it yet",
-                                        "leaves out calls that move funds")),
+            "docs/integrations.md": (_text(DOCS[2]), ("first 10 findings", "only Linux runners are tested")),
+            "README.md": (self.readme, (logging_share, "11.3", "No outside team has used it yet",
+                                        "leaves out calls that hardly any published subnet makes")),
             "PITCH.md": (self.pitch, (logging_share, "11.3", "No outside team has used it yet")),
             "docs/migration.md": (_text(DOCS[0]), ("configure_verifier", "What the adapter leaves out",
                                                    "A clean scan means that no usage of bittensor 10 was found")),
@@ -158,7 +181,8 @@ class DocsTests(unittest.TestCase):
     def test_relative_links_point_to_files(self):
         docs = [ROOT / "README.md", PITCH, *DOCS, *sorted((ROOT / "demo-reports").rglob("*.md")),
                 ROOT / "examples" / "chain-proof" / "README.md", ROOT / "examples" / "v10-subnet" / "README.md",
-                ROOT / "examples" / "v10-subnet-demo" / "README.md"]
+                ROOT / "examples" / "v10-subnet-demo" / "README.md",
+                ROOT / "examples" / "rehearsal" / "README.md"]
         for doc in docs:
             self.assertTrue(_text(doc), doc)
             prose = re.sub(r"`[^`\n]*`", "", re.sub(r"```.*?```", "", _text(doc), flags=re.S))

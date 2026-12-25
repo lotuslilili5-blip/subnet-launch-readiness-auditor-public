@@ -130,11 +130,15 @@ class _ClientRecipes(_Recipes):
     def _external_ip(self) -> Any:
         return asyncio.get_running_loop().run_in_executor(None, get_external_ip) if self._awaits else get_external_ip()
 
+    def _pause(self, seconds: float) -> Any:
+        return asyncio.sleep(seconds) if self._awaits else time.sleep(seconds)
+
     def _send(
         self,
         call: tuple[str, str, dict],
         wallet: Wallet,
         *,
+        sign_with: str,
         mev_protection: bool,
         period: Optional[int],
         raise_error: bool,
@@ -142,26 +146,44 @@ class _ClientRecipes(_Recipes):
         wait_for_finalization: bool,
         calling_function: str,
     ) -> ExtrinsicResponse:
-        """v10's `sign_and_send_extrinsic` for the calls this file makes: weights, axon info and
-        commitments, all signed with the hotkey. bittensor 11 signs, sends and waits."""
+        """v10's `sign_and_send_extrinsic` for the calls this file makes itself: weights, axon info,
+        commitments, transfers and registrations. bittensor 11 signs, sends and waits."""
         if mev_protection:
             raise ValueError(
-                "mev_protection cannot be used with calls that the hotkey signs. bittensor 11 has it as "
+                "Nothing was sent: bittensor_v10 does not carry mev_protection over. bittensor 11 has it as "
                 "`shielded=True` for the calls that move funds."
             )
         response = ExtrinsicResponse(extrinsic_function=calling_function)
         waits = wait_for_inclusion or wait_for_finalization
-        result = yield self._chain.submit(
-            call,
-            wallet.hotkey,
-            period=period,
-            wait_for_inclusion=wait_for_inclusion,
-            wait_for_finalization=wait_for_finalization,
-        )
+        signer = getattr(wallet, sign_with)
+        try:
+            result = yield self._chain.submit(
+                call,
+                signer,
+                period=period,
+                wait_for_inclusion=wait_for_inclusion,
+                wait_for_finalization=wait_for_finalization,
+            )
+            response.extrinsic = result.data.get("extrinsic", None if "refusal" in result.data else call)
+            if result.success and not waits:
+                fee = yield self._chain.estimate_fee((yield self._chain.compose(call)), signer, period=None)
+        except Exception as error:
+            # Once signed, the call may be on the chain, whatever went wrong after that. As under bittensor 10
+            # the response holds it then: code that must not pay twice looks for it.
+            for problem in (error, error.__cause__):
+                response.extrinsic = response.extrinsic or getattr(problem, "extrinsic", None)
+            if response.extrinsic is None or raise_error:
+                raise
+            response.success, response.message, response.error = False, format_error_message(error), error
+            return response
+        finally:
+            # async-substrate-interface counts a key's transactions itself, and has not seen this one.
+            forget = getattr(self._substrate, "clear_nonce_cache_for_account", None)
+            if forget is not None:
+                forget(signer.ss58_address)
         receipt = result.data.get("receipt")
-        response.extrinsic_receipt = _AsyncReceipt(receipt) if receipt and self._awaits else receipt
+        response.extrinsic_receipt = receipt and (_AsyncReceipt if self._awaits else _Receipt)(receipt)
         if result.success and not waits:
-            fee = yield self._chain.estimate_fee(call, wallet.hotkey, period=period)
             response.extrinsic_fee = Balance.from_rao(fee.rao)
             response.message = "Not waiting for finalization or inclusion."
             logging.debug(response.message)
@@ -231,15 +253,53 @@ async def _ready(value: Any) -> Any:
     return value
 
 
-class _AsyncReceipt:
-    """A receipt from the awaiting client, where v10 has most of it behind `await`."""
+def _reason(report: Any) -> Any:
+    """Why a call failed in its block, in bittensor 10's words. Where it had none, in those of bittensor 11."""
+    error = report.error_message
+    if not error or error["type"] != "System":
+        return error
+    said = {"BadOrigin": "Bad origin", "CannotLookup": "Cannot lookup"}
+    if error["name"] in said:
+        return {**error, "docs": said[error["name"]]}
+    for event in (one["event"] for one in report.triggered_events):
+        if event["event_id"] == "ExtrinsicFailed" and "Token" in event["attributes"]["dispatch_error"]:
+            return {**error, "name": "Token", "docs": event["attributes"]["dispatch_error"]["Token"]}
+    return error
+
+
+class _Receipt:
+    """bittensor 11's report of a call in a block, read as bittensor 10's receipt."""
 
     def __init__(self, report: Any):
         self._report = report
 
     def __getattr__(self, name: str) -> Any:
-        value = getattr(self._report, name)
+        if name.startswith("_"):  # also `_report` itself, in a copy that is only being made
+            raise AttributeError(name)
+        return _reason(self._report) if name == "error_message" else getattr(self._report, name)
+
+    def __str__(self) -> str:
+        return (
+            f"{'Async' * isinstance(self, _AsyncReceipt)}ExtrinsicReceipt({self.extrinsic_hash}), "
+            f"block_hash={self.block_hash}, block_number={self.block_number}), finalized={self.finalized})"
+        )
+
+    __repr__ = __str__
+
+    def get_extrinsic_identifier(self) -> str:
+        """Block and place in it, such as `134324-2`."""
+        return f"{self._report.block_number}-{self._report.extrinsic_idx}"
+
+
+class _AsyncReceipt(_Receipt):
+    """The same from the awaiting client, where bittensor 10 has most of it behind `await`."""
+
+    def __getattr__(self, name: str) -> Any:
+        value = super().__getattr__(name)
         return value if name in ("extrinsic_hash", "block_hash", "block_number", "finalized") else _ready(value)
+
+    async def get_extrinsic_identifier(self) -> str:
+        return super().get_extrinsic_identifier()
 
 
 def _refusal(result: Any, waits: bool) -> Union[dict, Exception]:
@@ -252,7 +312,7 @@ def _refusal(result: Any, waits: bool) -> Union[dict, Exception]:
         error = SubstrateRequestException(str(answer or refusal))
         return chain_error_from_substrate_exception(error) or error
     if receipt is not None and receipt.error_message:
-        return receipt.error_message
+        return _reason(receipt)
     error = result.error
     return {"type": "Module", "name": getattr(error, "name", None) or "UnknownError", "docs": [result.message]}
 
@@ -269,7 +329,7 @@ def _open_substrate(url: str, awaits: bool, fallback_endpoints=None, archive_end
     options: dict[str, Any] = {
         "url": url,
         "ss58_format": SS58_FORMAT,
-        "type_registry": {"types": {"Balance": "u64"}},
+        "type_registry": TYPE_REGISTRY,
         "use_remote_preset": True,
         "chain_name": "Bittensor",
     }

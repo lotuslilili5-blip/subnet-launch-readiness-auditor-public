@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<title>What bittensor 11 breaks in your subnet, and the patch</title>
+<meta name="description" content="Enter a subnet's repository: see every line that bittensor 11 breaks, download the patch, and read the launch check. None of your code is run.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/">
+<meta property="og:title" content="What bittensor 11 breaks in your subnet, and the patch">
+<meta property="og:description" content="Enter a subnet's repository: see every line that bittensor 11 breaks, download the patch, and read the launch check.">
+<meta property="og:image" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The files of a subnet as strips of code: the lines that bittensor 11 breaks are red on the left, repaired and blue on the right">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="recursive.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">Subnet Launch Readiness Auditor</a>
+  <nav>
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">Source code</a>
+    <a href="#trust">What it was tested on</a>
+  </nav>
+</header>
+
+<main>
+  <h1>See what bittensor 11 breaks in your subnet. Take the patch.</h1>
+
+  <noscript>
+    <p>This page needs JavaScript. Without it, run the same tool on your computer:</p>
+    <pre><code>uvx --from git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public subnet-auditor migrate apply path/to/subnet --adapter --write</code></pre>
+  </noscript>
+
+  <form id="ask">
+    <label for="repository">Your subnet's repository on GitHub</label>
+    <div class="field">
+      <input id="repository" name="repo" type="text" placeholder="owner/repository" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <button>Check repository</button>
+    </div>
+    <p>
+      Private, or not on GitHub? Open its
+      <label class="open"><input id="folder" type="file" webkitdirectory>folder</label> or a
+      <label class="open"><input id="zip" type="file" accept=".zip,application/zip">zip file</label>.
+      No subnet at hand? Try <a href="?repo={{data-universe}}">SN13</a> or <a href="?repo={{bitmind-subnet}}">SN34</a>.
+    </p>
+    <p class="quiet">The check runs in this tab. Your files are read, never run, and sent nowhere.</p>
+  </form>
+
+  <div id="status" role="status" hidden>
+    <p id="step"></p>
+    <progress id="progress"></progress>
+    <button id="stop" type="button">Stop</button>
+  </div>
+  <div id="problem" role="alert" hidden></div>
+
+  <article id="result"></article>
+
+  <section id="trust">
+    <h2>What this tells you, and what it does not</h2>
+    <p>
+      The check compares every bittensor name, argument and attribute in your files with bittensor {{v10}} and {{v11}}.
+      It finds what is gone. It cannot tell you that your subnet works: run your tests and a test network before you deploy.
+    </p>
+    <p>
+      The patch changes imports and adds a file that keeps bittensor 10's names, arguments and results on bittensor 11.
+      That file was run beside bittensor {{v10}} on the official local chain: {{comparisons}} comparisons, {{different}} unexpected
+      differences, {{known}} known ones.
+      <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/{{commit}}/demo-reports/chain-proof.md">Read the report</a>.
+    </p>
+    <p>
+      Weights, registrations and payments were tried on that local chain only. The main network was only read, and no migrated
+      subnet has run on it yet.
+    </p>
+  </section>
+</main>
+
+<footer>
+  <p>
+    MIT licence. This page is the command-line tool at
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/tree/{{commit}}">this commit</a>,
+    run by <a href="https://github.com/pyodide/pyodide">Pyodide</a> (MPL-2.0) and set in
+    <a href="recursive-LICENSE.txt">Recursive</a> (OFL-1.1). It has no server, no cookies and no statistics.
+  </p>
+</footer>
+</body>
+</html>

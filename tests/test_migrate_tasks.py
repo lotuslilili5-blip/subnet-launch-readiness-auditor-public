@@ -75,7 +75,7 @@ class FindingTaskTests(_Repos):
 
     def test_no_such_way_where_no_file_takes_the_adapter(self):
         moved = "import bittensor as bt\nfrom bittensor_wallet import Keypair\nbt.Subtensor().subnets.metagraph(1)\n"
-        for code in (moved, "import bittensor as bt\nprint(getattr(bt, 'Subtensor'))\n"):
+        for code in (moved, "import bittensor as bt\nprint(getattr(bt, NAME))\n"):
             tree(self.work, {"a.py": code})
             tasks = self.build()
             self.assertTrue(tasks.tasks)

@@ -1,0 +1,30 @@
+# The example subnet's own tests on bittensor 10, and migrated on the newest 11.3. No key, no wallet, no secret.
+name: rehearsal
+
+on:
+  push:
+    paths:
+      - ".github/workflows/rehearsal.yml"
+      - "auditor/migrate/adapter/**"
+      - "auditor/migrate/rehearse*.py"
+      - "examples/rehearsal/**"
+      - "examples/v10-subnet/**"
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Before and after, and without the migration
+        shell: bash
+        run: python3 examples/rehearsal/run.py | tee -a "$GITHUB_STEP_SUMMARY"

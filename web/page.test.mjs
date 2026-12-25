@@ -1,0 +1,260 @@
+// The built page in a real browser: SITE=folder node --test web/page.test.mjs
+// GitHub is played by a small repository on this computer, so nothing depends on the network.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { extname, join, resolve } from "node:path";
+import { after, before, test } from "node:test";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const SITE = resolve(process.env.SITE ?? "site");
+const TOOL = resolve(import.meta.dirname, "..");
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2" };
+const HOSTILE = '<img src=x onerror="document.title=1">';
+const FILES = {
+  "README.md": "# A subnet\n",
+  "logo.png": "not a picture",
+  "requirements.txt": "bittensor==10.5.0\n",
+  "neurons/miner.py": `import bittensor as bt\n\naxon = bt.Axon()\nbt.logging.info('${HOSTILE}')\nbt.${"MockWallet"}('${HOSTILE}')\n`,
+  [`neurons/${HOSTILE.replaceAll("/", "")}.py`]: "import bittensor as bt\nbt.nothing_like_this\n",
+  [`neurons/${"long".repeat(20)}.py`]: `import bittensor as bt\nbt.${"long".repeat(20)}\n`,
+};
+
+const temporary = mkdtempSync(join(tmpdir(), "page-"));
+const repository = join(temporary, "subnet");
+const git = (...command) => execFileSync("git", ["-C", repository, "-c", "user.name=a", "-c", "user.email=a@localhost", ...command]);
+let browser, home, server, patch, sha;
+
+before(async () => {
+  for (const [path, text] of Object.entries(FILES)) {
+    mkdirSync(join(repository, path, ".."), { recursive: true });
+    writeFileSync(join(repository, path), text);
+  }
+  symlinkSync("README.md", join(repository, "AGENTS.md"));
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-q", "-m", "A subnet");
+  sha = String(git("rev-parse", "HEAD")).trim();
+  const file = join(temporary, "tool.patch");
+  try {
+    execFileSync("python3", ["-m", "auditor", "migrate", "apply", repository, "--adapter", "--diff", file], { cwd: TOOL });
+  } catch (error) {
+    assert.equal(error.status, 1, "1 means that places are left"); // any other end is an error of the tool
+  }
+  patch = readFileSync(file, "utf8");
+  server = createServer((request, response) => {
+    const path = join(SITE, new URL(request.url, "http://localhost").pathname.replace(/\/$/, "/index.html"));
+    try {
+      const body = readFileSync(path);
+      response.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream" }).end(body);
+    } catch {
+      response.writeHead(404).end();
+    }
+  }).listen(0, "127.0.0.1");
+  await new Promise((done) => server.once("listening", done));
+  home = `http://127.0.0.1:${server.address().port}/`;
+  browser = await chromium.launch({ channel: process.env.CHANNEL }); // Chromium, or a browser that is installed
+});
+
+after(async () => {
+  await browser?.close();
+  server?.close();
+  rmSync(temporary, { recursive: true });
+});
+
+/** A visitor: `asked` holds every address outside the page that the browser asked for, `errors` what went wrong. */
+async function visit(address = "", options = {}) {
+  const context = await browser.newContext({ reducedMotion: "reduce", ...options });
+  const page = await context.newPage();
+  const asked = [];
+  const errors = [];
+  page.on("request", (request) => /^(?!blob:)/.test(request.url().replace(home, "blob:")) && asked.push(request.url()));
+  page.on("pageerror", (error) => errors.push(error.message));
+  await context.route("https://api.github.com/**", (route) => {
+    const headers = { "access-control-allow-origin": "*", "access-control-expose-headers": "x-ratelimit-remaining, x-ratelimit-reset" };
+    const url = route.request().url();
+    if (url.includes("/repos/busy/")) {
+      const used = { ...headers, "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1798200000" };
+      return route.fulfill({ status: 403, headers: used, json: {} });
+    }
+    if (url.includes("/repos/far/")) return route.abort();
+    if (!url.includes("/repos/a/subnet/")) return route.fulfill({ status: 404, headers, json: {} });
+    if (url.includes("/commits?")) {
+      const commit = { tree: { sha: "0" }, committer: { date: "2026-12-01T10:00:00Z" } };
+      return route.fulfill({ headers, json: [{ sha, html_url: `https://github.com/a/subnet/commit/${sha}`, commit }] });
+    }
+    const tree = String(git("ls-tree", "-r", "-l", "-z", "HEAD")).split("\0").filter(Boolean).map((line) => {
+      const [head, path] = line.split("\t");
+      const [mode, type, , size] = head.split(/ +/);
+      return { path, mode, type, size: Number(size) };
+    });
+    return route.fulfill({ headers, json: { tree, truncated: false } });
+  });
+  await context.route("https://raw.githubusercontent.com/**", (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname).split("/").slice(4).join("/");
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: git("show", `HEAD:${path}`) });
+  });
+  await context.route("https://example.com/", (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: "" }));
+  await page.goto(home + address);
+  return { page, asked, errors };
+}
+
+const heading = (page, name) => page.getByRole("heading", { name, exact: true }).waitFor({ timeout: 60_000 });
+const EXAMPLE = "An example: the official subnet template";
+
+async function downloaded(page) {
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByText("Download the patch").click()]);
+  assert.equal(download.suggestedFilename(), "bittensor-11.patch");
+  return readFileSync(await download.path(), "utf8");
+}
+
+test("the first visit shows the official template, and asks nobody but the page", async () => {
+  const { page, asked, errors } = await visit();
+  await heading(page, EXAMPLE);
+  const { result } = JSON.parse(readFileSync(join(SITE, "example.json"), "utf8"));
+  assert.equal(await page.locator(".strips a").count(), result.files.length);
+  assert.match(await page.locator(".verdict").innerText(), new RegExp(`^${result.summary.findings_before} places in ${result.files.length} files break`));
+  assert.equal(await downloaded(page), readFileSync(join(SITE, "example.patch"), "utf8"));
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test("a repository on GitHub gets the patch that the command-line tool writes", async () => {
+  const { page, asked, errors } = await visit("?repo=a/subnet");
+  await heading(page, "a/subnet");
+  assert.equal(await downloaded(page), patch);
+  writeFileSync(join(temporary, "page.patch"), patch);
+  git("apply", "--check", join(temporary, "page.patch"));
+  assert.deepEqual([...new Set(asked.map((url) => new URL(url).host))].sort(), ["api.github.com", "raw.githubusercontent.com"]);
+  assert.equal(asked.filter((url) => url.includes("logo.png")).length, 0, "a file that is not read is not fetched");
+  assert.equal(await page.locator("#result a.code").first().getAttribute("href").then((link) => link.startsWith(`https://github.com/a/subnet/blob/${sha}/`)), true);
+
+  // somebody's code and file names are text on this page, whatever stands in them
+  for (const file of await page.locator(".every details").all()) await file.locator("summary").click();
+  assert.ok((await page.locator(".every").innerText()).includes(HOSTILE));
+  assert.equal(await page.locator("#result img").count(), 0);
+  assert.notEqual(await page.title(), "1");
+  assert.deepEqual(errors, []);
+});
+
+test("a folder and a zip from this computer give the same patch, and leave no trace on the network", async () => {
+  const zip = join(temporary, "subnet.zip");
+  git("archive", "--format=zip", "--prefix=subnet-main/", "-o", zip, "HEAD");
+  const { page, asked, errors } = await visit();
+  await page.evaluate(() => {
+    const step = document.getElementById("step");
+    window.steps = [];
+    new MutationObserver(() => steps.push(step.textContent)).observe(step, { childList: true });
+  });
+  await page.locator("#zip").setInputFiles(zip);
+  await heading(page, "subnet");
+  const same = (text) => assert.equal(text.replaceAll("subnet-main", "subnet"), patch);
+  same(await downloaded(page));
+  await page.locator("#folder").setInputFiles(repository);
+  await page.waitForFunction(() => document.getElementById("status").hidden, null, { timeout: 60_000 });
+  same(await downloaded(page));
+  assert.equal(await page.locator("#result a.code").count(), 0, "there is no address to link to");
+  const steps = await page.evaluate(() => steps);
+  assert.ok(steps.includes("Reading the files") && steps.includes("Running the launch check"), steps);
+  assert.ok(!steps.some((step) => step.includes(" 0 files")), steps);
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test("what goes wrong is said, with something to do about it", async () => {
+  const { page, errors } = await visit("?repo=a/nothing");
+  const said = async (text) => page.locator("#problem", { hasText: text }).waitFor();
+  await said("GitHub has no public repository a/nothing. Check the name; if it is private, open its folder.");
+  const check = async (text) => {
+    await page.locator("#repository").fill(text);
+    await page.getByRole("button", { name: "Check repository" }).click();
+  };
+  await check("not a repository");
+  await said("Write the repository as owner/name, or paste its address from GitHub.");
+  await check("busy/subnet");
+  await said("GitHub answers 60 questions an hour from one address without an account");
+  await page.locator("#zip").setInputFiles({ name: "a.zip", mimeType: "application/zip", buffer: Buffer.from("no zip") });
+  await said("That file is not a zip.");
+  await check("far/away");
+  await said("GitHub could not be reached. Check your connection, then try again.");
+  assert.equal(await page.locator("#status").isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
+test("a check can be stopped, and the next one works", async () => {
+  const { page, errors } = await visit();
+  await heading(page, EXAMPLE);
+  await page.locator("#repository").fill("https://github.com/a/subnet/tree/main");
+  await page.keyboard.press("Enter");
+  await page.locator("#step", { hasText: "Python" }).waitFor();
+  await page.getByRole("button", { name: "Stop" }).click();
+  assert.equal(await page.locator("#status").isVisible(), false);
+  assert.ok(page.url().endsWith("?repo=https://github.com/a/subnet/tree/main"));
+  await page.keyboard.press("Enter"); // the address has the focus again
+  await heading(page, "a/subnet");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "found");
+  assert.deepEqual(errors, []);
+});
+
+test("the map shows both states and leads to each file, by hand and by keyboard", async () => {
+  const { page } = await visit();
+  await heading(page, EXAMPLE);
+  const colours = () => page.locator(".sheet i.fixed").first().evaluate((mark) => getComputedStyle(mark).backgroundColor);
+  const blue = await colours();
+  await page.getByLabel("As it is").check({ force: true });
+  assert.notEqual(await colours(), blue);
+  await page.locator(".strips a").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.evaluate(() => document.activeElement.hash), "#file-2");
+  assert.match(await page.locator("#tip").innerText(), /places/);
+  await page.keyboard.press("Enter");
+  await page.locator("#file-2 table").waitFor();
+});
+
+test("the map plays the change once, unless the reader was faster", async () => {
+  const { page } = await visit("", { reducedMotion: "no-preference", viewport: { width: 1280, height: 1400 } });
+  await heading(page, EXAMPLE);
+  assert.equal(await page.locator(".map").getAttribute("data-state"), "before");
+  await page.locator('.map[data-state="after"]').waitFor();
+  const second = (await visit("", { reducedMotion: "no-preference", viewport: { width: 1280, height: 1400 } })).page;
+  await second.getByLabel("As it is").check({ force: true });
+  await second.getByLabel("As it is").dispatchEvent("change");
+  await second.waitForTimeout(1500);
+  assert.equal(await second.locator(".map").getAttribute("data-state"), "before");
+});
+
+test("no other address can be reached from the page, and it fits a phone", async () => {
+  const { page } = await visit("?repo=a/subnet", { viewport: { width: 360, height: 740 } });
+  for (const name of ["a/subnet", EXAMPLE]) {
+    if (name === EXAMPLE) await page.goto(home);
+    await heading(page, name);
+    for (const file of await page.locator(".every details").all()) await file.locator("summary").click();
+    await page.evaluate(() => Promise.all([...document.fonts].map((font) => font.load()))); // names get wider with it
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, name);
+  }
+  const other = () => page.evaluate(() => fetch("https://example.com/").then(() => "reached", () => "blocked"));
+  assert.equal(await other(), "blocked");
+  await page.goto("https://example.com/");
+  assert.equal(await other(), "reached", "it is the page that blocks it");
+});
+
+test("without JavaScript the page says what to run instead", async () => {
+  const { page } = await visit("", { javaScriptEnabled: false });
+  assert.ok(await page.locator("noscript pre").isVisible());
+  assert.equal(await page.locator("#ask").isVisible(), false);
+});
+
+test("a launch check that fails names the check, and a short file is a short strip", async () => {
+  const { page } = await visit();
+  await page.locator("#folder").setInputFiles(join(TOOL, "examples/fixtures/missing-validator"));
+  await heading(page, "missing-validator");
+  assert.equal(
+    await page.locator(".launch > p").innerText(),
+    "Apart from bittensor 11, 20 checks on documentation, tests, keys, scoring and start-up give 87.82 of 100. " +
+      "That does not pass: Validator entrypoint failed, and no score makes up for that.",
+  );
+  const { height } = await page.locator(".strips .sheet").boundingBox();
+  assert.ok(height < 50, `two lines are ${height} pixels tall`);
+});

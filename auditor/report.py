@@ -1,7 +1,7 @@
 """Markdown and JSON rendering. Evidence only; secret values never included."""
 from __future__ import annotations
 import json
-from auditor.model import Report
+from auditor.model import PASS, Report
 
 _ICON = {"pass": "PASS", "warn": "WARN", "fail": "FAIL"}
 
@@ -69,6 +69,13 @@ def to_dict(r: Report) -> dict:
 
 def to_json(r: Report) -> str:
     return json.dumps(to_dict(r), indent=2, ensure_ascii=False)
+
+
+def to_lines(r: Report) -> str:
+    """One line for each place of a scored check that did not pass, as linters print them, and the verdict."""
+    lines = [f"{e.path}:{max(e.line, 1)}:1: {c.id} {_ICON[c.status]} {e.message or c.summary}"
+             for c in r.checks if c.scored and c.status != PASS for e in c.evidence]
+    return "\n".join([*lines, f"{_gate_line(r)}, {r.percent:.2f}/100"]) + "\n"
 
 
 def to_markdown(r: Report) -> str:
