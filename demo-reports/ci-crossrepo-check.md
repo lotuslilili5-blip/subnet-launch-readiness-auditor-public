@@ -1,21 +1,21 @@
 # The GitHub Action used from another repository
 
-On 2026-12-24 a workflow in a separate repository (a private one, owned by
+On 2026-12-25 a workflow in a separate repository (a private one, owned by
 the same account) used the action and the copied-workflow example of
 `lotuslilili5-blip/subnet-launch-readiness-auditor-public`, both pinned to
-commit `6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e`, on the archived subnet
+commit `a489d51c18e7a3d9785439233f33106a215c990d`, on the archived subnet
 template, `RaoFoundation/bittensor-subnet-template` at
-`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 51576983309,
+`539b77c30d60dea236ab1c48a3bde7f495caf516`. GitHub Actions run 51776578717,
 on `ubuntu-latest` and triggered by a push, passed both of its jobs. The
 run's log is not public, because that repository is not; the workflow is
 below, so that the same check can be run from any repository.
 
 | Job and step | What happened |
 |---|---|
-| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e` |
+| `action`: the runner fetches the action | `lotuslilili5-blip/subnet-launch-readiness-auditor-public@a489d51c18e7a3d9785439233f33106a215c990d` |
 | `audit`, with `fail: "false"` | output `exit-code` 1; the report says `Static gate: below threshold 80.00 (exit 1) — 79.37/100`; the step passed |
 | `migrate-tasks`, with `fail: "false"` | output `exit-code` 1 and a non-empty `migration_tasks.json`; the step passed |
-| `migrate-scan`, with `fail` left at `true` | exit 1 failed the step, as it should (the job allows it with `continue-on-error`); 10 findings were annotated, with the notice "254 more findings are in the report but not annotated" |
+| `migrate-scan`, with `fail` left at `true` | exit 1 failed the step, as it should (the job allows it with `continue-on-error`); 10 findings were annotated, with the notice "252 more findings are in the report but not annotated" |
 | `action`: the check step | every value above as expected, and the template's checkout unchanged (`git status --porcelain` empty) |
 | `copied-example`: the steps of [`examples/github-action.yml`](../examples/github-action.yml), with the template as the target, then a step that checks the gate's result | the auditor, checked out next to the target at the same commit, exited 1 with the same report line, so the gate step failed as expected |
 
@@ -51,20 +51,20 @@ jobs:
           ref: 539b77c30d60dea236ab1c48a3bde7f495caf516
           path: subnet
       - id: audit
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@a489d51c18e7a3d9785439233f33106a215c990d
         with:
           command: audit
           path: subnet
           fail: "false"
       - id: tasks
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@a489d51c18e7a3d9785439233f33106a215c990d
         with:
           command: migrate-tasks
           path: subnet
           fail: "false"
       - id: scan
         continue-on-error: true
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@a489d51c18e7a3d9785439233f33106a215c990d
         with:
           command: migrate-scan
           path: subnet
@@ -99,7 +99,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: lotuslilili5-blip/subnet-launch-readiness-auditor-public
-          ref: 6c39dab1d13c4dff6c4b54c64550b36d2aaddb7e
+          ref: a489d51c18e7a3d9785439233f33106a215c990d
           path: auditor-tool
       - uses: actions/setup-python@v7
         with:
