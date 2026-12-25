@@ -1,8 +1,9 @@
 # The own tests of public subnets, before and after
 
-`migrate rehearse` ran the tests that six public subnet repositories bring along: once on bittensor 10, once migrated
-with `migrate apply --adapter` on bittensor 11.3.17, and compared them test by test. We picked the six because
-they have tests and are written for bittensor 10; how they would do was not known before. Every result is here.
+We picked six public subnet repositories and ran the tests that they bring along with `migrate rehearse`: once on
+bittensor 10, once migrated with `migrate apply --adapter` on bittensor 11.3.17, and compared them test by test. We picked
+them because they have tests and are written for bittensor 10; how they would do was not known before. Five gave a
+result, the sixth did not, and all are here.
 
 | Repository | bittensor before | Files changed | Pass before and after | Pass before, fail after |
 |---|---|---:|---:|---:|
@@ -11,11 +12,11 @@ they have tests and are written for bittensor 10; how they would do was not know
 | minos-protocol/minos_subnet (SN107) | 10.3.1 | 11 | 1,583 | 10, all tests of the installed bittensor 10 |
 | hanlinai/engy (SN53) | 10.5.0 | 8 | 322, but they show nothing: see below | 0 |
 | bitcast-network/bitcast (SN93) | 10.5.0 | 30 | 315 | 0 |
-| taoshidev/vanta-network (SN8) | 10.3.0 | | no result yet: its tests took our machines down | |
+| taoshidev/vanta-network (SN8) | 10.3.0 | | no result | no result |
 
 Run on 2026-12-25 by [real-rehearsal.yml](../.github/workflows/real-rehearsal.yml), which names each commit, Python
-version and set of packages. The first five gave the same outcome for every single test in three runs in a row,
-two in our development repository and one here (run 51789397568).
+version and set of packages. The first five gave the same outcome for every single test in four runs in a row,
+two in our development repository and two here (the last is run 51797889996).
 
 **What this does not show.** A rehearsal shows what the tests check, no more, and many of these tests check code that
 has nothing to do with bittensor. Nobody has operated one of these
@@ -42,6 +43,13 @@ they would pass with any version. The tool says so instead of reporting a succes
 They say nothing about the migration: 24 in SN5 (they need commits of the repository's history, macOS, Docker or a
 `.venv` folder), 8 in SN62 (Docker) and 1 in SN107 (skipped by its own condition).
 
+## The one without a result
+
+**SN8**'s tests took down the machine that they ran on, every time: with 7 GB of memory and with 16, without and with a
+process space of their own. We do not know why. Two of these runs left a log, and both end in the tests on
+bittensor 10.3.0, before any migrated code ran; the later two left none. So this says nothing about the migration,
+for or against. The workflow leaves the repository out since then; how it was run, with one of its
+packages replaced by the version for bittensor 11, is in commit 171d967f886f2a586cb41e352aff9cb5347ffd21.
 
 ## What these runs found in our tool
 
