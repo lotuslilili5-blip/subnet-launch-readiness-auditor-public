@@ -8,9 +8,13 @@ import json
 import os
 import sys
 
+# Taken now: a test may empty the environment, or put something else in the place of open().
+_OUT = os.environ.get("SLRA_OUTCOMES", "")
+_OPEN = open
+
 
 def _write(**what):
-    with open(os.environ["SLRA_OUTCOMES"], "a", encoding="utf-8") as out:
+    with _OPEN(_OUT, "a", encoding="utf-8") as out:
         out.write(json.dumps(what) + "\n")
 
 
@@ -19,6 +23,10 @@ def _message(report):
     text = str(crash.message if crash is not None else report.longrepr or "").strip()
     lines = [line for line in text.splitlines() if line.strip()] or [""]
     return (lines[0] if crash is not None else lines[-1]).strip()[:500]
+
+
+def pytest_runtest_logstart(nodeid, location):
+    _write(start=nodeid)
 
 
 def pytest_runtest_logreport(report):

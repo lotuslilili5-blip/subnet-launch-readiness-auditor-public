@@ -19,7 +19,7 @@ over to bittensor 11.3:
 +from my_subnet import bittensor_v10 as bt
 ```
 
-- **The same answers.** 3,800 comparisons with bittensor 10.5.0 on the official
+- **The same answers.** 3,801 comparisons with bittensor 10.5.0 on the official
   local chain: reads, every metagraph field, weights, transfers and registrations to
   the last unit of money, signed messages and a whole subnet. Nothing differs but the
   11 known cases that the [report](demo-reports/chain-proof.md) explains
@@ -38,11 +38,11 @@ Measured on nine public subnet repositories at pinned commits
 | Nine repositories | Keep the code: `--adapter` | To the API of 11: `--scaffold` |
 |---|---:|---:|
 | Places that bittensor 11 breaks (`migrate scan`) | 2,292 | 2,292 |
-| Settled by the command | 2,227 of 2,292 (97.2%) | 1,706 of 2,292 (74.4%) |
-| Left as tasks for a person or an AI coding tool | 65 | 641 |
+| Settled by the command | 2,230 of 2,292 (97.3%) | 1,706 of 2,292 (74.4%) |
+| Left as tasks for a person or an AI coding tool | 62 | 641 |
 | New findings / changed files that no longer compile | 0 / 0 | 0 / 0 |
 
-With the adapter, 237 lines in 183 files changed: imports, requirements and, in
+With the adapter, 241 lines in 185 files changed: imports, requirements and, in
 tests, the paths that they patch. On the other way, 1,705 of the 1,706 rewrites are `bt.logging`
 calls moved to Python's `logging`, and the signed network layer is generated.
 
@@ -122,8 +122,8 @@ and [`docs/migration.md`](docs/migration.md) describes every command.
 
 | What | Result |
 |---|---|
-| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,800 comparisons: 3,773 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
-| The main network, read only: subnet 1 at block 9,798,889 (2026-12-25), blocking and async client | 1,242 questions, the same answers, 5 of them with a known difference; all 244 metagraph fields the same with each client |
+| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,801 comparisons: 3,774 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
+| The main network, read only: subnet 1 at block 9,799,807 (2026-12-25), blocking and async client | 1,242 questions, the same answers, 5 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
 | [Rehearsal](examples/rehearsal): the example subnet's own tests, before and after | the same 7 pass, among them real requests between a miner and a validator; without the migration all 7 fail on 11.3 |
 | The adapter on Python 3.10, 3.11, 3.12, 3.13 and 3.14: the questions that need no chain | the same answers on each |
@@ -134,7 +134,7 @@ and [`docs/migration.md`](docs/migration.md) describes every command.
 [CI](.github/workflows/chain-proof.yml) repeats the chain proof whenever the adapter
 changes and every week, with 11.3.16 and with the newest release of 11.3, because
 `pip` installs that one, and asks the main network again with 11.3.16. On 2026-12-25 that
-was 11.3.17: 3,801 comparisons, 0 different.
+was 11.3.17: 3,802 comparisons, 0 different.
 
 Most of the adapter is bittensor 10.5.0's own code.
 `python3 tools/adapter/build.py WHEEL --check` makes it again from the official
@@ -228,7 +228,7 @@ says what was wrong and what the audit still cannot tell.
 |---|---|
 | Relevance | bittensor 11 breaks every subnet written for 10; [what a scan finds](demo-reports/real-subnets.md) in nine public ones |
 | Practical value | [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
-| Technical execution | [3,800 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
+| Technical execution | [3,801 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
 | Originality | an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
 | Developer experience | one line to install, a dry run by default, a [web page](web/README.md) with nothing to install, reports that name file and line |
 | Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), JSON for the rest; no dependency but Python |

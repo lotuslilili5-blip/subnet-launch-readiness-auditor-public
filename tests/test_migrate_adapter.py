@@ -621,6 +621,67 @@ out["replaced"] = [bt.Subtensor is mock.Subtensor, bt.logging.info is mock.loggi
         self.assertEqual(out["missing"], [False, False, False])
         self.assertEqual(out["replaced"], [True, True])
 
+    def test_a_stand_in_counts_as_long_as_it_is_there(self) -> None:
+        """Tests of real subnets replace bittensor after the adapter was imported, and put it back."""
+        out = self.run_with_stub("""
+import types
+from unittest.mock import MagicMock
+real = bt.Subtensor
+key = bt.Keypair
+sys.modules["bittensor"] = fake = types.ModuleType("bittensor")
+fake.Subtensor, fake.__version__ = "fake", "10.3.0"
+import bittensor_v10
+from bittensor_v10 import Subtensor
+out["names"] = [Subtensor, hasattr(bt, "subtensor"), bt.__version__, bittensor_v10 is bt, bt.Keypair is key]
+out["missing"] = [hasattr(bt, "Balance"), hasattr(bt, "logging"), hasattr(bt, "nothing")]
+bt.wallet = "set"
+out["set"] = [fake.wallet, "wallet" in vars(bt)]
+del bt.wallet
+out["deleted"] = hasattr(fake, "wallet")
+sys.modules["bittensor"] = mock = MagicMock()
+out["mock"] = bt.Balance is mock.Balance
+sys.modules["bittensor"] = None
+out["none"] = bt.Subtensor is real
+del sys.modules["bittensor"]
+out["gone"] = bt.Subtensor is real
+import bittensor as again
+out["again"] = [again is bittensor, bt.Subtensor is real]
+sys.modules["bittensor"] = bittensor
+out["back"] = [bt.Subtensor is real, bt.__version__ == bittensor.__version__]
+""")
+        self.assertEqual(out["names"], ["fake", False, "10.3.0", True, True])
+        self.assertEqual(out["missing"], [False, False, False])
+        self.assertEqual((out["set"], out["deleted"]), (["set", False], False))
+        self.assertEqual([out["mock"], out["none"], out["gone"]], [True, True, True])
+        self.assertEqual((out["again"], out["back"]), ([False, True], [True, True]))
+
+    def test_loaded_first_while_a_stand_in_is_there(self) -> None:
+        """What one test puts there must not decide what the adapter is for the tests after it."""
+        out = self.run_with_stub("""
+import types
+for name in [name for name in sys.modules if name.startswith(("bittensor", "_slra"))]:
+    del sys.modules[name]
+sys.modules["bittensor"] = fake = types.ModuleType("bittensor")
+fake.Subtensor = "fake"
+import bittensor_v10 as bt
+out["first"] = [bt.Subtensor, sys.modules["bittensor"] is fake, hasattr(bt, "Balance")]
+del sys.modules["bittensor"]
+out["then"] = [bt.Subtensor("ws://node").tempo(2), str(bt.Balance.from_tao(1).rao)]
+""")
+        self.assertEqual(out["first"], ["fake", True, False])
+        self.assertEqual(out["then"], [360, "1000000000"])
+
+    def test_a_client_that_was_never_set_up_can_be_closed(self) -> None:
+        out = self.run_with_stub("""
+class Raw:
+    async def close(self): out["closed"] = True
+client = bt.AsyncSubtensor.__new__(bt.AsyncSubtensor)
+client.substrate = Raw()
+asyncio.run(client.close())
+bt.Subtensor.__new__(bt.Subtensor).close()
+""")
+        self.assertTrue(out["closed"])
+
     def test_under_bittensor_10_a_patched_name_is_seen(self) -> None:
         out = self.run_alone("""
 sdk = types.ModuleType("bittensor"); sdk.__path__ = []; sdk.__version__ = "10.5.0"

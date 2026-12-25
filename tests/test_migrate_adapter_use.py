@@ -452,6 +452,11 @@ sys.modules["bittensor"] = saved
         self.assertIn("Subtensor", result.notes[0].message)
         self.assertEqual(result.exit_code, 1)
 
+    def test_a_test_that_asks_for_the_installed_sdk(self) -> None:
+        result = scan(flat("", **{"test_a.py": 'import pytest\nbt = pytest.importorskip("bittensor", reason="x")\n'}))
+        self.assertEqual([(note.kind, note.line) for note in result.notes], [("installed-sdk", 2)])
+        self.assertIn(adapter.CORE, result.notes[0].message)
+
     def test_other_ways_to_put_a_stand_in_in_place(self) -> None:
         for line in (
             "sys.modules['bittensor'] = None",

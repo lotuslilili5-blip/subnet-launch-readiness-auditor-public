@@ -378,6 +378,8 @@ def _run(
         raise AuditError(f"{Path(words[0]).name} did not finish in {timeout:g} s") from error
     if done.returncode:
         last = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+        if last and "ResolutionImpossible" in last[-1]:  # pip names the packages further up
+            last = [line for line in last if "Cannot install" in line] or last
         raise AuditError(
             last[-1] if last else f"{Path(words[0]).name} ended with exit code {done.returncode}"
         )

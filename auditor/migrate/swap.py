@@ -39,7 +39,7 @@ _PACKAGES = (*_SDK, "async_substrate_interface")
 _MENTIONS = re.compile(r"\b(?:bittensor|bittensor_wallet|async_substrate_interface)\b")
 _FROM = re.compile(r"from(?:\s|\\)+([\w.]+(?:(?:\s|\\)*\.(?:\s|\\)*\w+)*)")
 _REST = re.compile(r"[ \t\f]*(?:#[^\r\n]*)?(?:\r\n|\r|\n)?\Z")
-_PATH = re.compile(r"""([rRuU]?(["']))bittensor(\.[\w.]+\2)\Z""")  # in one piece
+_PATH = re.compile(r"""[rRuU]?(["'])bittensor(?:_wallet)?\.[\w.]+\1""")  # in one piece
 _WIDTH = 100
 
 
@@ -105,7 +105,10 @@ def swap_imports(
     if reason:
         return Swap(left, reason)
     tree = _parse(source.text)
-    paths = {path: called + path.removeprefix("bittensor") for path in _replaced(tree)} if called else {}
+    paths = {}
+    for path in _replaced(sdk, tree) if called else ():
+        own = path.startswith("bittensor_wallet.")
+        paths[path] = f"{called}.{carried(sdk, path)}" if own else called + path.removeprefix("bittensor")
     try:
         edits, changes = [], ()
         if home is not None:
@@ -202,9 +205,11 @@ def _sdk_imports(sdk: Sdk, tree: ast.Module) -> list[_Statement]:
         taken, direct, kept = [], [], []
         for alias, path, local in wanted:
             whole = isinstance(node, ast.Import) and not alias.asname and path.partition(".")[0] in _SDK
+            whole = whole or bool(alias.asname) and _replaces_in(sdk, tree, node, path, local)
             name = "" if whole else carried(sdk, path)
             if (
                 name == ""
+                and path in ("bittensor_wallet", "bittensor_wallet.bittensor_wallet")
                 and path.startswith("bittensor_wallet")
                 and not _reads_only_carried(sdk, tree, local)
             ):
@@ -223,17 +228,19 @@ def _sdk_imports(sdk: Sdk, tree: ast.Module) -> list[_Statement]:
     return sorted(found, key=lambda one: (one.node.lineno, one.node.col_offset))
 
 
-def _replaced(tree: ast.Module) -> list[str]:
+def _replaced(sdk: Sdk, tree: ast.Module) -> list[str]:
     """The paths at which the file replaces what the adapter has too: ``patch("bittensor.logging.info")``.
 
     Only names of `bittensor` itself: code sees nothing of a change in one of its modules
-    when it took the name from another.
+    when it took the name from another. What bittensor_wallet has is not installed with 11.
     """
     found = []
     for node in _paths(tree):
         parts = node.value.split(".")
         first = adapter.resolve(parts[1:2]) if parts[0] == "bittensor" and len(parts) > 1 else None
         if first is not None and first.kind != "module" and adapter.resolve(parts[1:]) is not None:
+            found.append(node.value)
+        elif parts[0] == "bittensor_wallet" and carried(sdk, node.value):
             found.append(node.value)
     return found
 
@@ -257,6 +264,25 @@ def _elsewhere(sdk: Sdk, path: str, local: str) -> str:
     if symbol.target.partition(".")[0] not in {*sys.stdlib_module_names, *V10_ONLY_PACKAGES, *_BROUGHT}:
         return ""
     return f"from {module} import {_aliased(name, local)}" if module else f"import {_aliased(name, local)}"
+
+
+def _replaces_in(sdk: Sdk, tree: ast.Module, node: ast.AST, path: str, local: str) -> bool:
+    """Whether ``import bittensor_wallet.wallet as local`` serves only for names that the adapter has.
+
+    A test replaces one in it: ``monkeypatch.setattr(local, "Wallet", fake)``.
+    """
+    if not isinstance(node, ast.Import) or not path.startswith("bittensor_wallet."):
+        return False
+    names = {one for one in ast.walk(tree) if isinstance(one, ast.Name) and one.id == local}
+    good = set()
+    for one in ast.walk(tree):
+        if isinstance(one, ast.Attribute) and carried(sdk, f"{path}.{one.attr}"):
+            good.add(one.value)
+        elif isinstance(one, ast.Call) and len(one.args) > 1 and isinstance(one.args[1], ast.Constant):
+            func = getattr(one.func, "attr", "") or getattr(one.func, "id", "")
+            if func in (*_REPLACERS, "object") and carried(sdk, f"{path}.{one.args[1].value}"):
+                good.add(one.args[0])
+    return bool(names) and names <= good
 
 
 def _reads_only_carried(sdk: Sdk, tree: ast.Module, local: str) -> bool:
@@ -381,10 +407,9 @@ def _rename(source: Source, tree: ast.Module, paths: dict[str, str]) -> list[Edi
     for node in _paths(tree) if paths else ():
         start = source.offset(node.lineno, node.col_offset)
         end = source.offset(node.end_lineno or node.lineno, node.end_col_offset or 0)
-        written = _PATH.match(source.text[start:end])
-        if node.value in paths and written is not None:
-            called = paths[node.value].removesuffix(node.value.removeprefix("bittensor"))
-            edits.append(Edit(start, end, written.group(1) + called + written.group(3)))
+        written = source.text[start:end]
+        if node.value in paths and _PATH.fullmatch(written):
+            edits.append(Edit(start, end, written.replace(node.value, paths[node.value])))
     return sorted(edits, key=lambda edit: edit.start)
 
 

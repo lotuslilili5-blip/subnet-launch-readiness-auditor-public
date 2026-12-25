@@ -66,7 +66,6 @@ from typing import (
 )
 from urllib.parse import urlparse
 
-import bittensor as _sdk
 import yaml
 
 if TYPE_CHECKING:
@@ -82,8 +81,30 @@ except ImportError:
 
     np = _NoNumpy()
 
+
+def _load(name: str) -> ModuleType:
+    """A module of the installed `bittensor`, also while a test has put something else in its place."""
+    there = sys.modules.get("bittensor")
+    if name in sys.modules and (name != "bittensor" or getattr(there, "__spec__", None) is not None):
+        return sys.modules[name]
+    if there is None or getattr(there, "__spec__", None) is not None:
+        return importlib.import_module(name)
+    del sys.modules["bittensor"]
+    if name != "bittensor":
+        sys.modules["bittensor"] = _sdk
+    try:
+        return importlib.import_module(name)
+    except ImportError:  # it is not installed at all
+        if name == "bittensor":
+            return there
+        raise
+    finally:
+        sys.modules["bittensor"] = there
+
+
+_sdk = _load("bittensor")
 __version__ = getattr(_sdk, "__version__", "")
-# A stand-in that a test puts in the SDK's place has no such number: it is used like bittensor 10, name by name.
+# Without the SDK only a test's stand-in is there. It has no such number: it is used like bittensor 10, name by name.
 _NUMBER = str(__version__).partition(".")[0]
 _ON_V10 = not _NUMBER.isdecimal() or int(_NUMBER) < 11
 if not _ON_V10:  # the encryption of commit-reveal; bittensor 10 took it from bittensor_drand

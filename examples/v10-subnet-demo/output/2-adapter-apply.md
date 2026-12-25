@@ -10,7 +10,7 @@
 
 `bittensor_v10.py` becomes part of this repository. It keeps bittensor 10's names, arguments and results, on bittensor 10 and on 11.3, so the code that uses them stays as it is.
 
-- `reverse_subnet/bittensor_v10.py`: new, 10,123 lines, SHA-256 `7b60556032f9167a9b36e0e054ca182c5170dc92ea531e053a1d5fd3fcc1d4a3`
+- `reverse_subnet/bittensor_v10.py`: new, 10,188 lines, SHA-256 `2630d07a8e1af559e787537307523237c00943c0d5fb2e42c562547537611931`
 - `reverse_subnet/bittensor_v10_net.py`: new, 1,812 lines, SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`
 
 An image or a package that lists its files one by one has to list these too.

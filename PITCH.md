@@ -44,13 +44,13 @@ and a server for AI coding tools.
 
 ## Proof
 
-- **Same answers.** 3,800 comparisons between bittensor 10.5.0 and the adapter on
+- **Same answers.** 3,801 comparisons between bittensor 10.5.0 and the adapter on
   11.3 on the official local chain: reads, every metagraph field, weights, payments,
   signed messages and a subnet with old and new neurons. None differs
   but for 11 known cases, each explained in the report. On the main network 1,242
   questions about one subnet gave the same answers, but for 5 known cases.
 - **Real code.** On nine public subnet repositories at pinned commits the adapter
-  settled 2,227 of 2,292 (97.2%) findings and changed 237 lines: imports,
+  settled 2,230 of 2,292 (97.3%) findings and changed 241 lines: imports,
   requirements and the paths that tests patch. The way to bittensor 11's own API
   settled 1,706 of 2,292 (74.4%); 1,705 of the 1,706 are logging calls. Neither
   added a finding or a file that no longer compiles.
@@ -92,5 +92,5 @@ and a server for AI coding tools.
   makes. They raise an error that names bittensor 11's call.
 - Writes were compared on a local chain only, the main network was only read, and
   no migrated subnet but the example has run.
-- The adapter is a bridge of about 11,900 lines, most of them bittensor 10.5.0's
+- The adapter is a bridge of about 12,000 lines, most of them bittensor 10.5.0's
   own code.

@@ -6,7 +6,7 @@
 #:names bittensor_wallet Keypair Keyfile Wallet
 def _sdk_name(module: str, name: str) -> Any:
     """A name of bittensor 11, looked up when it is needed."""
-    return getattr(importlib.import_module(module), name)
+    return getattr(_load(module), name)
 
 
 def _message_bytes(data: Any, action: str) -> bytes:

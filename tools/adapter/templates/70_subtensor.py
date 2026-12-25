@@ -376,7 +376,8 @@ class Subtensor(SubtensorMixin, _SubtensorRecipes):
             logging.info(f"Connected to {self.network} network and {self.chain_endpoint}.")
 
     def close(self) -> None:
-        for connection in (self._chain, self._substrate, self._native):
+        for name in ("_chain", "_substrate", "_native"):  # a test may build one without __init__
+            connection = getattr(self, name, None)
             if connection is not None:
                 connection.close()
 
@@ -441,7 +442,8 @@ class AsyncSubtensor(SubtensorMixin, _SubtensorRecipes):
         return self
 
     async def close(self) -> None:
-        for connection in (self._chain, self._substrate, self._native):
+        for name in ("_chain", "_substrate", "_native"):  # a test may build one without __init__
+            connection = getattr(self, name, None)
             if connection is not None:
                 await connection.close()
 

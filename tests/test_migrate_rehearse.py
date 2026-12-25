@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import types
@@ -15,6 +16,7 @@ from unittest import mock
 
 from auditor.__main__ import main
 from auditor.migrate import rehearse, rehearse_plugin
+from auditor.migrate.prove import _run
 from auditor.migrate.rehearse import rehearse_repo
 from auditor.model import AuditError
 
@@ -22,7 +24,7 @@ STAND_IN = """#!{python}
 import json, os, sys, time
 args, about = sys.argv[1:], json.loads({about!r})
 def files():
-    return sorted(os.path.join(at, name) for at, _, names in os.walk(".") for name in names)
+    return sorted(os.path.join(at, name) for at, _, names in os.walk(".") for name in names if ".git" not in at)
 with open(about["log"], "a") as log:
     json.dump([args, dict(os.environ), files(), os.getcwd()], log)
     log.write("\\n")
@@ -34,6 +36,7 @@ turn = sum('"pytest", "-p"' in line for line in open(about["log"])) - 1
 run = runs[min(turn, len(runs) - 1)]
 open("made-by-a-test", "w").close()
 with open(os.environ["SLRA_OUTCOMES"], "w") as out:
+    out.write(json.dumps({{"start": "a::last"}}) + "\\n")
     for test, outcome in run["tests"].items():
         said = "" if outcome == "passed" else about["says"].replace("HERE", os.getcwd())
         out.write(json.dumps({{"test": test, "outcome": outcome, "message": said}}) + "\\n")
@@ -159,6 +162,18 @@ class CompareTests(RehearseCase):
         slow = self.rehearse([run(tests)], [run(tests, end=None, sleeps=30)], timeout=2)
         self.assertEqual((slow.exit_code, slow.verdict), (1, "NOT FINISHED"))
         self.assertIn("2 s", slow.to_markdown())
+        self.assertIn("in `a::last`", slow.to_markdown())
+
+    def test_names_with_a_random_part(self) -> None:
+        """pytest makes a name from the values, and a uuid is another one in each run."""
+        one, two = "7c01da3f-186c-4e58-b9f9-173867e92e93", "4abeac4f-a955-46ca-97d8-0157e52b7d6e"
+        same = self.rehearse([run({f"a::x[{one}]": "passed"})], [run({f"a::x[{two}]": "passed"})])
+        self.assertEqual((same.verdict, [test.name for test in same.tests]), ("SAME", ["a::x[<uuid>]"]))
+        fails = self.rehearse([run({f"a::x[{one}]": "passed"})], [run({f"a::x[{two}]": "failed"})])
+        self.assertEqual((fails.verdict, len(fails.broken)), ("DIFFERENT", 1))
+        self.assertEqual(len(self.calls("11.3.16")), 2)  # no second try: the name is never the same
+        fixed = self.rehearse([run({f"a::x[{one}]": "passed"})], [run({f"a::x[{one}]": "passed"})])
+        self.assertEqual([test.name for test in fixed.tests], [f"a::x[{one}]"])
 
     def test_no_tests_and_wrong_options_are_errors(self) -> None:
         self.stand_in("10.5.0", [])  # skips on Windows, which a subtest would hide
@@ -183,6 +198,20 @@ class CopyTests(RehearseCase):
         self.assertEqual(old[2], ["./net/__init__.py", "./net/chain.py", "./requirements.txt"])
         self.assertEqual(sorted({*new[2]} - {*old[2]}), ["./net/bittensor_v10.py"])
         self.assertFalse(Path(old[3]).exists())  # the copies are gone afterwards
+
+    def test_the_copies_have_a_new_history(self) -> None:
+        """Some tests read .git/HEAD or ask git. The repository's own history may hold a token, so it is not copied."""
+        self.write(".git/config", "[remote]")
+        kept = self.root / "kept"
+        self.rehearse([run(self.TESTS)], [run(self.TESTS)], keep=kept)
+        for side in ("before", "after"):
+            git = ["git", "-C", str(kept / side)]
+            said = subprocess.run([*git, "log", "--format=%an %s"], capture_output=True, text=True)
+            self.assertEqual(said.stdout, "rehearsal The code as it is tested\n")
+            self.assertTrue((kept / side / ".git" / "HEAD").is_file())
+            self.assertNotIn("[remote]", (kept / side / ".git" / "config").read_text())
+        with mock.patch("auditor.migrate.rehearse.shutil.which", return_value=None):
+            self.assertEqual(self.rehearse([run(self.TESTS)], [run(self.TESTS)]).verdict, "SAME")
 
     def test_the_tests_see_no_settings_of_the_user(self) -> None:
         with mock.patch.dict(os.environ, {"MY_API_KEY": "not for tests", "WANTED": "yes"}):
@@ -214,6 +243,24 @@ class CopyTests(RehearseCase):
 
 
 class EnvironmentTests(RehearseCase):
+    def test_bittensor_11_is_asked_for_although_places_are_left(self) -> None:
+        """`apply` moves the pin last; with the old one in the copy, pip could not install 11 at all."""
+        self.write("net/left.py", "from bittensor.core.chain_data import NoSuchThing\n")
+        test = [run({"a::x": "passed"})]
+        result = self.rehearse(test, test, keep=self.root / "kept")
+        self.assertEqual(result.left, 1)
+        self.assertIn("bittensor>=11.3", (self.root / "kept/after/requirements.txt").read_text())
+        self.assertEqual((self.repo / "requirements.txt").read_text(), "bittensor==10.5.0\n")
+
+    def test_a_conflict_is_named(self) -> None:
+        says = (
+            "ERROR: Cannot install bittensor<11.4 and sdk==1.0 because these package versions have conflicts.\n"
+            "ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/\n"
+        )
+        code = f"import sys; sys.stderr.write({says!r}); sys.exit(1)"
+        with self.assertRaisesRegex(AuditError, "Cannot install bittensor<11.4 and sdk==1.0"):
+            _run([sys.executable, "-c", code], timeout=60)
+
     def test_wrong_interpreters(self) -> None:
         good = [run({"a::x": "passed"})]
         with self.assertRaisesRegex(AuditError, "has bittensor 11.3.16"):
@@ -273,11 +320,14 @@ class PluginTests(unittest.TestCase):
     def outcome(self, *reports: types.SimpleNamespace) -> dict:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp, "out")
-            with mock.patch.dict(os.environ, {"SLRA_OUTCOMES": str(out)}):
+            with mock.patch.object(rehearse_plugin, "_OUT", str(out)):
+                with mock.patch("builtins.open", side_effect=OSError("disk gone")):  # as a test may do
+                    rehearse_plugin.pytest_runtest_logstart("t::x", ())
                 for report in reports:
                     rehearse_plugin.pytest_runtest_logreport(report)
                 rehearse_plugin.pytest_sessionfinish(types.SimpleNamespace(config=object()), 1)
             tests, _, ended = rehearse.read_outcomes(out)
+            self.assertEqual(rehearse._last_started(out), "t::x")
         self.assertEqual(ended, 1)
         return tests
 

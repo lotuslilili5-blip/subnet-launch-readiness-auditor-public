@@ -33,6 +33,8 @@ from .notes import (
     RUN_TIME,
     RUN_TIME_CHANGE_MESSAGE,
     RUN_TIME_MESSAGE,
+    SDK_ASKED,
+    SDK_ASKED_MESSAGE,
     STAND_IN,
     STAND_IN_MESSAGE,
     VERSION_KEY,
@@ -1715,6 +1717,9 @@ class _FileScan:
                 "U-DYNAMIC", call, f"{name}({first.value!r}) imports bittensor at run time.",
                 RULES["U-DYNAMIC"].suggestion,
             )
+        elif name == "importorskip" and isinstance(first, ast.Constant) and first.value == PACKAGE:
+            if where := self._adapter_file():
+                self.notes.append(Note(SDK_ASKED, self.rel, call.lineno, SDK_ASKED_MESSAGE.format(where=where)))
         elif name in _REPLACERS and isinstance(first, ast.Constant) and isinstance(first.value, str):
             self._check_replaced(call, name, first.value)
 

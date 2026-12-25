@@ -118,7 +118,7 @@ subnet-auditor migrate apply path/to/subnet --adapter            # dry run: prin
 subnet-auditor migrate apply path/to/subnet --adapter --write    # needs a clean git work tree
 ```
 
-The adapter is `bittensor_v10.py` (10,123 lines) and, for code that uses Axon, Dendrite or
+The adapter is `bittensor_v10.py` (10,188 lines) and, for code that uses Axon, Dendrite or
 Synapse, `bittensor_v10_net.py` (1,812 lines). It carries bittensor 10.5.0's names,
 arguments and results over to bittensor 11.3: `Subtensor` and `AsyncSubtensor`,
 `Metagraph`, `Wallet` and `Keypair`, `Balance`, `Config`, `logging`, the weight helpers,
@@ -127,7 +127,7 @@ the exceptions, and the messaging between miners and validators. Paths work too:
 the adapter. With bittensor 10 installed, every name in it is the installed SDK's own.
 
 **What changes in your files.** Import lines. In a test, also the paths at which it replaces a
-name of bittensor: `patch("bittensor.logging.info")` becomes
+name of bittensor or of `bittensor_wallet`: `patch("bittensor.logging.info")` becomes
 `patch("template.bittensor_v10.logging.info")`, where all code that the test loads takes the
 adapter. Nothing else. Each changed file is compiled and scanned again; it stays as it was, with
 the reason in the report, unless nothing but that differs, every name is bound where it was
@@ -142,7 +142,8 @@ its importers can import, how a text of the repository starts it. The report say
 file which evidence it was. Files that nothing settles are left alone and listed; a
 repository with several separate programs gets one copy for each. In one program all copies are
 one module, as `bittensor` is one: an object from one is an instance of the other's, and what a
-test replaces in one is replaced in all.
+test replaces in one is replaced in all. While a test has something else in the place of `bittensor` in
+`sys.modules`, the adapter gives out the names of that, as `import bittensor` would.
 
 **Code that is written for 11 already.** A file that uses what only bittensor 11 has stays as it
 is. If other lines in it are for 10, they stay in the list of findings, each with what to write
@@ -470,7 +471,7 @@ subnet-auditor migrate rehearse path/to/subnet -- tests/unit -k "not gpu" # what
 own; it takes no URL. It makes two copies, migrates the second one with `apply --adapter`, gives each an environment of its own,
 runs pytest in both and compares the two runs test by test.
 
-- **Before you trust it with a repository:** it is no sandbox. The copies have no `.git`, no `.env` file and no virtual environment. The tests see an empty
+- **Before you trust it with a repository:** it is no sandbox. The copies have a new git history of one commit instead of yours, no `.env` file and no virtual environment. The tests see an empty
   home folder, so no wallet, and none of your environment variables but the ones that you name with `--env NAME`. They can use the network. pip runs with your
   own settings.
 - **What is installed:** the `requirements*.txt` files at the top (with `dev` and `test`), the project itself if it is a package, with its test extras, pytest, and
@@ -478,6 +479,7 @@ runs pytest in both and compares the two runs test by test.
   `--v11-python` name interpreters that have everything already.
 - **What counts:** a test that passed before and does not pass after. It runs a second time, alone, and is listed apart if it passes then. A test that failed before
   too says nothing about the migration and is listed as such. If the tests never load bittensor, the result is "nothing shown", not a pass.
+  If a run hangs or breaks off, the report names the test in which it did.
 - `--keep DIR` keeps the copies and the environments, to look into a failure. `--timeout` ends a run that hangs.
 - Exit `0`: every test that passed before passes after. `1`: one does not, a run did not finish, or nothing was shown. `3`: a tool or input error.
 

@@ -18,7 +18,7 @@ import tempfile
 import tomllib
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..model import AuditError
@@ -41,6 +41,7 @@ _LEFT_OUT = frozenset(
 _SETTINGS = re.compile(r"\.env(?!\.(example|sample|template|dist)$)(\..+)?$")
 _REQUIREMENTS = re.compile(r"((dev|tests?)[-_])?requirements([-_.](dev|tests?|ci))?\.txt")
 _EXTRAS = ("dev", "test", "tests", "testing")
+_UUID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b")
 _AGAIN = 200  # more tests than this do not get a second try
 _SHOWN = 50
 
@@ -240,21 +241,26 @@ def rehearse_repo(
         _copy(target, after)
         changed, left = None, 0
         if baseline is None:
-            applied = apply_repo(after, adapter=True, write=True, force=True)
+            applied = apply_repo(after, adapter=True, write=True, force=True, pins_now=True)
             copies = applied.adapter.copies if applied.adapter is not None else ()
             changed, left = len(applied.changed) + len(copies), len(applied.remaining)
         with ThreadPoolExecutor(2) as pool:
             one = pool.submit(_side, before, "<11", v10_python, python, install)
             two = pool.submit(_side, after, DEP_SPEC, v11_python, python, install)
             sides = [(before, *one.result()), (after, *two.result())]
+        for folder in (before, after):
+            _new_history(folder)
         given = {name: os.environ[name] for name in (*_ENVIRONMENT, *env) if name in os.environ}
         runs = []
         for folder, interpreter, sdk, version in sides:  # one after the other: tests may want the same port
             _say(f"Running the tests with bittensor {sdk} ...")
             runs.append(_tests(folder, interpreter, sdk, version, tests, given, timeout))
+        runs = _same_names(*runs)
         result = Rehearsal(str(target), runs[0], runs[1], (), changed, left)
         if result.verdict == "DIFFERENT" and len(result.broken) <= _AGAIN:
-            names = [test.name for test in result.broken if test.after != NOT_RUN]
+            names = [
+                test.name for test in result.broken if test.after != NOT_RUN and "<uuid>" not in test.name
+            ]
             if names:
                 _say(f"Running {_count(len(names), 'test')} again ...")
                 again = _tests(*sides[1], names, given, timeout, strict=False).outcomes
@@ -273,6 +279,28 @@ def _copy(source: Path, to: Path) -> None:
     except shutil.Error as error:
         path, _, why = error.args[0][0]
         raise AuditError(f"cannot copy {path}: {why}") from error
+
+
+def _new_history(folder: Path) -> None:
+    """Give a copy a git history of one commit: tests may read .git/HEAD. Its own may hold a token and is not copied."""
+    git = shutil.which("git")
+    if git is None:
+        return
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env |= {
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }  # no hook and no filter of the user's
+    who = ["-c", "user.name=rehearsal", "-c", "user.email=rehearsal@localhost", "-c", "gc.auto=0"]
+    try:
+        for words in (
+            ["init", "--quiet"],
+            ["add", "--all"],
+            [*who, "commit", "--quiet", "--allow-empty", "--message", "The code as it is tested"],
+        ):
+            _run([git, *words], timeout=300, env=env, cwd=folder)
+    except AuditError as error:
+        _say(f"The copy {folder.name} has no git history: {error}")
 
 
 # --------------------------------------------------------------------------
@@ -364,8 +392,10 @@ def _tests(
         ]
         said, stopped = _watched([str(word) for word in command], root, env, timeout, Path(tmp, "said"))
         found, loaded, end = read_outcomes(out)
-    if stopped is None and end is None:
-        stopped = "the run broke off"
+        if stopped is None and end is None:
+            stopped = "the run broke off"
+        if stopped is not None and (last := _last_started(out)):
+            stopped += f" in `{safe_snippet(last, 300)}`"
     if strict and stopped is None and end not in (0, 1):
         why = "found no test" if end == 5 else "could not run the tests"
         last = " / ".join(line.strip() for line in said.splitlines()[-3:] if line.strip())
@@ -396,6 +426,28 @@ def read_outcomes(path: Path) -> tuple[Outcomes, list[dict], int | None]:
         elif "end" in what:
             end = what["end"]
     return outcomes, loaded, end
+
+
+def _same_names(before: Run, after: Run) -> tuple[Run, Run]:
+    """Both runs, with one name for a test whose name has a new uuid in it each time."""
+    sides = [{}, {}]
+    for own, other, names in ((before, after, sides[0]), (after, before, sides[1])):
+        for name in own.outcomes.keys() - other.outcomes.keys():
+            if (plain := _UUID.sub("<uuid>", name)) != name:
+                names.setdefault(plain, []).append(name)
+    shared = [plain for plain in sides[0].keys() & sides[1].keys() if all(len(s[plain]) == 1 for s in sides)]
+    new = [{names[plain][0]: plain for plain in shared} for names in sides]
+    return tuple(
+        replace(run, outcomes={names.get(name, name): how for name, how in run.outcomes.items()})
+        for run, names in zip((before, after), new)
+    )
+
+
+def _last_started(path: Path) -> str:
+    """The test in which a run without an end stopped."""
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    lines = [line for line in text.splitlines() if line.startswith('{"start"') and line.endswith("}")]
+    return json.loads(lines[-1])["start"] if lines else ""
 
 
 def _watched(

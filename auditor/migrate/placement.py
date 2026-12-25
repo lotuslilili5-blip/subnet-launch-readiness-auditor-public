@@ -172,6 +172,7 @@ class Planner:
         self.shown: dict[str, dict[_Key, str]] = {}
         self.proven: dict[str, _Choice] = {}
         self.ways: dict[str, list[_Way]] = {}
+        self.aside: dict[str, list[_Way]] = {}  # how tests load what other files load as well
         self.beside: dict[str, list[str]] = defaultdict(list)  # folder -> its files
         self.mentions: dict[str, list[str]] = defaultdict(
             list
@@ -228,6 +229,15 @@ class Planner:
                 if one is not None:
                     end = node.end_lineno or node.lineno
                     found.imports.append(replace(one, line=node.lineno, end=end, strong=strong))
+        for node in ast.walk(tree) if "import_module" in text else ():
+            if isinstance(node, ast.Call) and len(node.args) == 1 and isinstance(node.args[0], ast.Constant):
+                func, name = node.func, node.args[0].value
+                if "import_module" in (getattr(func, "attr", ""), getattr(func, "id", "")):
+                    good = isinstance(name, str) and all(map(str.isidentifier, name.split(".")))
+                    if good and (one := self._absolute(found, name.split("."), ())) is not None:
+                        found.imports.append(
+                            replace(one, line=node.lineno, end=node.end_lineno or node.lineno)
+                        )
         return found
 
     def _relative(self, path: str, parts: list[str], names: tuple[str, ...], level: int) -> _Import | None:
@@ -254,6 +264,11 @@ class Planner:
             fits = {root: files for root, files in aside.items() if _shared_depth(root, file.folder) == near}
         if len(parts) == 1 and not self._is_ours(parts[0], names, fits):
             return None
+        if (
+            len(fits) > 1 and names
+        ):  # a package of that name that does not have what is imported is none of them
+            having = {root: files for root, files in fits.items() if self._has(root, parts, names)}
+            fits = having or fits
         if len(fits) != 1:
             if fits:
                 file.unclear.append(".".join(parts))
@@ -285,6 +300,21 @@ class Planner:
             if path in self.known
         ]
         return (*files, *inside) if regular or inside else ()
+
+    def _has(self, root: str, parts: list[str], names: tuple[str, ...]) -> bool:
+        """Whether ``from parts import names`` can find the names when ``root`` is on sys.path."""
+        base = posixpath.join(root, *parts)
+        own = self.repo.text(Path(f"{base}.py")) if f"{base}.py" in self.known else None
+        if own is None and f"{base}/__init__.py" in self.known:
+            own = self.repo.text(Path(f"{base}/__init__.py"))
+        words = set(_WORDS.findall(own or ""))
+        return "import *" in (own or "") or all(
+            name == "*"
+            or name in words
+            or f"{base}/{name}.py" in self.known
+            or f"{base}/{name}" in self.folders
+            for name in names
+        )
 
     def _is_ours(self, top: str, names: tuple[str, ...], fits: dict[str, tuple[str, ...]]) -> bool:
         """Whether ``import top`` means the repository's module and not an installed one of that name."""
@@ -455,6 +485,7 @@ class Planner:
                 one = way.one
                 first.setdefault((way.importer or way.because, one and one.root, one and one.anchor), way)
             self.ways[target] = list(first.values())
+            self.aside[target] = [way for way in ways if way.test and way not in real]
 
     def _started(self) -> dict[str, list[_Way]]:
         """How the texts of the repository start its files: ``python -m``, an entry point, or as a script."""
@@ -556,10 +587,14 @@ class Planner:
             conflict = f"{ways}: there is no place that all of them can import from"
         own = self._proven(path)
         settled = conflict or file.unclear
+        later = self._own(path, strong=False)
+        # Tests do not say where a script finds the module, but one that they can load as well is better.
+        apart = any(shared.keys().isdisjoint(way.homes) for way in self.aside[path])
         for found in (
             {**shared, **own} if own and self._trusted(path) else own,
+            later if shared and apart else {},
             shared,
-            self._own(path, strong=False),
+            later,
             {} if settled else self._beside(file),
             {} if settled else self._alone(file),
         ):

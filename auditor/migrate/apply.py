@@ -110,12 +110,12 @@ class ApplyResult:
 
 def apply_repo(
     path: Path, *, write: bool = False, force: bool = False, scaffold: bool = False, adapter: bool = False,
-    keep_pins: bool = False,
+    keep_pins: bool = False, pins_now: bool = False,
 ) -> ApplyResult:
     """Plan the tier-A rewrites of ``path``, or with ``adapter`` the change of its imports; ``write`` writes them.
 
     With ``scaffold`` the Synapse protocol gets its replacement too. With ``keep_pins`` no
-    dependency file changes.
+    dependency file changes; with ``pins_now`` they change although places are left (for a rehearsal).
     """
     if adapter and scaffold:
         raise AuditError(TOGETHER)
@@ -135,7 +135,7 @@ def apply_repo(
         left = [finding for finding in before.findings if _key(finding) not in done]
         follow_up = _follow_up(own_code(repo), plans)
     waiting = sum(finding.rule not in _AFTER_PIN for finding in left) + (len(use.problems) if use else 0)
-    held = KEPT if keep_pins else PIN_LAST.format(count=waiting) if waiting else ""
+    held = KEPT if keep_pins else PIN_LAST.format(count=waiting) if waiting and not pins_now else ""
     dependencies, by_hand = _plan_dependencies(repo, scans, before.dependencies, left, held)
     done = {_key(finding) for plan in dependencies for finding in plan.applied}
     remaining = tuple(finding for finding in left if _key(finding) not in done)

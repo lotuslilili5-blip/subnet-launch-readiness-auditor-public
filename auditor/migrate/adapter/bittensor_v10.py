@@ -98,7 +98,6 @@ from typing import (
 )
 from urllib.parse import urlparse
 
-import bittensor as _sdk
 import yaml
 
 if TYPE_CHECKING:
@@ -114,8 +113,32 @@ except ImportError:
 
     np = _NoNumpy()
 
+
+def _load(name: str) -> ModuleType:
+    """A module of the installed `bittensor`, also while a test has put something else in its place."""
+    there = sys.modules.get("bittensor")
+    if name in sys.modules and (
+        name != "bittensor" or getattr(there, "__spec__", None) is not None
+    ):
+        return sys.modules[name]
+    if there is None or getattr(there, "__spec__", None) is not None:
+        return importlib.import_module(name)
+    del sys.modules["bittensor"]
+    if name != "bittensor":
+        sys.modules["bittensor"] = _sdk
+    try:
+        return importlib.import_module(name)
+    except ImportError:  # it is not installed at all
+        if name == "bittensor":
+            return there
+        raise
+    finally:
+        sys.modules["bittensor"] = there
+
+
+_sdk = _load("bittensor")
 __version__ = getattr(_sdk, "__version__", "")
-# A stand-in that a test puts in the SDK's place has no such number: it is used like bittensor 10, name by name.
+# Without the SDK only a test's stand-in is there. It has no such number: it is used like bittensor 10, name by name.
 _NUMBER = str(__version__).partition(".")[0]
 _ON_V10 = not _NUMBER.isdecimal() or int(_NUMBER) < 11
 if not _ON_V10:  # the encryption of commit-reveal; bittensor 10 took it from bittensor_drand
@@ -2642,7 +2665,7 @@ logging = None if _ON_V10 or not _IS_FIRST else LoggingMachine(LoggingMachine.co
 
 def _sdk_name(module: str, name: str) -> Any:
     """A name of bittensor 11, looked up when it is needed."""
-    return getattr(importlib.import_module(module), name)
+    return getattr(_load(module), name)
 
 
 def _message_bytes(data: Any, action: str) -> bytes:
@@ -8140,7 +8163,8 @@ class Subtensor(SubtensorMixin, _SubtensorRecipes):
             logging.info(f"Connected to {self.network} network and {self.chain_endpoint}.")
 
     def close(self) -> None:
-        for connection in (self._chain, self._substrate, self._native):
+        for name in ("_chain", "_substrate", "_native"):  # a test may build one without __init__
+            connection = getattr(self, name, None)
             if connection is not None:
                 connection.close()
 
@@ -8206,7 +8230,8 @@ class AsyncSubtensor(SubtensorMixin, _SubtensorRecipes):
         return self
 
     async def close(self) -> None:
-        for connection in (self._chain, self._substrate, self._native):
+        for name in ("_chain", "_substrate", "_native"):  # a test may build one without __init__
+            connection = getattr(self, name, None)
             if connection is not None:
                 await connection.close()
 
@@ -10038,7 +10063,7 @@ def _net() -> ModuleType:
         name = f"{home}.bittensor_v10_net" if home else "bittensor_v10_net"
         if importlib.util.find_spec(name):
             try:
-                return importlib.import_module(name)
+                return _load(name)
             except ModuleNotFoundError as error:
                 raise ImportError(
                     f"{error}. Axon, Dendrite and Synapse need packages that bittensor 11 does not bring: "
@@ -10056,7 +10081,7 @@ def _find(name: str, inside: str = "bittensor") -> Any:
         sdk = sys.modules.get(
             "bittensor", _sdk
         )  # each time, as a test may replace it or a name in it
-        for here in (name, _OLD_NAMES.get(name, name)):
+        for here in (name, _OLD_NAMES.get(name, name)) if _stand_in() is None else (name,):
             if hasattr(sdk, here):
                 return getattr(sdk, here)
         name = _OLD_NAMES.get(name, name)
@@ -10111,6 +10136,44 @@ def __getattr__(name: str) -> Any:
         raise AttributeError(_missing(name, "bittensor")) from None
 
 
+def _stand_in() -> Any:
+    """What a test has put in the place of the installed `bittensor`, or None."""
+    now = sys.modules.get("bittensor")
+    if now is None or now is _sdk:
+        return None
+    file = getattr(_sdk, "__file__", None)  # the SDK itself, imported once more, has the same one
+    return None if file is not None and getattr(now, "__file__", None) == file else now
+
+
+class _Adapter(ModuleType):
+    """This module on bittensor 11: while a stand-in is there, its names count, as they do for `import bittensor`."""
+
+    def __getattribute__(self, name: str) -> Any:
+        if name.startswith("_") and name != "__version__":
+            return super().__getattribute__(name)
+        there = _stand_in()
+        if there is None:
+            return super().__getattribute__(name)
+        if hasattr(there, name):
+            return getattr(there, name)
+        path = V10_PATHS.get(name, "bittensor")
+        if path in sys.modules and hasattr(sys.modules[path], name):
+            return getattr(sys.modules[path], name)
+        if name != "__version__" and path.partition(".")[0] == "bittensor":
+            raise AttributeError(f"the stand-in for bittensor has no {name!r}")
+        return super().__getattribute__(
+            name
+        )  # bittensor_wallet and the like were packages of their own
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        there = None if name.startswith("_") else _stand_in()
+        super().__setattr__(name, value) if there is None else setattr(there, name, value)
+
+    def __delattr__(self, name: str) -> None:
+        there = None if name.startswith("_") else _stand_in()
+        super().__delattr__(name) if there is None else delattr(there, name)
+
+
 if _ON_V10:
     # bittensor 10 is installed: every name is the SDK's own.
     for _name in V10_PATHS:
@@ -10120,4 +10183,6 @@ elif not _IS_FIRST:
     globals().update(
         {name: value for name, value in vars(_FIRST).items() if not name.startswith("__")}
     )
+else:
+    _FIRST.__class__ = _Adapter
 sys.modules[__name__] = _FIRST

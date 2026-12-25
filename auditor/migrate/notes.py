@@ -23,6 +23,7 @@ ZERO_OWNER = "zero-owner"
 UNDECLARED = "undeclared-package"
 REPLACED = "replaced-name"
 STAND_IN = "stand-in"
+SDK_ASKED = "installed-sdk"
 RUN_TIME = "name-at-run-time"
 
 VERSION_KEY_MESSAGE = (
@@ -44,9 +45,13 @@ RUN_TIME_MESSAGE = (
     "asked for one of those, it answers as if bittensor had no such name."
 )
 RUN_TIME_CHANGE_MESSAGE = "{func}() changes the adapter. Files that import bittensor itself do not see that."
+SDK_ASKED_MESSAGE = (
+    "This gives the test the installed bittensor and not the adapter. If the test is about what your code uses, "
+    "ask for the adapter's module ({where})."
+)
 STAND_IN_MESSAGE = (
-    "This puts a stand-in for bittensor into sys.modules. The adapter sees it only when it is itself "
-    "imported while the stand-in is there; otherwise replace the adapter's module as well ({where})."
+    "This puts a stand-in for bittensor into sys.modules. While it is there, the adapter gives out its names. Only "
+    "None in its place, for a bittensor that is missing, goes unseen: put None in the place of {where} instead."
 )
 
 # Import name -> distributions that make it importable, for what installing bittensor 10.5.0

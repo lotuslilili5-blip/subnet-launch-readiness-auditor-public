@@ -163,6 +163,17 @@ class SwapTests(SwapCase):
                 statement + use + "bittensor_wallet.mock.get_mock_wallet()\n", "none of the names"
             )
 
+    def test_a_module_of_the_wallet_package_in_which_a_test_replaces_a_name(self) -> None:
+        before, after = "import bittensor_wallet.wallet as w\n", "from template import bittensor_v10 as w\n"
+        for use in (
+            "monkeypatch.setattr(w, 'Wallet', fake)\n",
+            "patch.object(w, 'Wallet')\n",
+            "w.Wallet()\n",
+        ):
+            self.assertSwapped(before + use, after + use)
+        for use in ("monkeypatch.setattr(w, 'other', fake)\n", "print(w, 'Wallet')\n", "w.other\n"):
+            self.assertLeft(before + use, "none of the names")
+
     def test_names_that_the_adapter_lacks_stay(self) -> None:
         self.assertSwapped(
             "from bittensor import Subtensor, MockSubtensor, Balance as B  # sdk\n",
@@ -326,7 +337,7 @@ class ReplacedTests(SwapCase):
     )
 
     def expected(self, called: str) -> str:
-        text = self.SOURCE
+        text = self.SOURCE.replace("bittensor_wallet.wallet.Wallet", f"{called}.Wallet")
         for path in ("logging.warning", "Subtensor.get_block_hash", "subtensor"):
             for quote in "'\"":
                 text = text.replace(f"({quote}bittensor.{path}{quote}", f"({quote}{called}.{path}{quote}")
@@ -341,7 +352,7 @@ class ReplacedTests(SwapCase):
             done.plan.updated.decode(),
             self.expected(called).format("from template import bittensor_v10 as bt"),
         )
-        self.assertEqual([change.line for change in done.plan.changes], [2, 5, 5, 7])
+        self.assertEqual([change.line for change in done.plan.changes], [2, 5, 5, 7, 12])
         self.assertEqual(done.plan.changes[1].new, "'template.bittensor_v10.logging.warning'")
         self.assertIn(("B-UNKNOWN", 5), [(finding.rule, finding.line) for finding in done.plan.applied])
         self.assertEqual([note for note in done.after.notes if note.line in (5, 7)], [])

@@ -146,11 +146,15 @@ class PlanTests(PlanCase):
             "tests/test_say.py": self.REPLACES.format("from pkg.say import say"),
             "tests/test_late.py": self.REPLACES.format("def f():\n    from pkg import say\n"),
             "tests/test_other.py": self.REPLACES.format("import json"),
+            "tests/test_text.py": self.REPLACES.format(
+                "import importlib\nsay = importlib.import_module('pkg.say').say"
+            ),
         }
         found = plan(files)
         self.assertEqual([copy.path for copy in found.copies], ["pkg/bittensor_v10.py"])
         self.assertEqual(
-            [one.path for one in found.plans], ["pkg/say.py", "tests/test_late.py", "tests/test_say.py"]
+            [one.path for one in found.plans],
+            ["pkg/say.py", "tests/test_late.py", "tests/test_say.py", "tests/test_text.py"],
         )
         self.assertIn(b"patch('pkg.bittensor_v10.logging.info')", found.plans[1].updated)
         self.assertEqual(

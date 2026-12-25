@@ -123,6 +123,19 @@ class OwnEvidenceTests(unittest.TestCase):
         homes = plan({"run.py": code, "app/__init__.py": "", "app/a.py": "", "app/b.py": ""})
         self.assertEqual(homes.imports["run.py"].after, 0)
 
+    def test_a_package_of_that_name_without_the_module(self) -> None:
+        """tests/validator/ is no answer to `from validator import weights` when it has no such module."""
+        files = {
+            "validator/weights.py": SDK,
+            "tests/__init__.py": "",
+            "tests/validator/__init__.py": "",
+            "tests/validator/test_weights.py": SDK + "from validator import weights\n",
+        }
+        self.assertEqual(plan(files).declined, {})
+        self.assertEqual(said(plan(files))["tests/validator/test_weights.py"], ("validator", "validator"))
+        files["tests/validator/__init__.py"] = "weights = 1\n"
+        self.assertIn("more than one folder", plan(files).declined["tests/validator/test_weights.py"])
+
     def test_the_same_name_in_two_places_is_no_evidence(self) -> None:
         homes = plan(
             {
@@ -351,6 +364,20 @@ class OtherEvidenceTests(unittest.TestCase):
             "tests/test_check.py": "from tools.check import bt\n",
         }
         self.assertEqual(said(plan(files, "tools/check.py")), {"tools/check.py": ("tools", "")})
+
+    def test_a_script_that_tests_import_under_another_name(self) -> None:
+        """What the file itself can import serves both, and the script's own folder only one."""
+        files = {
+            "net/__init__.py": "",
+            "net/status.py": "import sys\nsys.path.insert(0, '.')\n\n\ndef check():\n    import bittensor\n"
+            "    from utils import config\n",
+            "utils/__init__.py": "",
+            "utils/config.py": "",
+            "ci.yml": "run: python net/status.py\n",
+        }
+        self.assertEqual(said(plan(files, "net/status.py")), {"net/status.py": ("net", "")})
+        files["tests/test_status.py"] = "from net import status\n"
+        self.assertEqual(said(plan(files, "net/status.py")), {"net/status.py": ("utils", "utils")})
 
     def test_a_module_of_a_package_that_nothing_here_imports(self) -> None:
         library = plan({"pkg/__init__.py": "", "pkg/chain.py": SDK + "def head(): return bt\n"})
