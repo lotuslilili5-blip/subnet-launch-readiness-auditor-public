@@ -126,6 +126,7 @@ and [`docs/migration.md`](docs/migration.md) describes every command.
 | The main network, read only: subnet 1 at block 9,799,807 (2026-12-25), blocking and async client | 1,242 questions, the same answers, 5 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
 | [Rehearsal](examples/rehearsal): the example subnet's own tests, before and after | the same 7 pass, among them real requests between a miner and a validator; without the migration all 7 fail on 11.3 |
+| [Real subnets' own tests](demo-reports/real-rehearsals.md), before and after, on throwaway machines | four public repositories: 5,586 tests pass on both; 12 fail after it, all tests of bittensor 10 itself or of its absence, at places that the tool had named. A fifth's tests never load bittensor and show nothing. Nobody has operated a migrated subnet |
 | The adapter on Python 3.10, 3.11, 3.12, 3.13 and 3.14: the questions that need no chain | the same answers on each |
 | The generated server and client (`--scaffold`) under bittensor 11.3 | 15 of 15 cases as expected: valid requests are answered; unsigned, altered, replayed, wrongly addressed, unregistered and permit-less ones are refused |
 | Nine public repositories, both ways | [the table above](demo-reports/real-subnets.md); `examples/real-subnets/measure.py` reproduces it |

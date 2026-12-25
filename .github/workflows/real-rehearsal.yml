@@ -31,7 +31,7 @@ jobs:
     needs: tool
     name: ${{ matrix.repo }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -39,7 +39,7 @@ jobs:
           - {repo: hone-subnet-org/hone-subnet, sha: 5cb091f0acd94ffc1655ad7a7b4eebc4894c69b7, python: "3.12", install: "-e .[chain,miner,dev]"}
           - {repo: taoshidev/vanta-network, sha: af32baa766a417d0b35d5286eac9be28abf3134e, python: "3.10", install: "-r requirements.txt",
              # its collateral_sdk 1.0.13 needs bittensor 10; this is the commit for 11 that the team's own migration uses
-             replace: "s/collateral_sdk.git@1.0.13/collateral_sdk.git@2e4ad3904ea67b48b147ed25f4ef43a53d3a3f59/; /^bittensor-wallet/d; /^bittensor-cli/d", memory: 12}
+             replace: "s/collateral_sdk.git@1.0.13/collateral_sdk.git@2e4ad3904ea67b48b147ed25f4ef43a53d3a3f59/; /^bittensor-wallet/d; /^bittensor-cli/d"}
           - {repo: hanlinai/engy, sha: 6764ce044a3d16f1db1c9b18ed81cd31a1ddab4e, python: "3.12", install: "-e .[chain,dev]"}
           - {repo: ridgesai/ridges, sha: 0dbb41169fbb2555c7abe2c08c48fb6b9c968d80, python: "3.13", install: "-e .[dev,miner]"}
           - {repo: bitcast-network/bitcast, sha: b6fe72832f123f029afd2187869ccfc392e475ce, python: "3.12", install: "-e .[dev]"}
@@ -65,11 +65,6 @@ jobs:
         with:
           python-version: "3.13"
           update-environment: false
-      - name: Is there enough memory for its tests
-        if: matrix.memory
-        run: |
-          free -g
-          test "$(free -g | awk '/^Mem:/ {print $2}')" -ge "${{ matrix.memory }}" || { echo "::error::not run: its tests need ${{ matrix.memory }} GB"; exit 1; }
       - name: Rehearse
         env:
           THEIRS: ${{ steps.theirs.outputs.python-path }}
@@ -87,8 +82,10 @@ jobs:
             git -C ../migrated diff requirements.txt
             target=(../migrated --baseline ../subnet)
           fi
-          env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "$OURS" -m auditor migrate rehearse "${target[@]}" \
-            --python "$THEIRS" --install "$INSTALL" --timeout 900 --json --output "$RUNNER_TEMP/report.json" > /dev/null || code=$?
+          # in a process space of its own: without it, SN8's tests ended the machine within a minute
+          alone=(sudo unshare --pid --fork --mount-proc --kill-child setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups)
+          "${alone[@]}" env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "$OURS" -m auditor migrate rehearse "${target[@]}" \
+            --python "$THEIRS" --install "$INSTALL" --timeout 1200 --json --output "$RUNNER_TEMP/report.json" > /dev/null || code=$?
           test -s "$RUNNER_TEMP/report.json"
           cat "$RUNNER_TEMP/report.json"
           exit $code

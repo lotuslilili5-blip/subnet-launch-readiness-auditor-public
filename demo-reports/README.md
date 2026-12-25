@@ -4,6 +4,7 @@
 |---|---|
 | [chain-proof.md](chain-proof.md) / [.json](chain-proof.json) | The adapter against bittensor 10.5.0 on the official local chain: every read, write and message twice, compared ([how it works](../examples/chain-proof/README.md)) |
 | [real-subnets.md](real-subnets.md) / [.json](real-subnets.json) | Nine public subnet repositories at pinned commits, migrated in both ways, with the counts of each. `python3 examples/real-subnets/measure.py WORKDIR` fetches the same commits and reproduces them |
+| [real-rehearsals.md](real-rehearsals.md) | The own tests of public subnet repositories, on bittensor 10 and migrated on 11.3, with every failure |
 | [v11-migration-rao-template-539b77c.md](v11-migration-rao-template-539b77c.md) | The archived subnet template, migrated in both ways: every command's own report |
 | [hand-made-migration.md](hand-made-migration.md) | A real team's own migration to bittensor 11, beside what the command changes from the same commit |
 | [real-audits.md](real-audits.md) | The launch readiness audit of three real subnet repositories, and how often it was wrong on 30 |

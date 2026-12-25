@@ -47,16 +47,17 @@ and a server for AI coding tools.
 - **Same answers.** 3,801 comparisons between bittensor 10.5.0 and the adapter on
   11.3 on the official local chain: reads, every metagraph field, weights, payments,
   signed messages and a subnet with old and new neurons. None differs
-  but for 11 known cases, each explained in the report. On the main network 1,242
+  but for 11 known cases, explained in the report. On the main network 1,242
   questions about one subnet gave the same answers, but for 5 known cases.
 - **Real code.** On nine public subnet repositories at pinned commits the adapter
   settled 2,230 of 2,292 (97.3%) findings and changed 241 lines: imports,
   requirements and the paths that tests patch. The way to bittensor 11's own API
   settled 1,706 of 2,292 (74.4%); 1,705 of the 1,706 are logging calls. Neither
   added a finding or a file that no longer compiles.
-- **Beside a migration by hand.** One team's pull request for the same step changes 90 files;
-  from the same commit the command changes 40 lines in 35 of them and adds the adapter.
-  That team also restructured, so this shows the size of the work, not a contest.
+- **Their own tests.** Four public subnets' tests ran before and after: 5,586 pass on both,
+  12 fail after, all about bittensor 10 itself or its absence, as the tool had named.
+- **Beside a migration by hand.** One team changed 90 files for the same step and
+  restructured; the command changes 40 lines in 35 of them and adds the adapter.
 - **Anyone can check it.** A script makes the adapter again from the official
   bittensor 10.5.0 wheel and shows that nothing else is in it but a list of edits
   and our own part. CI repeats the chain proof every week with the newest 11.3.
@@ -91,6 +92,6 @@ and a server for AI coding tools.
 - The adapter leaves out staking and other calls that hardly any published subnet
   makes. They raise an error that names bittensor 11's call.
 - Writes were compared on a local chain only, the main network was only read, and
-  no migrated subnet but the example has run.
+  nobody has operated a migrated subnet yet.
 - The adapter is a bridge of about 12,000 lines, most of them bittensor 10.5.0's
   own code.
