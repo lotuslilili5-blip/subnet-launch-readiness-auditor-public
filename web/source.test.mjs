@@ -105,6 +105,23 @@ test("a repository comes with its files, and with the names of those that are no
   assert.equal(asked.filter((url) => url.startsWith(API)).length, 2, "60 questions an hour are free: two for each check");
 });
 
+test("a subnet that the page offers needs no question to GitHub's API", async () => {
+  const kept = { name: "some/subnet", sha: SHA, time: 1000, tree: [blob("neurons/miner.py"), blob("logo.png", 9999), blob("CLAUDE.md", 9, "120000")] };
+  const { asked, fetch } = hub({ [`known/${SHA}.json`]: kept, [`${RAW}/neurons/miner.py`]: "one", [`${RAW}/CLAUDE.md`]: "AGENTS.md" });
+  const rules = { ...RULES, known: { [SHA]: "some/subnet" } };
+  const got = await github({ owner: "Some", name: "subnet", ref: SHA }, rules, { fetch, pause: NOW });
+  assert.deepEqual(got.files.map((file) => file.path), ["neurons/miner.py", "logo.png", "CLAUDE.md"]);
+  assert.deepEqual([got.name, got.sha, got.time, got.lines],
+    ["some/subnet", SHA, 1000, `https://github.com/some/subnet/blob/${SHA}/`]);
+  assert.equal(asked.filter((url) => url.startsWith(API)).length, 0);
+  // the same commit under another name, and the subnet at another commit, are asked for as ever
+  for (const at of [{ owner: "a", name: "fork", ref: SHA }, { owner: "some", name: "subnet", ref: "" }]) {
+    const other = hub({});
+    await assert.rejects(github(at, rules, { fetch: other.fetch, pause: NOW }), says(/no public repository/));
+    assert.ok(other.asked[0].startsWith(API));
+  }
+});
+
 test("a branch or a pull request is asked for by its name", async () => {
   const { asked, fetch } = hub({});
   await assert.rejects(github({ owner: "some", name: "subnet", ref: "refs/pull/9/head" }, RULES, { fetch, pause: NOW }),

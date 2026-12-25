@@ -39,7 +39,7 @@ into a list for a person or an AI coding tool (`ai` can work through it), and
 `verify` accepts only changes that add no problem.
 
 The same tool audits launch readiness: 20 static checks and a score with file and
-line for each piece of evidence, tried on 30 public subnet repositories. All of it also runs as a web page, a GitHub Action
+line for each piece of evidence, tried on 30 public subnet repositories. All of it also runs as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/), a GitHub Action
 and a server for AI coding tools.
 
 ## Proof

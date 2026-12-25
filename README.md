@@ -7,6 +7,9 @@ pipx install git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-au
 subnet-auditor migrate apply path/to/subnet --adapter --write
 ```
 
+Nothing to install: [try it in the browser](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with a
+public subnet repository.
+
 bittensor 11 has no Axon, no Dendrite, no Synapse and no `bt.logging`, and its
 `Subtensor` is another one, so code written for bittensor 10 no longer runs.
 The second command changes import lines and requirements, and in tests the paths
@@ -97,8 +100,9 @@ cd auditor-tool
 python3 examples/v10-subnet-demo/run_demo.py
 ```
 
-The same check and the same patch also come as a [web page](web/README.md): it runs in the
-browser tab, for a public repository's address or a folder on your computer, and sends your files nowhere.
+The same check and the same patch also come as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/): it runs in the
+browser tab, for a public repository's address or a folder on your computer, and sends your files nowhere
+([how it works](web/README.md)).
 
 ![The web page with the official subnet template: each file that breaks is a strip, each place a mark](web/preview.png)
 
@@ -231,7 +235,7 @@ says what was wrong and what the audit still cannot tell.
 | Practical value | [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
 | Technical execution | [3,801 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
 | Originality | an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
-| Developer experience | one line to install, a dry run by default, a [web page](web/README.md) with nothing to install, reports that name file and line |
+| Developer experience | one line to install, a dry run by default, a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with nothing to install, reports that name file and line |
 | Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), JSON for the rest; no dependency but Python |
 
 ## Judge quick reproduction (pinned)

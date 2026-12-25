@@ -16,7 +16,8 @@ result, the sixth did not, and all are here.
 
 Run on 2026-12-25 by [real-rehearsal.yml](../.github/workflows/real-rehearsal.yml), which names each commit, Python
 version and set of packages. The first five gave the same outcome for every single test in four runs in a row,
-two in our development repository and two here (the last is run 51797889996).
+two in our development repository and two here (the last is run 51797889996). Its jobs compare each new run with
+[these results](real-rehearsals.json), test by test: green means "as published", not "nothing breaks".
 
 **What this does not show.** A rehearsal shows what the tests check, no more, and many of these tests check code that
 has nothing to do with bittensor. Nobody has operated one of these

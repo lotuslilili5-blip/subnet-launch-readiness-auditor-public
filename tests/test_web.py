@@ -264,6 +264,25 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(asked - made, set())
         self.assertFalse([name for name in made if name.endswith((".test.mjs", ".py"))])
 
+    def test_the_subnets_that_the_page_offers_come_with_their_list_of_files(self) -> None:
+        out, folder = self.folder(), self.folder()
+        build.page(out, "0" * 40)
+        known = json.loads((out / "tool.json").read_text(encoding="utf-8"))["known"]
+        offered = re.findall(r'href="\?repo=https://github.com/([^"]+)/tree/(\w{40})"', (out / "index.html").read_text(encoding="utf-8"))
+        self.assertEqual({commit: name for name, commit in offered}, known)
+        self.assertEqual(len(known), 2)
+        (folder / "neurons").mkdir()
+        (folder / "neurons" / "a miner \u00e9.py").write_text("one", encoding="utf-8")
+        git = ("git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false")
+        for step in (("init", "-q"), ("add", "-A"), ("commit", "-q", "-m", "one")):
+            subprocess.run([*git, *step], check=True)
+        build.keep(out, "some/subnet", folder)
+        [path] = (out / "known").iterdir()
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual((kept["name"], kept["sha"]), ("some/subnet", path.stem))
+        self.assertGreater(kept["time"], 1_700_000_000_000)
+        self.assertEqual(kept["tree"], [{"path": "neurons/a miner \u00e9.py", "mode": "100644", "type": "blob", "size": 3}])
+
     def test_a_link_to_the_page_has_a_picture(self) -> None:
         text = (WEB / "index.html").read_text(encoding="utf-8")
         said = dict(re.findall(r'<meta (?:property|name)="((?:og|twitter):[\w:]+)" content="([^"]+)">', text))

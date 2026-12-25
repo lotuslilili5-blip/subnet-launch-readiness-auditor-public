@@ -1,5 +1,7 @@
 # The web page
 
+It is online at <https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/>.
+
 Enter a subnet's repository, or open its folder or a zip: the page shows every
 line that bittensor 11 breaks, gives the patch that `migrate apply --adapter`
 writes, and runs the launch check. It is the command-line tool itself, run by
@@ -10,6 +12,9 @@ Python in the browser ([Pyodide](https://pyodide.org)). There is no server.
   `raw.githubusercontent.com`, and those only for a repository that you name; its
   Content-Security-Policy blocks everything else. For a folder or a zip nothing
   is downloaded at all.
+- **The two subnets that it offers always work.** GitHub's API answers an address without
+  an account 60 times an hour, and each check asks twice. For these two the build writes
+  the list of files beside the page, so they need no question.
 - **The same result as the command line.** The build puts `auditor/` into a zip
   as it is, and a test in a real browser compares the patch from the page with
   the one from `python3 -m auditor migrate apply`, byte by byte.

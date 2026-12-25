@@ -59,7 +59,8 @@ function choose(files, rules, what, where) {
 
 /**
  * The files of a public repository at one commit. Those that the tool does not read come without their
- * content, because a link may lead to them. Two questions to GitHub's API, one download for each file.
+ * content, because a link may lead to them. Two questions to GitHub's API, one download for each file. For the
+ * subnets that the page offers, build.py wrote the answers beside it: they work when the questions are used up.
  */
 export async function github({ owner, name, ref }, rules, options = {}) {
   const { say = () => {}, signal, fetch = globalThis.fetch, pause = wait } = options;
@@ -83,11 +84,21 @@ export async function github({ owner, name, ref }, rules, options = {}) {
     throw new Problem(`GitHub answered with an error (${answer.status}). Try again in a minute.`);
   };
 
+  const listed = async () => {
+    const [commit] = await ask(`${owner}/${name}/commits?per_page=1${ref && `&sha=${encodeURIComponent(ref)}`}`);
+    if (!commit) throw new Problem(`${owner}/${name} is empty.`);
+    const home = commit.html_url.split("/").slice(3, 5).join("/"); // its name of today, if it was renamed
+    const answer = await ask(`${home}/git/trees/${commit.commit.tree.sha}?recursive=1`);
+    return { ...answer, name: home, sha: commit.sha, time: Date.parse(commit.commit.committer.date) };
+  };
+  const kept = async () => {
+    const answer = await get(`known/${ref}.json`, { fetch, signal });
+    return answer.ok ? answer.json() : listed();
+  };
+
   say({ step: "commit" });
-  const [commit] = await ask(`${owner}/${name}/commits?per_page=1${ref && `&sha=${encodeURIComponent(ref)}`}`);
-  if (!commit) throw new Problem(`${owner}/${name} is empty.`);
-  const home = commit.html_url.split("/").slice(3, 5).join("/"); // its name of today, if it was renamed
-  const { tree, truncated } = await ask(`${home}/git/trees/${commit.commit.tree.sha}?recursive=1`);
+  const isKept = rules.known?.[ref]?.toLowerCase() === `${owner}/${name}`.toLowerCase();
+  const { name: home, sha, time, tree, truncated } = await (isKept ? kept() : listed());
   const where = `https://github.com/${home}`;
   if (truncated)
     throw new Problem(`${home} is too large for a browser tab. Run the tool on your computer instead:`, command(where));
@@ -107,7 +118,7 @@ export async function github({ owner, name, ref }, rules, options = {}) {
   const some = async () => {
     for (const [file, link] of next) {
       const path = file.path.split("/").map(encodeURIComponent).join("/");
-      const bytes = await download(`${RAW}/${home}/${commit.sha}/${path}`, file.path, { fetch, signal, pause });
+      const bytes = await download(`${RAW}/${home}/${sha}/${path}`, file.path, { fetch, signal, pause });
       if (link) file.link = new TextDecoder().decode(bytes);
       else file.bytes = bytes;
       say({ step: "files", done: ++done, of: wanted.length });
@@ -121,9 +132,9 @@ export async function github({ owner, name, ref }, rules, options = {}) {
     files,
     large,
     name: home,
-    sha: commit.sha,
-    time: Date.parse(commit.commit.committer.date),
-    lines: `${where}/blob/${commit.sha}/`,
+    sha,
+    time,
+    lines: `${where}/blob/${sha}/`,
   };
 }
 

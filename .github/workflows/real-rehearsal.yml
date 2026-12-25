@@ -1,6 +1,7 @@
 # The own tests of public subnet repositories, on bittensor 10 and migrated on 11.3. It runs their code, so
 # each has a machine of its own that GitHub throws away afterwards. Those jobs have no permissions, no secret,
 # no wallet and an empty environment. The job that reads this repository runs none of their code.
+# A job passes when every test ended as published in demo-reports/real-rehearsals.json, broken ones included.
 name: real-rehearsal
 
 on:
@@ -8,6 +9,8 @@ on:
     paths:
       - ".github/workflows/real-rehearsal.yml"
       - "auditor/migrate/rehearse*.py"
+      - "demo-reports/real-rehearsals.json"
+      - "tools/check_rehearsal.py"
   workflow_dispatch:
 
 permissions: {}
@@ -24,7 +27,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: tool
-          path: auditor
+          path: |
+            auditor
+            demo-reports/real-rehearsals.json
+            tools/check_rehearsal.py
           retention-days: 1
 
   rehearse:
@@ -46,7 +52,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: tool
-          path: tool/auditor
+          path: tool
       - uses: actions/checkout@v7
         with:
           repository: ${{ matrix.repo }}
@@ -63,18 +69,19 @@ jobs:
         with:
           python-version: "3.13"
           update-environment: false
-      - name: Rehearse
+      - name: Rehearse and compare with the published result
         env:
+          REPO: ${{ matrix.repo }}
           THEIRS: ${{ steps.theirs.outputs.python-path }}
           OURS: ${{ steps.ours.outputs.python-path }}
           INSTALL: ${{ matrix.install }}
         run: |
           cd tool
-          code=0
+          # rehearse also ends with 1 when a test breaks, so its report decides: no report, no pass
           # in a process space of its own, so that no test can end a process of the machine
           alone=(sudo unshare --pid --fork --mount-proc --kill-child setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups)
           "${alone[@]}" env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "$OURS" -m auditor migrate rehearse ../subnet \
-            --python "$THEIRS" --install "$INSTALL" --timeout 1200 --json --output "$RUNNER_TEMP/report.json" > /dev/null || code=$?
+            --python "$THEIRS" --install "$INSTALL" --timeout 1200 --json --output "$RUNNER_TEMP/report.json" > /dev/null || true
           test -s "$RUNNER_TEMP/report.json"
           cat "$RUNNER_TEMP/report.json"
-          exit $code
+          "$OURS" -I tools/check_rehearsal.py "$REPO" "$RUNNER_TEMP/report.json"

@@ -1,0 +1,153 @@
+{
+ "bitcast-network/bitcast": {
+  "commit": "b6fe72832f123f029afd2187869ccfc392e475ce",
+  "verdict": "SAME",
+  "changed_files": 30,
+  "counts": {
+   "passed on both": 315,
+   "no longer loads": 0,
+   "broken": 0,
+   "second try": 0,
+   "passed only after": 0,
+   "passed on neither": 0
+  },
+  "tests": {
+   "no longer loads": [],
+   "broken": [],
+   "second try": [],
+   "passed only after": [],
+   "passed on neither": []
+  }
+ },
+ "hanlinai/engy": {
+  "commit": "6764ce044a3d16f1db1c9b18ed81cd31a1ddab4e",
+  "verdict": "NOTHING SHOWN",
+  "changed_files": 8,
+  "counts": {
+   "passed on both": 322,
+   "no longer loads": 0,
+   "broken": 0,
+   "second try": 0,
+   "passed only after": 0,
+   "passed on neither": 0
+  },
+  "tests": {
+   "no longer loads": [],
+   "broken": [],
+   "second try": [],
+   "passed only after": [],
+   "passed on neither": []
+  }
+ },
+ "hone-subnet-org/hone-subnet": {
+  "commit": "5cb091f0acd94ffc1655ad7a7b4eebc4894c69b7",
+  "verdict": "SAME",
+  "changed_files": 9,
+  "counts": {
+   "passed on both": 2024,
+   "no longer loads": 0,
+   "broken": 0,
+   "second try": 1,
+   "passed only after": 0,
+   "passed on neither": 24
+  },
+  "tests": {
+   "no longer loads": [],
+   "broken": [],
+   "second try": [
+    "tests/test_protocol.py::test_base_neuron_setup_raises_clearly_when_bittensor_missing"
+   ],
+   "passed only after": [],
+   "passed on neither": [
+    "tests/test_execution.py::test_network_is_blocked_by_macos_seatbelt",
+    "tests/test_previous_release_compat.py::test_previous_miner_accepts_a_small_display_first_time",
+    "tests/test_previous_release_compat.py::test_previous_miner_ignores_a_pass_and_still_takes_the_next_failure",
+    "tests/test_previous_release_compat.py::test_previous_miner_still_gets_the_reason_for_a_big_display[over-the-old-body-cap]",
+    "tests/test_previous_release_compat.py::test_previous_miner_still_gets_the_reason_for_a_big_display[over-the-old-display-cap]",
+    "tests/test_previous_release_compat.py::test_task_wire_models_are_unchanged_since_the_previous_release",
+    "tests/test_previous_release_compat.py::test_this_miner_accepts_what_the_previous_validator_sends[failed-None-None]",
+    "tests/test_previous_release_compat.py::test_this_miner_accepts_what_the_previous_validator_sends[failed-check_failed-Required stdout: \"red-fox\\\\n\"]",
+    "tests/test_previous_release_compat.py::test_this_miner_accepts_what_the_previous_validator_sends[failed-timeout-None]",
+    "tests/test_previous_release_compat.py::test_this_miner_accepts_what_the_previous_validator_sends[rejected-patch_rejected-None]",
+    "tests/test_scripts.py::test_benchmark_covers_the_rust_matrix",
+    "tests/test_security.py::test_home_read_is_blocked_on_macos",
+    "tests/test_v3_benchmark.py::test_benchmark_help_exposes_only_benchmark_resource_controls",
+    "tests/test_v3_fixture_terminal_urlooker.py::test_empty_script_fails_the_first_check",
+    "tests/test_v3_fixture_terminal_urlooker.py::test_reference_script_passes_all_six_checks",
+    "tests/test_v3_fixture_terminal_urlooker.py::test_touching_the_recovery_inputs_fails_at_the_last_check",
+    "tests/test_v3_fixture_terminal_urlooker.py::test_try_task_grades_a_script_like_a_validator",
+    "tests/test_v3_fixture_yamlcpp.py::test_fixing_only_the_first_defect_fails_at_the_first_d2_check",
+    "tests/test_v3_fixture_yamlcpp.py::test_reference_fix_passes_all_six_checks",
+    "tests/test_v3_fixture_yamlcpp.py::test_try_task_grades_a_patch_like_a_validator",
+    "tests/test_v3_fixture_yamlcpp.py::test_unfixed_workspace_fails_the_first_check",
+    "tests/test_v3_grading_docker.py::test_repository_patch_runs_hidden_invocation_and_inspection",
+    "tests/test_v3_grading_docker.py::test_terminal_script_is_graded_only_from_result_state",
+    "tests/test_v3_shadow.py::test_the_names_are_fixed_not_read_from_the_running_interpreter"
+   ]
+  }
+ },
+ "minos-protocol/minos_subnet": {
+  "commit": "f1c74b2d243fd160b448a8556a08fff9eeec482d",
+  "verdict": "DIFFERENT",
+  "changed_files": 11,
+  "counts": {
+   "passed on both": 1583,
+   "no longer loads": 0,
+   "broken": 10,
+   "second try": 0,
+   "passed only after": 0,
+   "passed on neither": 1
+  },
+  "tests": {
+   "no longer loads": [],
+   "broken": [
+    "tests/test_im2_bt_compat.py::TestRealSdkIm2IsNotSkippedRightAfterIm1::test_mechid_1_commit_is_attempted_when_only_mechanism_0_is_recent",
+    "tests/test_im2_bt_compat.py::TestRealSdkMechanismExtrinsicChoice::test_commit_reveal_off_uses_only_the_plain_set",
+    "tests/test_im2_bt_compat.py::TestRealSdkMechanismExtrinsicChoice::test_commit_reveal_on_uses_only_the_timelocked_commit",
+    "tests/test_im2_bt_compat.py::TestRealSdkMechanismExtrinsicChoice::test_unknown_commit_reveal_mode_raises_and_sends_nothing",
+    "tests/test_im2_bt_compat.py::TestRealSdkMechanismSurface::test_blocks_since_last_update_has_no_mechid",
+    "tests/test_im2_bt_compat.py::TestRealSdkMechanismSurface::test_get_mechanism_count_exists_and_takes_netuid",
+    "tests/test_im2_bt_compat.py::TestRealSdkMechanismSurface::test_sdk_version_is_the_pin",
+    "tests/test_im2_bt_compat.py::TestRealSdkMechanismSurface::test_set_weights_declares_mechid_defaulting_to_0",
+    "tests/test_im2_bt_compat.py::TestRealSdkSignatureThroughTheShim::test_mechid_0_keeps_todays_kwargs_on_the_real_signature",
+    "tests/test_im2_bt_compat.py::TestRealSdkSignatureThroughTheShim::test_mechid_1_survives_the_real_signature_filter"
+   ],
+   "second try": [],
+   "passed only after": [],
+   "passed on neither": [
+    "tests/test_validator_hardening.py::TestParseSubmittedAt::test_unparseable_returns_none_rather_than_raising[12345.0]"
+   ]
+  }
+ },
+ "ridgesai/ridges": {
+  "commit": "0dbb41169fbb2555c7abe2c08c48fb6b9c968d80",
+  "verdict": "DIFFERENT",
+  "changed_files": 26,
+  "counts": {
+   "passed on both": 1664,
+   "no longer loads": 0,
+   "broken": 1,
+   "second try": 0,
+   "passed only after": 0,
+   "passed on neither": 8
+  },
+  "tests": {
+   "no longer loads": [],
+   "broken": [
+    "tests/api/test_bittensor.py::test_historical_owner_hash_does_not_retain_closed_clients_in_sdk_cache"
+   ],
+   "second try": [],
+   "passed only after": [],
+   "passed on neither": [
+    "tests/ridges_harbor/test_native_database_integration.py::test_native_separate_postgres_rebuilds_from_base_and_applies_only_patch",
+    "tests/ridges_harbor/test_native_separate_integration.py::test_native_separate_rejects_agent_written_patch_after_timeout",
+    "tests/ridges_harbor/test_native_separate_integration.py::test_native_separate_verifier_hides_tests_and_grades_transferred_patch",
+    "tests/ridges_harbor/test_native_separate_integration.py::test_native_shared_verifier_keeps_existing_in_place_flow",
+    "tests/test_docker_janitor_volumes_integration.py::test_janitor_removes_only_unshared_anonymous_volumes[False-False]",
+    "tests/test_docker_janitor_volumes_integration.py::test_janitor_removes_only_unshared_anonymous_volumes[False-True]",
+    "tests/test_docker_janitor_volumes_integration.py::test_janitor_removes_only_unshared_anonymous_volumes[True-False]",
+    "tests/test_docker_janitor_volumes_integration.py::test_janitor_removes_only_unshared_anonymous_volumes[True-True]"
+   ]
+  }
+ }
+}

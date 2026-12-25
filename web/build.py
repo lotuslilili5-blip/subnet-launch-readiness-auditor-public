@@ -1,7 +1,7 @@
 """Build the web page: python3 web/build.py OUT [--packages DIR] [--template DIR]
 
 OUT gets the files of this folder, this tool as it is in a zip, its own lists of what it does not read, the
-result for the official subnet template, and two packages from npm that are checked against the sums below:
+result for the official subnet template, the names of the files in the subnets that it offers, and two packages from npm that are checked against the sums below:
 Python for the browser (Pyodide) and the typeface. Every web server that hands out files can serve it.
 """
 
@@ -44,6 +44,7 @@ PAGE = (
 )
 FILE = 10_000_000  # the largest file that the page downloads, in bytes
 COUNT = 6_000  # the most files
+OFFERED = ("data-universe", "bitmind-subnet")  # the subnets that index.html links to
 
 
 @dataclass(frozen=True)
@@ -128,7 +129,8 @@ def page(out: Path, commit: str) -> None:
     text = re.sub(r"\{\{([\w.-]+)\}\}", lambda mark: facts[mark[1]], text)
     (out / "index.html").write_text(text, encoding="utf-8")
     (out / "tool.zip").write_bytes(pack())
-    (out / "tool.json").write_text(json.dumps(rules()), encoding="utf-8")
+    known = {subnets()[name]["commit"]: owner_and_name(subnets()[name]) for name in OFFERED}
+    (out / "tool.json").write_text(json.dumps({**rules(), "known": known}), encoding="utf-8")
 
 
 def subnets() -> dict[str, dict]:
@@ -137,13 +139,37 @@ def subnets() -> dict[str, dict]:
     return {one["name"]: one for one in known}
 
 
+def owner_and_name(subnet: dict) -> str:
+    return subnet["repo"].removeprefix("https://github.com/")
+
+
+def keep(out: Path, name: str, folder: Path) -> None:
+    """The list of a repository's files at its commit, so that the page need not ask GitHub's API for it."""
+    tree = []
+    for line in git(folder, "ls-tree", "-r", "-l", "-z", "HEAD").split("\0"):
+        if line:
+            about, path = line.split("\t", 1)
+            mode, kind, _, size = about.split()
+            tree.append({"path": path, "mode": mode, "type": kind, "size": 0 if size == "-" else int(size)})
+    sha = git(folder, "rev-parse", "HEAD")
+    kept = {
+        "name": name,
+        "sha": sha,
+        "time": 1000 * int(git(folder, "log", "-1", "--format=%ct")),
+        "tree": tree,
+    }
+    (out / "known").mkdir(exist_ok=True)
+    text = json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
+    (out / "known" / f"{sha}.json").write_text(text, encoding="utf-8")
+
+
 def example(out: Path, folder: Path) -> None:
     """The result for the official template, made by the code that runs in the page; the patch by itself."""
     template = subnets()["bittensor-subnet-template"]
     shown = job.check(folder)
     (out / "example.patch").write_text(shown.pop("patch"), encoding="utf-8", newline="")
     where = {
-        "name": template["repo"].removeprefix("https://github.com/"),
+        "name": owner_and_name(template),
         "sha": template["commit"],
         "time": 1000 * int(git(folder, "log", "-1", "--format=%ct")),
         "lines": f"{template['repo']}/blob/{template['commit']}/",
@@ -153,17 +179,19 @@ def example(out: Path, folder: Path) -> None:
     (out / "example.json").write_text(text, encoding="utf-8")
 
 
-def clone(folder: Path) -> None:
-    """The official template at the commit that this repository measures."""
-    template = subnets()["bittensor-subnet-template"]
+def clone(name: str, folder: Path) -> Path:
+    """A subnet at the commit that this repository measures."""
+    subnet = subnets()[name]
+    folder.mkdir()
     git(folder, "init", "-q")
-    git(folder, "fetch", "-q", "--depth", "1", template["repo"], template["commit"])
+    git(folder, "fetch", "-q", "--depth", "1", subnet["repo"], subnet["commit"])
     git(folder, "checkout", "-q", "FETCH_HEAD")
+    return folder
 
 
 def git(folder: Path, *command: str) -> str:
-    done = subprocess.run(["git", "-C", str(folder), *command], check=True, stdout=subprocess.PIPE, text=True)
-    return done.stdout.strip()
+    done = subprocess.run(["git", "-C", str(folder), *command], check=True, stdout=subprocess.PIPE)
+    return done.stdout.decode("utf-8").strip()
 
 
 def fetch(package: Package, folder: Path) -> bytes:
@@ -208,10 +236,10 @@ def main(arguments: list[str] | None = None) -> int:
         for package in PACKAGES:
             unpack(fetch(package, given.packages or Path(tmp)), package, given.out)
         if given.template is None:
-            given.template = Path(tmp, "bittensor-subnet-template")
-            given.template.mkdir()
-            clone(given.template)
+            given.template = clone("bittensor-subnet-template", Path(tmp, "bittensor-subnet-template"))
         example(given.out, given.template)
+        for name in OFFERED:
+            keep(given.out, owner_and_name(subnets()[name]), clone(name, Path(tmp, name)))
     size = sum(path.stat().st_size for path in given.out.rglob("*") if path.is_file())
     print(f"{given.out}: the page of commit {commit[:7]}, {size / 1e6:.1f} MB")
     return 0
