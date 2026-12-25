@@ -42,20 +42,20 @@ The template declares no bittensor requirement, so there is no pin to change.
 
 ## Keep the code
 
-`apply --adapter --write` settles 244 of the 262 findings. It changes the
+`apply --adapter --write` settles 245 of the 262 findings. It changes the
 bittensor import in 21 files and no other line, and adds the adapter's two files
 in two places: in `template/`, and in `docs/stream_tutorial/`, whose scripts run
 from their own folder. `verify` finds nothing introduced and nothing broken.
 
-18 places are left:
+17 places are left. They use what bittensor 10.5.0 itself no longer has (`bt.defaults`,
+`bittensor.subnets`, `bt.MockWallet`, `bittensor.mock.wallet_mock`,
+`__ss58_format__`, `NeuronInfo._neuron_dict_to_namespace`). The template was
+written for an older release, so these lines were broken before the switch. 12
+of them are in its tests.
 
-- 17 use what bittensor 10.5.0 itself no longer has (`bt.defaults`,
-  `bittensor.subnets`, `bt.MockWallet`, `bittensor.mock.wallet_mock`,
-  `__ss58_format__`, `NeuronInfo._neuron_dict_to_namespace`). The template was
-  written for an older release, so these lines were broken before the switch. 12
-  of them are in its tests.
-- 1 is `bt.MockSubtensor`, bittensor 10's mock chain, which the adapter does not
-  carry.
+The template also names none of the packages that the adapter's network classes need
+(`aiohttp`, `fastapi`, `uvicorn` and others) and that installing bittensor 10 brought along. The
+reports of `scan` and `apply` list them.
 
 The report asks for three files to be started once by hand, because the signs
 that they find the adapter are weaker, and it names one file that it left alone.

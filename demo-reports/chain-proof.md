@@ -2,13 +2,13 @@
 
 bittensor 10.5.0 (Python 3.12.16) against the adapter on bittensor 11.3.16 (Python 3.12.16), on the official local chain (runtime 601).
 
-**Result: THE SAME.** 3,801 comparisons: 3,774 the same, 16 the same error in other words, 11 with a known difference (listed below), 0 different, 0 not compared.
+**Result: THE SAME.** 3,823 comparisons: 3,796 the same, 16 the same error in other words, 11 with a known difference (listed below), 0 different, 0 not compared.
 
 > Made by `python3 examples/chain-proof/run.py --docker`. It shows what these calls do on a small test chain. It does not run the code of any subnet but the example's, and says nothing about calls that `chain-proof.json` does not list.
 
 | Part | What | Compared | Same | Same error, other words | Known difference | Different | Not compared |
 |---|---|---|---|---|---|---|---|
-| Reads | amounts, keys, wallets, logging, helpers | 373 | 360 | 12 | 1 | 0 | 0 |
+| Reads | amounts, keys, wallets, logging, helpers | 396 | 383 | 12 | 1 | 0 | 0 |
 | Reads | message headers | 32 | 32 | 0 | 0 | 0 | 0 |
 | Reads | chain reads, blocking | 188 | 187 | 0 | 1 | 0 | 0 |
 | Reads | metagraph fields, blocking | 244 | 244 | 0 | 0 | 0 | 0 |
@@ -18,7 +18,7 @@ bittensor 10.5.0 (Python 3.12.16) against the adapter on bittensor 11.3.16 (Pyth
 | Reads | metagraph fields, blocking, subnet with sealed weights | 244 | 244 | 0 | 0 | 0 | 0 |
 | Raw reads | every constant | 150 | 150 | 0 | 0 | 0 | 0 |
 | Raw reads | every storage item | 580 | 579 | 0 | 1 | 0 | 0 |
-| Raw reads | whole blocks | 4 | 4 | 0 | 0 | 0 | 0 |
+| Raw reads | whole blocks | 3 | 3 | 0 | 0 | 0 | 0 |
 | Raw reads | every type, 8 random values each | 876 | 871 | 0 | 5 | 0 | 0 |
 | Writes | weights, blocking | 27 | 27 | 0 | 0 | 0 | 0 |
 | Writes | weights, async | 27 | 27 | 0 | 0 | 0 | 0 |
@@ -138,5 +138,5 @@ The class of the error is the same.
 ## What ran
 
 - chain: `ghcr.io/raofoundation/subtensor-localnet@sha256:4615833058d65418e1cd36bab562669a6d59766c0fc35c7794e40e334d69caaf`
-- `bittensor_v10.py`: SHA-256 `2630d07a8e1af559e787537307523237c00943c0d5fb2e42c562547537611931`
+- `bittensor_v10.py`: SHA-256 `e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6`
 - `bittensor_v10_net.py`: SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`

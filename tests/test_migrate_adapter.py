@@ -360,6 +360,33 @@ out["asked"] = bittensor.RpcSubstrate.asked
         tempo = [asked[3] for asked in out["asked"] if asked[1] == "Tempo"]
         self.assertEqual(tempo, [None, at_7, None, at_7, "0xabc"])
 
+    def test_the_mock_chain_as_the_official_template_uses_it(self) -> None:
+        """Its miner and validator load this class on every start, also without `--mock`."""
+        out = self.run_with_stub("""
+class MockSubtensor(bt.MockSubtensor):
+    def __init__(self, netuid, network="mock"):
+        super().__init__(network=network)
+        self.create_subnet(netuid)
+s = MockSubtensor(7)
+out["uids"] = [s.force_register_neuron(7, name, "coldkey", stake=5, balance=9) for name in ("a", "b")]
+s.do_block_step()
+out["neurons"] = [[n.uid, n.hotkey, n.stake.rao] for n in s.neurons(7)]
+out["block"] = [s.block, bt.MockSubtensor().block]  # one chain for the whole program, as in bittensor 10
+out["balance"], out["text"] = s.get_balance("coldkey").rao, str(s)
+s.substrate.query.return_value = 0  # tests put the chain's answers there
+out["exists"] = [s.subnet_exists(7), isinstance(s, bt.Subtensor)]
+s.close()
+bt.MockSubtensor.reset()
+out["after"] = bt.MockSubtensor().block
+out["asked"] = bittensor.RpcSubstrate.asked
+""")
+        self.assertEqual(out["uids"], [0, 1])
+        self.assertEqual(out["neurons"], [[0, "a", 5], [1, "b", 5]])
+        self.assertEqual((out["block"], out["balance"], out["after"]), ([1, 1], 9, 0))
+        self.assertEqual(out["text"], "Network: mock, Chain: ws://mock_endpoint.bt")
+        self.assertEqual(out["exists"], [0, True])
+        self.assertEqual(out["asked"], [])  # nothing went to a real chain
+
     def test_a_text_that_starts_with_0x_stays_a_text(self) -> None:
         out = self.run_with_stub("""
 def hexed(text): return "0x" + text.encode().hex()  # how bittensor 11 hands out such a text

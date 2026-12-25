@@ -51,7 +51,8 @@ subnet-auditor migrate scan https://github.com/<owner>/<repo>
 
 `scan` parses Python files with the standard library's `ast` and reads bittensor
 pins in requirements files, `pyproject.toml`, `setup.py`, `setup.cfg` and lock
-files. Each finding names the file and line, and the 11.3 replacement where there
+files, and the versions that Dockerfiles, shell scripts, GitHub workflows, compose files, conda
+environments and constraints files install. Each finding names the file and line, and the 11.3 replacement where there
 is one. It is checked against two committed indexes of the SDK's public API
 (module and class names, signatures, and 11.3's own hints for removed names),
 made from the PyPI wheels:
@@ -77,6 +78,8 @@ made from the PyPI wheels:
   gave `None`.
 - An import of a package that only installing bittensor 10 brought along (`numpy`,
   `requests`, `aiohttp` and others), and that no dependency file declares.
+- With the adapter: a requirement that leaves out every version it was tried with, such as
+  `numpy==1.26.4`. bittensor 10.5.0 asks for `numpy>=2.0.1,<3.0.0`.
 - With the adapter: a name that a test replaces in the installed package
   (`patch("bittensor.X")`), which the adapter does not see.
 
@@ -99,17 +102,19 @@ exists in 11.3.16, without comparing its arguments or result with bittensor 10's
 
 - A clean scan means that no usage of bittensor 10 was found in the code. It does not
   mean that the subnet runs.
-- Objects are followed through assignments within one file. A finding on an object
+- Objects are followed within one file, through assignments, annotations and what the file's own
+  functions return. A finding on an object
   known only by its variable name (`subtensor`, `metagraph`) is marked
   `"confidence": "name"` in JSON and "matched by name" in Markdown. What a file does with
   a client that it is handed is not checked when the file itself does not import bittensor.
-- Files that the running Python cannot parse and files over 1 MB are listed under "Files
-  not analysed". A vendored copy of the SDK (a `bittensor/` package inside the
+- Files that the running Python cannot parse, files over 1 MB and notebooks that mention bittensor
+  are listed under "Files not analysed". A vendored copy of the SDK (a `bittensor/` package inside the
   repository) is skipped and listed.
 - Lock files (`uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, `pylock.toml`) that
   lock bittensor outside `>=11.3.16,<11.4` are findings (`B-DEP-LOCK`) with the command
   that makes them again: an install from an old lock keeps the old version, whatever the
-  pin says.
+  pin says. So are commands and images that install an older version (`B-DEP-INSTALL`). They are
+  changed by hand, and hold nothing else back.
 
 ## apply --adapter: keep the code
 
@@ -118,7 +123,7 @@ subnet-auditor migrate apply path/to/subnet --adapter            # dry run: prin
 subnet-auditor migrate apply path/to/subnet --adapter --write    # needs a clean git work tree
 ```
 
-The adapter is `bittensor_v10.py` (10,188 lines) and, for code that uses Axon, Dendrite or
+The adapter is `bittensor_v10.py` (11,010 lines) and, for code that uses Axon, Dendrite or
 Synapse, `bittensor_v10_net.py` (1,812 lines). It carries bittensor 10.5.0's names,
 arguments and results over to bittensor 11.3: `Subtensor` and `AsyncSubtensor`,
 `Metagraph`, `Wallet` and `Keypair`, `Balance`, `Config`, `logging`, the weight helpers,
@@ -161,13 +166,16 @@ as well, so the code can be deployed first and the version changed later.
 **Writing.** `--write` works only in a git work tree with nothing uncommitted under the
 target, on files that git tracks, and refuses new files that git would ignore; `--force`
 writes anyway. If a file changed since the plan was made, nothing is written. The new files come
-first, so your own files are changed only once the adapter is in place.
+first, so your own files are changed only once the adapter is in place. A repository whose own git settings
+name a program that `git status` would start (`filter.*`, other than Git LFS) is refused too: a clone never
+brings such settings, an unpacked archive can.
 
 ### Working with the adapter
 
 - `verify` checks that its files are unchanged (by SHA-256) and that every import finds them.
   Do not edit them; `apply --adapter --write` puts a changed or missing one back.
-- An image or a package that lists its files one by one has to list these too.
+- An image or a package that lists its files one by one has to list these too. `COPY miner.py ./` without
+  the adapter is a finding (`B-DEP-IMAGE`); a list in `setup.py` or `pyproject.toml` is not checked.
 - `subtensor.v11` is bittensor 11's own client on the same endpoint, for calls that
   the adapter leaves out. With `AsyncSubtensor` it is `async with subtensor.v11 as client:`.
 - To leave bittensor 10 for good, change a file to `import bittensor` and bittensor 11's
@@ -182,12 +190,12 @@ listing them:
 - staking, subnet creation, child keys, delegate take, crowdloans, proxies, coldkey swaps, root
   claims, liquidity, stake locks, and the reads that belong to them;
 - the reads of the MEV shield, and `mev_protection=True`: a call with it is refused before
-  anything is sent. bittensor 11 has it as `shielded=True` for the calls that move funds;
-- `MockSubtensor`, bittensor 10's stand-in for a chain in tests.
+  anything is sent. bittensor 11 has it as `shielded=True` for the calls that move funds.
 
 In it are setting, committing and revealing weights, `serve_axon`, commitments, and the payments
 that published subnets make: `transfer`, `register`, `burned_register`, `register_limit` and
-`root_register`, signed with the coldkey as in bittensor 10. Calls that a subnet builds itself
+`root_register`, signed with the coldkey as in bittensor 10. `MockSubtensor`, bittensor 10's
+chain in memory, is in it too: the official subnet template loads it on every start. Calls that a subnet builds itself
 (`compose_call`, `sign_and_send_extrinsic`, `get_extrinsic_fee`, `subtensor.substrate`) go
 through `async-substrate-interface`, the package that bittensor 10 uses for them.
 
@@ -397,7 +405,9 @@ local copy of the code before the migration, it also reports:
 - files that the migration changed or added and that no longer compile, or compiled before;
 - imports of a module that the migration deleted, such as the retired protocol module (an import guarded by
   `except ImportError`, or under `TYPE_CHECKING`, is not counted);
-- when the code logged through `bt.logging`, whether standard logging is configured where the program starts.
+- when files that logged through `bt.logging` no longer do, whether standard logging is configured where the program starts.
+
+A folder without a Python file does not pass: there is nothing to check.
 
 **The adapter.** Its files must be unchanged, and every import of it must find one; otherwise the verdict is not a pass, and `tasks` says
 what to do.

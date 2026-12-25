@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ..files import Repo
-from .deps import find_pins
+from .deps import find_pins, overlap
 from .rules import ZERO_ACCOUNT
 
 # The version_key bittensor 10.5.0 sends unless told otherwise (its settings.version_as_int).
@@ -25,6 +25,7 @@ REPLACED = "replaced-name"
 STAND_IN = "stand-in"
 SDK_ASKED = "installed-sdk"
 RUN_TIME = "name-at-run-time"
+OLD_COMPANION = "old-companion"
 
 VERSION_KEY_MESSAGE = (
     f"No version_key, so 11.3 sends 0; bittensor 10.5.0 sent {V10_VERSION_KEY} by default. A subnet "
@@ -48,6 +49,10 @@ RUN_TIME_CHANGE_MESSAGE = "{func}() changes the adapter. Files that import bitte
 SDK_ASKED_MESSAGE = (
     "This gives the test the installed bittensor and not the adapter. If the test is about what your code uses, "
     "ask for the adapter's module ({where})."
+)
+OLD_COMPANION_MESSAGE = (
+    "The adapter uses {name}, and was tried with the versions that bittensor 10.5.0 asks for ({wanted}). This asks "
+    "for {spec}, so it may fail in the adapter: raise it if you can, and run your tests."
 )
 STAND_IN_MESSAGE = (
     "This puts a stand-in for bittensor into sys.modules. While it is there, the adapter gives out its names. Only "
@@ -103,6 +108,45 @@ V10_ONLY_PACKAGES: dict[str, tuple[str, ...]] = {
     "uvicorn": ("uvicorn", "gradio"),
     "xxhash": ("xxhash", "async-substrate-interface", "substrate-interface", "datasets", "bittensor-cli"),
     "yarl": ("yarl", *_AIOHTTP),
+}
+
+# The versions that bittensor 10.5.0 and its packages ask for.
+RANGES = {
+    # what bittensor 10.5.0 requires itself (its package metadata)
+    "aiohttp": ">=3.13.4,<4.0",
+    "async-substrate-interface": ">=2.0.4,<3.0.0",
+    "asyncstdlib": "~=3.13.0",
+    "bittensor-drand": ">=2.0.0,<3.0.0",
+    "colorama": "~=0.4.6",
+    "cyscale": "==0.5.0",
+    "fastapi": ">=0.110.1",
+    "msgpack-numpy-opentensor": "~=0.5",
+    "netaddr": "==1.3.0",
+    "numpy": ">=2.0.1,<3.0.0",
+    "python-statemachine": "~=2.1",
+    "requests": ">=2.33.0,<3.0",
+    "retry": "==0.9.2",
+    "pydantic": ">=2.3,<3",
+    # what those packages require in turn
+    "aiosqlite": ">=0.21.0,<1.0.0",
+    "anyio": ">=3.4.0,<5",
+    "attrs": ">=17.3.0",
+    "certifi": ">=2023.5.7",
+    "charset-normalizer": ">=2,<4",
+    "click": ">=7.0",
+    "decorator": ">=3.4.2",
+    "h11": ">=0.8",
+    "idna": ">=2.5,<4",
+    "msgpack": ">=0.5.2",
+    "multidict": ">=4.5,<8.0",
+    "opentelemetry-api": ">=1.44.0",
+    "starlette": ">=0.37.2",
+    "urllib3": ">=1.26,<3",
+    "yarl": ">=1.17.0,<2.0",
+    # they name no version of these, so an old one
+    "packaging": ">=20.0",
+    "uvicorn": ">=0.20.0",
+    "xxhash": ">=2.0.0",
 }
 
 _IMPORT_FAILURES = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
@@ -206,6 +250,18 @@ def undeclared_packages(repo: Repo, imports: Iterable[tuple[str, dict[str, int]]
         Note(UNDECLARED, path, line, _undeclared_message(name))
         for name, (path, line) in first.items()
         if not declared[name]
+    ]
+
+
+def old_companions(repo: Repo, modules: Iterable[str]) -> list[Note]:
+    """The requirements on a package the adapter needs that leave out every version it was tried with."""
+    names = {V10_ONLY_PACKAGES[one][0] if one in V10_ONLY_PACKAGES else one for one in modules}
+    return [
+        Note(OLD_COMPANION, pin.path, pin.line,
+             OLD_COMPANION_MESSAGE.format(name=name, wanted=RANGES[name], spec=pin.spec))
+        for name in sorted(names.intersection(RANGES))
+        for pin in find_pins(repo, name)
+        if not overlap(pin.spec, RANGES[name])
     ]
 
 

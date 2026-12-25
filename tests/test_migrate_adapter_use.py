@@ -143,18 +143,18 @@ class ScanTests(unittest.TestCase):
             "        self.sub = bt.Subtensor()\n"
             "    def pay(self):\n"
             "        self.sub.add_stake(w, 1, h, 1)\n"
-            "        bt.MockSubtensor()\n"
+            "        bt.ProxyType()\n"
         )
         after = scan(flat(code))
         before = scan({"miner.py": f"import bittensor as bt\n{code}"})
-        self.assertEqual(found(after), [("B-SUBTENSOR", 6, "bittensor.AddStake"), ("C-MOCK", 7, None)])
+        self.assertEqual(found(after), [("B-SUBTENSOR", 6, "bittensor.AddStake"), ("B-UNKNOWN", 7, "bittensor.AddProxy")])
         # word for word the finding of the code before, or verify would call it introduced
         messages = {finding.message for finding in before.findings}
         self.assertLessEqual({finding.message for finding in after.findings}, messages)
 
     def test_an_import_of_a_name_the_adapter_leaves_out(self) -> None:
-        code = "from bittensor_v10 import Subtensor, MockSubtensor\n"
-        self.assertEqual(found(scan({"a.py": code, adapter.CORE: CORE})), [("C-MOCK", 1, None)])
+        code = "from bittensor_v10 import Subtensor, ProxyType\n"
+        self.assertEqual(found(scan({"a.py": code, adapter.CORE: CORE})), [("B-UNKNOWN", 1, "bittensor.AddProxy")])
 
     def test_objects_known_by_name_are_the_adapters(self) -> None:
         code = (
@@ -306,8 +306,8 @@ class ScanTests(unittest.TestCase):
             ("hasattr(bt.utils, 'balance')", []),
             ("getattr(bt, name)", []),  # a note: see the next test
             ("getattr(bt.utils, name)", []),
-            ("getattr(bt, 'MockSubtensor')", ["C-MOCK"]),
-            ("getattr(bt, 'MockSubtensor', None)", ["C-MOCK"]),
+            ("getattr(bt, 'ProxyType')", ["B-UNKNOWN"]),
+            ("getattr(bt, 'ProxyType', None)", ["B-UNKNOWN"]),
             ("hasattr(bt, 'nonsense')", []),
         ):
             with self.subTest(line):
@@ -318,7 +318,7 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(found(result), [])
         asked, changed = (note for note in result.notes if note.kind == "name-at-run-time")
         self.assertEqual((asked.line, changed.line), (2, 3))
-        self.assertIn("MockSubtensor", asked.message)
+        self.assertIn("ProxyType", asked.message)
         self.assertNotIn(" Subtensor,", asked.message)
         self.assertIn("setattr() changes the adapter", changed.message)
 
@@ -327,13 +327,13 @@ class ScanTests(unittest.TestCase):
             f"pkg/{adapter.CORE}": CORE,
             "pkg/__init__.py": "",
             "pkg/sdk.py": "from . import bittensor_v10\nfrom . import bittensor_v10 as bt\n",
-            "a.py": "from pkg.sdk import bittensor_v10 as bt\nbt.Subtensor().get_current_block()\nbt.MockSubtensor()\n",
-            "b.py": "import pkg.bittensor_v10\npkg.bittensor_v10.logging.info(1)\npkg.bittensor_v10.MockSubtensor()\n",
+            "a.py": "from pkg.sdk import bittensor_v10 as bt\nbt.Subtensor().get_current_block()\nbt.ProxyType()\n",
+            "b.py": "import pkg.bittensor_v10\npkg.bittensor_v10.logging.info(1)\npkg.bittensor_v10.ProxyType()\n",
         }
         result = scan(files)
         self.assertEqual(
             [(finding.path, finding.rule, finding.line) for finding in result.findings],
-            [("a.py", "C-MOCK", 3), ("b.py", "C-MOCK", 3)],
+            [("a.py", "B-UNKNOWN", 3), ("b.py", "B-UNKNOWN", 3)],
         )
         self.assertEqual(problems(result), [])
 

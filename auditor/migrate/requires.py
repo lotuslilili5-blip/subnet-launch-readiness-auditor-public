@@ -19,48 +19,12 @@ from pathlib import PurePosixPath
 from ..files import Repo, posix
 from .deps import Services, pin_file_kind, read_pins, requirement_spec
 from .edits import Edit, Source, apply_edits
-from .notes import UNDECLARED, V10_ONLY_PACKAGES, local_names
+from .notes import RANGES, UNDECLARED, V10_ONLY_PACKAGES, local_names
 from .rewrite import NOT_UTF8, PIN_CONTINUED, PIN_FORMAT, Change, made_by_a_tool
 from .scan import SourceScan, _in_tests
 
 UNREADABLE = "it does not read back as intended"
 
-_RANGES = {
-    # what bittensor 10.5.0 requires itself (its package metadata)
-    "aiohttp": ">=3.13.4,<4.0",
-    "async-substrate-interface": ">=2.0.4,<3.0.0",
-    "asyncstdlib": "~=3.13.0",
-    "bittensor-drand": ">=2.0.0,<3.0.0",
-    "colorama": "~=0.4.6",
-    "cyscale": "==0.5.0",
-    "fastapi": ">=0.110.1",
-    "msgpack-numpy-opentensor": "~=0.5",
-    "netaddr": "==1.3.0",
-    "numpy": ">=2.0.1,<3.0.0",
-    "python-statemachine": "~=2.1",
-    "requests": ">=2.33.0,<3.0",
-    "retry": "==0.9.2",
-    # what those packages require in turn
-    "aiosqlite": ">=0.21.0,<1.0.0",
-    "anyio": ">=3.4.0,<5",
-    "attrs": ">=17.3.0",
-    "certifi": ">=2023.5.7",
-    "charset-normalizer": ">=2,<4",
-    "click": ">=7.0",
-    "decorator": ">=3.4.2",
-    "h11": ">=0.8",
-    "idna": ">=2.5,<4",
-    "msgpack": ">=0.5.2",
-    "multidict": ">=4.5,<8.0",
-    "opentelemetry-api": ">=1.44.0",
-    "starlette": ">=0.37.2",
-    "urllib3": ">=1.26,<3",
-    "yarl": ">=1.17.0,<2.0",
-    # they name no version of these, so an old one
-    "packaging": ">=20.0",
-    "uvicorn": ">=0.20.0",
-    "xxhash": ">=2.0.0",
-}
 _INCLUDES = re.compile(r"^\s*(?:-r|--requirement)[\s=]+([^\s#]+)", re.M)
 _ASIDE = re.compile(r"(?:^|[-_.])(?:dev|develop|development|tests?|testing|lint|docs?|ci)(?:[-_.]|$)", re.I)
 _TOML = re.compile(
@@ -102,7 +66,7 @@ class ByHand:
 def requirement(module: str) -> str:
     """The requirement that makes ``module`` importable."""
     distribution = V10_ONLY_PACKAGES[module][0]
-    return distribution + _RANGES[distribution]
+    return distribution + RANGES[distribution]
 
 
 # --------------------------------------------------------------------------

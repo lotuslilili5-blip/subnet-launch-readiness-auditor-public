@@ -14,7 +14,8 @@ runtime tests and monitoring for live behaviour.
 [One line](../README.md#try-it) installs the command; in a clone of this repository
 `python3 -m auditor` is the same one. It needs Python 3.11 or newer. Auditing a
 local path needs no network, a GitHub URL needs network access and git. Use a fixed
-local checkout to reproduce a specific revision.
+local checkout to reproduce a specific revision. Nothing of the target is run, nor a program that its
+own `.git/config` names.
 
 ```bash
 subnet-auditor path/to/subnet
@@ -206,6 +207,21 @@ defence the auditor also excludes any nested directory named `auditor-tool` from
 (trade-off: a target directory of that name is skipped; rename it or audit it as the root path). The
 workflow checks that the report exists before it trusts the gate's verdict, and uploads it with
 `if: always()`.
+
+## On real repositories
+
+We ran it on real public repositories at pinned commits and compared every
+verdict below with the code by hand:
+
+| Repository | Score | Did not pass |
+|---|---:|---|
+| BitMind-AI/bitmind-subnet (SN34) | 97.22 | a `.gitignore` pattern that Git does not expand |
+| taoshidev/vanta-network (SN8) | 92.46 | wallets in `.gitignore`, 2 of 187 links |
+| macrocosm-os/data-universe (SN13) | 81.34 | CI, wallets in `.gitignore`, 1 of 107 links |
+
+These are our own runs, not reviews that the teams asked for. An earlier version
+gave wrong hard fails on 10 of 30 repositories; [the report](../demo-reports/real-audits.md)
+says what was wrong and what the audit still cannot tell.
 
 ## The public demo
 

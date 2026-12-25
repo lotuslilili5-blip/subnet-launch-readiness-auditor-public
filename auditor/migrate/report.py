@@ -390,7 +390,8 @@ def _adoption_dict(result: ApplyResult) -> dict | None:
 
 def _adoption_notes(adoption: Adoption) -> tuple[Note, ...]:
     """What to check in the changed repository; the packages it needs are in its requirements."""
-    return tuple(note for note in adoption.after.notes if note.kind != UNDECLARED)
+    declared = bool(adoption.after.dependencies)  # where bittensor is, what the adapter needs is written too
+    return tuple(note for note in adoption.after.notes if note.kind != UNDECLARED or not declared)
 
 
 def _scaffold_dict(result: ApplyResult) -> dict | None:
@@ -859,6 +860,8 @@ def _verdict_reason(result: VerifyResult) -> str:
             parts.append(f"{_plural(len(result.scan.findings), 'finding')} left")
         if result.logging_missing:
             parts.append("standard logging is not configured")
+        if not result.scan.files_scanned:
+            parts.append("there is no Python file to check")
         if result.missing:
             parts.append(f"{_plural(len(result.missing), 'expected scaffold file')} missing")
         return "; ".join(parts) + "."

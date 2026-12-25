@@ -67,7 +67,7 @@ class FindingTaskTests(_Repos):
         self.assertIn(command, tasks_to_markdown(tasks))
         self.assertEqual(json.loads(tasks_to_json(tasks))["instead"], command.strip("`"))
         apply_repo(self.work, write=True, force=True, adapter=True)
-        tree(self.work, {"b.py": "from bittensor.mock import MockSubtensor\n"})  # which the adapter leaves out
+        tree(self.work, {"b.py": "from bittensor import ProxyType\n"})  # which the adapter leaves out
         tasks = self.build()
         self.assertTrue(tasks.tasks)
         self.assertEqual(tasks.instead, "")

@@ -120,7 +120,8 @@ _REASONS = {
         BittensorConsole BtFileFormatter BtStreamFormatter CUSTOM_LOGGER_METHOD_STACK_LEVEL LoggingMachine""",
     "it is a base of classes that are compared": """
         DelegateInfoBase InfoBase MetagraphMixin NonTorchMetagraph""",
-    "it only names a type": "Salt UIDs Weights",
+    "it only names a type": "BlockNumber MockChainState MockSubtensorState MockSystemState Salt UIDs Weights",
+    "bittensor 10 itself does not use it": "ReusableCoroutine",
     "bittensor 10.5.0 needs torch for it, which its environment here does not have": """
         Tensor cast_dtype dtypes tensor""",
     "it asks public services for the address of this machine": "get_external_ip",
@@ -136,6 +137,7 @@ _HELPERS = {
     "filled": "Synapse",
     "levels": "logging",
     "made": "Wallet",
+    "mocked": "MockSubtensor",
     "said": "logging",
     "with_password": "Wallet",
     "with_status": "Synapse",

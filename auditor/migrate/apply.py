@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import dataclasses
 import os
-import shutil
 import stat
 import subprocess
 import tempfile
@@ -34,6 +33,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from auditor import gitread
 from auditor.files import Repo, load_repo
 from auditor.model import AuditError, Evidence
 
@@ -54,7 +54,8 @@ TOGETHER = (
 )
 
 _LOG_CALLS = frozenset({"A-LOG-CALL", "A-LOG-LEVEL"})
-_AFTER_PIN = frozenset({"A-DEP-PIN", "B-DEP-LOCK", "B-DEP-SUPERSEDED"})  # these never hold the pin back
+# These never hold the pin back.
+_AFTER_PIN = frozenset({"A-DEP-PIN", "B-DEP-LOCK", "B-DEP-SUPERSEDED", "B-DEP-INSTALL", "B-DEP-IMAGE"})
 _FORCE = "pass --force to write anyway"
 
 
@@ -281,22 +282,27 @@ def _replace(path: Path, data: bytes) -> None:
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    git = shutil.which("git")
-    if git is None:
-        raise AuditError(f"--write checks the target with git, which is not installed; {_FORCE}")
-    env = {**os.environ, "LC_ALL": "C", "LANGUAGE": "", "GIT_TERMINAL_PROMPT": "0"}
     try:
-        return subprocess.run(
-            [git, "-c", "core.fsmonitor=false", "--no-optional-locks", "-C", str(root), *args],
-            stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=120,
-        )
+        done = gitread.run(root, *args, timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
         raise AuditError(f"cannot read the git status of the target; {_FORCE}") from exc
+    if done is None:
+        raise AuditError(f"--write checks the target with git, which is not installed; {_FORCE}")
+    return done
 
 
 def _require_clean(root: Path) -> None:
     """Refuse a target outside git, or one with uncommitted or untracked changes under it."""
-    done = _git(root, "status", "--porcelain", "--", ".")
+    try:
+        programs = gitread.filters(root, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AuditError(f"cannot read the git settings of the target; {_FORCE}") from exc
+    if programs:
+        raise AuditError(
+            f"the target's own git settings name a program that git status would start ({', '.join(programs)}); "
+            f"if you trust it, commit your work and {_FORCE}"
+        )
+    done = _git(root, "status", "--porcelain", "--ignore-submodules=dirty", "--", ".")
     if done.returncode != 0:
         if b"not a git repository" in done.stderr:
             raise AuditError(

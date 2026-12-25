@@ -53,6 +53,7 @@ import urllib.request
 import warnings
 from abc import ABC, abstractmethod
 from collections import deque, namedtuple
+from collections.abc import Mapping
 from copy import copy, deepcopy
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
@@ -60,7 +61,7 @@ from functools import wraps
 from logging import Logger
 from logging.handlers import QueueHandler, QueueListener, RotatingFileHandler
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import (
     TYPE_CHECKING, Any, Callable, Generator, Iterable, Literal, NamedTuple, Optional, Type, TypedDict, Union
 )

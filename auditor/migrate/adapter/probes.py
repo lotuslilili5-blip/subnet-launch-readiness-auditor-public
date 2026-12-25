@@ -625,6 +625,30 @@ OBJECTS = (
     "no_parse_cli(), event_loop_is_running()",
     "'bittensor' in set(all_logger_names()), any(one.name == 'bittensor' for one in all_loggers())",
     "get_max_logger_name_length() > 8",
+    # bittensor 10's chain in memory. Its answers about uids and weights come from a MagicMock, so nobody can compare them.
+    "mocked().network, mocked().chain_endpoint, str(mocked()), mocked().get_block_hash(3)",
+    "mocked().neurons(1)",
+    "mocked().neuron_for_uid(1, 1), mocked().neuron_for_uid(None, 1), mocked().neuron_for_uid(7, 1), mocked().neuron_for_uid(0, 9)",
+    "mocked().neurons_lite(1)",
+    "mocked().neuron_for_uid_lite(None, 1), mocked().neuron_for_uid_lite(7, 1)",
+    "mocked().get_balance('ck'), mocked().get_balance('nobody'), mocked().get_balance('ck', 0)",
+    "mocked().get_balance('ck', 99)",
+    "mocked().create_subnet(1)",
+    "mocked().set_difficulty(1, 5), mocked().set_difficulty(9, 5)",
+    "mocked().force_register_neuron(1, 'hk1', 'ck')",
+    "mocked().force_register_neuron(9, 'hk1', 'ck')",
+    "mocked().force_register_neuron(netuid=1, hotkey='hk9', coldkey='ck')",
+    "mocked().force_register_neuron(1, 'hk9', 'ck', stake=Balance.from_tao(3), balance=0.5), mocked().sudo_force_set_balance('hk9', 7)",
+    "mocked().query_subtensor('Tempo', params=[1]), mocked().query_subtensor('Stake', params=['nobody'])",
+    "mocked().query_map_subtensor('Tempo').records, list(mocked().query_map_subtensor('Uids', params=[1]))",
+    "mocked().query_map_subtensor('Uids')",
+    "mocked().query_constant('Balances', 'ExistentialDeposit'), mocked().query_constant('Balances', 'Other')",
+    "mocked().get_transfer_fee(None, ALICE, 1), mocked().min_required_stake(), mocked().do_set_weights(None, 1, 0, [1], 1)",
+    "mocked().do_serve_axon(None, None), mocked().do_serve_prometheus(None, None)",
+    "MockSubtensor().block, mocked().get_current_block(), MockSubtensor().get_current_block()",
+    "bool(MockSubtensor().subnet_exists(1)), isinstance(MockSubtensor(), Subtensor), MockSubtensor.reset(), MockSubtensor().block",
+    "AxonInfoDict.default(), PrometheusInfoDict.default(), dict(AxonInfoDict.default()), MockMapResult([(1, 2)]).records",
+    "bases(InfoDict, AxonInfoDict, PrometheusInfoDict, MockSubtensorValue)",
 )
 
 # Every one of these derives a key from a password, which takes seconds.
@@ -948,8 +972,18 @@ def object_scope(bt, tmp):
         bt.logging.set_info()
         return seen
 
+    def mocked():
+        """A new chain in memory with one subnet, two neurons and one more block."""
+        bt.MockSubtensor.reset()
+        chain = bt.MockSubtensor()
+        chain.create_subnet(1)
+        chain.force_register_neuron(1, "hk0", "ck", stake=100000, balance=100000)
+        chain.do_block_step()
+        chain.force_register_neuron(1, "hk1", "ck", stake=2.5, balance=1.5)
+        return chain
+
     return {
-        "np": numpy, "tmp": tmp, "ALICE": ALICE, "WORDS": WORDS,
+        "np": numpy, "tmp": tmp, "mocked": mocked, "ALICE": ALICE, "WORDS": WORDS,
         "SIGNED_BY_V10": SIGNED_BY_V10, "alice": alice, "made": made, "with_password": with_password,
         "config": config, "said": said, "levels": levels, "bases": bases, "fields": fields, "warned": warned,
     }

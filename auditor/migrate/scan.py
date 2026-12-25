@@ -15,7 +15,7 @@ from __future__ import annotations
 import ast
 import re
 import warnings
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
@@ -26,7 +26,8 @@ from ..model import Evidence, evidence
 from ..secrets import safe_snippet
 from . import adapter
 from .adapted import ADAPTER, UNKNOWN, AdapterUse, Copies, Load
-from .deps import V10, V11, DependencyPin, LockedVersion, Services, admits, find_locks, find_pins
+from .deps import V10, V11, DependencyPin, LockedVersion, Services, admits, find_installs, find_locks, find_pins
+from .images import names, uncopied
 from .notes import (
     REPLACED,
     REPLACED_MESSAGE,
@@ -44,6 +45,7 @@ from .notes import (
     Note,
     catches_import,
     needed_imports,
+    old_companions,
     ordered as ordered_notes,
     stands_in,
     type_checking,
@@ -201,6 +203,7 @@ class SourceScan:
     adapter: dict[str, int] | None = None
     problems: tuple[Evidence, ...] = ()
     newer: dict[str, int] = field(default_factory=dict)
+    needs: dict[str, int] = field(default_factory=dict)  # those of them that the adapter needs
 
 
 def load_sdk(v10: SdkIndex | None = None, v11: SdkIndex | None = None) -> Sdk:
@@ -288,8 +291,15 @@ def scan_loaded(
     if uses_sdk:
         findings.extend(_superseded_findings(repo, alone))
         findings.extend(_lock_findings(repo, vendored))
+        findings.extend(_install_findings(repo))
+    if copies.files:
+        findings.extend(_image_findings(everything, taken, copies))
+        notes.extend(old_companions(repo, {name for path in taken for name in known[path].needs}))
+    unparseable += _notebooks(repo)
     if pins:  # otherwise what the project declares, and where, is unknown
         notes.extend(undeclared_packages(repo, packages))
+    elif taken and services:  # the adapter needs its own packages, whoever installs bittensor
+        notes.extend(undeclared_packages(repo, [(path, known[path].needs) for path in taken if not _in_tests(path)]))
     unique: dict[tuple[str, str, int, int], Finding] = {}
     for finding in findings:
         unique.setdefault((finding.rule, finding.path, finding.line, finding.col), finding)
@@ -389,6 +399,43 @@ def _lock_findings(repo: Repo, skipped: tuple[Path, ...]) -> list[Finding]:
     return found
 
 
+def _install_findings(repo: Repo) -> list[Finding]:
+    rule = "B-DEP-INSTALL"
+    return [
+        _requirement_finding(repo, pin, rule, f"This installs bittensor{pin.spec}, which excludes {V11}, whatever the "
+                             "dependency files say.", RULES[rule].suggestion)
+        for pin in find_installs(repo)
+        if pin.admits_v11 is False
+    ]
+
+
+def _image_findings(repo: Repo, importers: Iterable[str], copies: Copies) -> list[Finding]:
+    rule = RULES["B-DEP-IMAGE"]
+    return [
+        Finding(
+            rule=rule.id, tier=rule.tier, path=one.path, line=one.line, col=0, end_line=one.line, end_col=0,
+            code=safe_snippet(one.code),
+            message=f"This image gets {one.importer} and not {names(one.missing)}, so the import of the adapter fails in it.",
+            suggestion=rule.suggestion, confidence="certain", in_tests=_in_tests(one.path),
+        )
+        for one in uncopied(repo, [path for path in importers if not _in_tests(path)], copies.files)
+    ]
+
+
+def _mentions(repo: Repo, rel: Path) -> bool:
+    text = repo.text(rel)
+    return PACKAGE.encode() in (repo.large(rel) or b"") if text is None else PACKAGE in text
+
+
+def _notebooks(repo: Repo) -> list[Evidence]:
+    """The notebooks that mention bittensor: their code is not read."""
+    return [
+        evidence(posix(rel), 0, "a notebook that mentions bittensor: its code is not read")
+        for rel in repo.files
+        if rel.suffix == ".ipynb" and _mentions(repo, rel)
+    ]
+
+
 def wallet_services(repo: Repo, services: Services, pins: tuple[DependencyPin, ...]) -> frozenset[str]:
     """The dependency files of programs that install a package of bittensor's, but not bittensor."""
     with_sdk = {pin.path for pin in pins}
@@ -456,6 +503,7 @@ def _scan_file(sdk: Sdk, rel: str, text: str, copies: Copies) -> SourceScan:
         findings, None, scan.imports_bittensor, tuple(scan.unchecked), tuple(scan.notes),
         {**scan.adapter_packages(), **needed_imports(tree)},
         scan.taken if scan.loads else None, tuple(scan.problems), scan.newer,
+        scan.adapter_packages(),
     )
 
 
@@ -619,8 +667,19 @@ class _Obj:
 
 
 @dataclass
+class _Maker:
+    """A function of the file, and what its ``return`` statements give."""
+
+    func: ast.FunctionDef | ast.AsyncFunctionDef
+    scope: _Scope
+    returns: list[ast.Return] = field(default_factory=list)
+    generator: bool = False
+
+
+@dataclass
 class _Class:
     attrs: dict[str, _Obj] = field(default_factory=dict)
+    makers: dict[str, _Maker | None] = field(default_factory=dict)
 
 
 @dataclass
@@ -638,6 +697,10 @@ class _Scope:
                 return _at_line(entries, line)
             scope = scope.parent
         return None
+
+
+# `Optional[X]` is an X; `list[X]` is not.
+_SAME_OBJECT = frozenset({"Optional", "Union", "Annotated", "Final", "ClassVar"})
 
 
 class _FileScan:
@@ -667,6 +730,9 @@ class _FileScan:
         self.assignments: list[tuple[ast.AST, _Scope]] = []
         self.params: list[tuple[ast.arg, _Scope]] = []
         self.local_names: dict[ast.AST, frozenset[str]] = {}
+        self.quoted: dict[ast.AST, ast.expr | None] = {}  # annotations in quotes, read
+        self.makers: dict[str, _Maker | None] = {}  # the functions of the file; None: defined twice
+        self.asked: set[ast.AST] = set()  # functions whose result is being worked out
         self.module = _Scope(None)
         self.imports_bittensor = False
         self.imports_wallet = False
@@ -698,15 +764,21 @@ class _FileScan:
     # -- indexing -----------------------------------------------------------
 
     def _index(self) -> None:
-        stack: list[tuple[ast.AST, _Scope]] = [(self.tree, self.module)]
+        stack: list[tuple[ast.AST, _Scope, _Maker | None]] = [(self.tree, self.module, None)]
         while stack:
-            node, scope = stack.pop()
+            node, scope, maker = stack.pop()
             for child in ast.iter_child_nodes(node):
                 self.parents[child] = node
                 self.scopes[child] = scope
-                inner = scope
+                inner, within = scope, maker
                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
                     inner = self._function_scope(child, node, scope)
+                    within = self._maker(child, node, inner)
+                elif isinstance(child, (ast.Return, ast.Yield, ast.YieldFrom)) and maker is not None:
+                    if isinstance(child, ast.Return):
+                        maker.returns.append(child)
+                    else:
+                        maker.generator = True
                 elif isinstance(child, ast.ClassDef):
                     self.classes[child] = _Class()
                 elif isinstance(child, (ast.Import, ast.ImportFrom)):
@@ -715,8 +787,42 @@ class _FileScan:
                     child, (ast.Assign, ast.AnnAssign, ast.NamedExpr, ast.With, ast.AsyncWith)
                 ):
                     self.assignments.append((child, scope))
-                stack.append((child, inner))
+                stack.append((child, inner, within))
         self.assignments.sort(key=lambda item: (item[0].lineno, item[0].col_offset))
+
+    def _maker(self, func: ast.AST, parent: ast.AST, scope: _Scope) -> _Maker | None:
+        """Note a function of the file or of a class, so that what it returns can be asked for."""
+        if isinstance(func, ast.Lambda):
+            return None
+        makers = self.classes[parent].makers if isinstance(parent, ast.ClassDef) else self.makers
+        maker = _Maker(func, scope)  # type: ignore[arg-type]
+        if isinstance(parent, (ast.ClassDef, ast.Module)):
+            makers[func.name] = None if func.name in makers else maker  # type: ignore[attr-defined]
+        return maker
+
+    def _made(self, node: ast.AST, scope: _Scope, *, awaited: bool = False) -> _Obj | None:
+        """What a function of this file gives, called as ``make()`` or ``self.make()``, or read as a property."""
+        func, called = (node.func, True) if isinstance(node, ast.Call) else (node, False)
+        maker = None
+        if isinstance(func, ast.Name) and called and not self._shadowed(func):
+            maker = None if func.id in self.module.names or func.id in self.bindings else self.makers.get(func.id)
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and scope.cls is not None:
+            maker = scope.cls.makers.get(func.attr) if func.value.id == scope.self_name else None
+        if maker is None or maker.generator or maker.func in self.asked:
+            return None
+        read = any(_decorator_name(one) in ("property", "cached_property") for one in maker.func.decorator_list)
+        if called == read or awaited != isinstance(maker.func, ast.AsyncFunctionDef):
+            return None
+        if maker.func.returns is not None:
+            found = self._annotation_object(maker.func.returns)
+            if found is not None:
+                return found
+        self.asked.add(maker.func)
+        try:
+            given = {None if one.value is None else self._object(one.value, maker.scope) for one in maker.returns}
+        finally:
+            self.asked.discard(maker.func)
+        return given.pop() if len(given) == 1 else None
 
     def _function_scope(self, func: ast.AST, parent: ast.AST, outer: _Scope) -> _Scope:
         if isinstance(parent, ast.ClassDef) and isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -928,6 +1034,9 @@ class _FileScan:
 
     def _object(self, node: ast.AST, scope: _Scope) -> _Obj | None:
         if isinstance(node, ast.Await):
+            made = self._made(node.value, scope, awaited=True)
+            if made is not None:
+                return made
             found = self._object(node.value, scope)
             return None if found is None else _entered_async(found)
         if isinstance(node, ast.Call):
@@ -952,7 +1061,7 @@ class _FileScan:
                 if api is not None and api.kind == "api":
                     return replace(api, kind="subtensor")
             if isinstance(base, ast.Name) and scope.cls is not None and base.id == scope.self_name:
-                found = scope.cls.attrs.get(node.attr)
+                found = scope.cls.attrs.get(node.attr) or self._made(node, scope)
                 if found is not None:
                     return found
             if (
@@ -994,13 +1103,19 @@ class _FileScan:
             client = self._object(owner, scope)
             if client is not None and client.kind == "subtensor":
                 return _Obj("metagraph", client.confidence, adapted=client.adapted and not namespace)
-        return None
+        return self._made(call, scope)
 
     def _annotation_object(self, node: ast.AST) -> _Obj | None:
         if isinstance(node, ast.Subscript):
-            return self._annotation_object(node.slice)
+            whole = node.value.attr if isinstance(node.value, ast.Attribute) else getattr(node.value, "id", None)
+            return self._annotation_object(node.slice) if whole in _SAME_OBJECT else None
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
             return self._annotation_object(node.left) or self._annotation_object(node.right)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in self.quoted:
+            self.quoted[node] = _quoted(node)
+        if node in self.quoted:
+            inner = self.quoted[node]
+            return None if inner is None else self._annotation_object(inner)
         if isinstance(node, ast.Tuple):
             for element in node.elts:
                 found = self._annotation_object(element)
@@ -1869,6 +1984,20 @@ def _assigned(node: ast.AST) -> Iterator[tuple[ast.AST, ast.AST | None, ast.AST 
         for item in node.items:
             if item.optional_vars is not None:
                 yield item.optional_vars, item.context_expr, None
+
+
+def _quoted(node: ast.Constant) -> ast.expr | None:
+    """What an annotation in quotes says, with the place where it stands."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            inner = ast.parse(node.value.strip(), mode="eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    for part in ast.walk(inner):
+        if hasattr(part, "lineno"):
+            ast.copy_location(part, node)
+    return inner
 
 
 def _at_line(entries: dict[int, object], line: int):  # type: ignore[no-untyped-def]

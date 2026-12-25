@@ -90,11 +90,11 @@ class JobTests(unittest.TestCase):
     def test_what_is_left_stands_at_its_line_in_the_owners_file(self) -> None:
         # The patch makes two lines of the import, so everything below it moves in the changed file.
         root = self.repo({
-            "neurons/miner.py": "import bittensor as bt, os\n\n\naxon = bt.Axon()\nchain = bt.MockSubtensor()\n",
+            "neurons/miner.py": "import bittensor as bt, os\n\n\naxon = bt.Axon()\nchain = bt.ProxyType()\n",
         })
         shown = job.check(root)
         self.assertEqual([(one["line"], one["code"], one["state"]) for one in places(shown, "fixed", "left")],
-                         [(4, "axon = bt.Axon()", "fixed"), (5, "chain = bt.MockSubtensor()", "left")])
+                         [(4, "axon = bt.Axon()", "fixed"), (5, "chain = bt.ProxyType()", "left")])
         self.assertIn("+import os", shown["patch"])
         self.assertEqual(shown["files"][0]["lines"], 5)
 

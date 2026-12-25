@@ -87,7 +87,8 @@ class VerifyResult:
         adapter = self.scan.adapter
         if self.introduced or self.broken or self.integrity or self.deleted_imports or (adapter and adapter.problems):
             return 2
-        return 1 if self.scan.findings or self.logging_missing or self.missing else 0
+        nothing = not self.scan.files_scanned
+        return 1 if self.scan.findings or self.logging_missing or self.missing or nothing else 0
 
     @property
     def verdict(self) -> str:
@@ -426,6 +427,8 @@ def _left_bittensor_logging(old: Repo, new: Repo, before: ScanResult, current: S
     """Whether a file that logged through bittensor's logging now logs without it, or partly without it."""
     kept = current.adapter.loggers if current.adapter is not None else ()
     logged = {finding.path for finding in before.findings if _logs_through_bittensor(finding)}
+    still = {finding.path for finding in current.findings if _logs_through_bittensor(finding)}
+    logged -= {path for path in still if not _imports_logging(new, path)}  # not migrated yet
     return any(
         path not in kept or (_imports_logging(new, path) and not _imports_logging(old, path)) for path in logged
     )

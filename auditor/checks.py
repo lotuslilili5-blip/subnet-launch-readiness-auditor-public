@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
 import time
 from pathlib import Path
 
+from auditor import gitread
 from auditor.dependencies import check_deps_versioned
 from auditor.documents import read, readme
 from auditor.entrypoint import evaluate_entry
@@ -323,10 +322,10 @@ def _git_activity(root: Path) -> tuple[str, str, str] | None:
     git_dir = root / ".git"
     if not git_dir.exists():
         return None
-    timestamp = _git_output(root, ["git", "-C", str(root), "log", "-1", "--format=%ct"])
-    if timestamp is None or not timestamp.strip().isdigit():
+    timestamp = gitread.head_time(root)
+    if timestamp is None:
         return None
-    age_days = (time.time() - int(timestamp.strip())) / 86400
+    age_days = (time.time() - timestamp) / 86400
     status = PASS if age_days <= _ACTIVITY_DAYS else WARN
     if (git_dir / "shallow").exists():
         # A shallow clone's commit count says nothing about activity;
@@ -336,33 +335,12 @@ def _git_activity(root: Path) -> tuple[str, str, str] | None:
             "count is not meaningful). Unscored local hint; no network lookup."
         )
         return status, summary, f"git HEAD age {age_days:.0f} days (shallow clone)"
-    count = _git_output(root, ["git", "-C", str(root), "rev-list", "--count", "HEAD"]) or "0"
+    count = gitread.commit_count(root) or 0
     summary = (
-        f"Git HEAD is {age_days:.0f} days old ({count.strip()} commit(s)). "
+        f"Git HEAD is {age_days:.0f} days old ({count} commit(s)). "
         "Unscored local hint; no network lookup."
     )
     return status, summary, f"git HEAD age {age_days:.0f} days"
-
-
-def _git_output(root: Path, command: list[str]) -> str | None:
-    env = os.environ.copy()
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    try:
-        result = subprocess.run(
-            command,
-            cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=3,
-            check=False,
-            stdin=subprocess.DEVNULL,
-            env=env,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout
 
 
 # Imported constants re-exported for tests that want the status names.

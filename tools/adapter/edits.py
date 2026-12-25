@@ -44,6 +44,18 @@ WRITTEN = {
 
 # (module, name): [(old, new) or (old, new, how often it occurs), ...]
 EDITS = {
+    ("utils/mock/subtensor_mock.py", "MockSubtensor"): [
+        (
+            "        mock_substrate_interface = MagicMock(autospec=SubstrateInterface)\n        with patch.object(subtensor_module, 'SubstrateInterface', return_value=mock_substrate_interface):\n            super().__init__()\n            self.__dict__ = __GLOBAL_MOCK_STATE__\n            if not hasattr(self, 'chain_state') or getattr(self, 'chain_state') is None:\n                self.setup()",
+            "        super().__init__(mock=True)\n        self.__dict__ = __GLOBAL_MOCK_STATE__\n        if not hasattr(self, 'chain_state') or getattr(self, 'chain_state') is None:\n            self.setup()\n\n    @property\n    def _chain(self) -> Any:\n        return self.substrate\n\n    @_chain.setter\n    def _chain(self, connection: Any) -> None:\n        pass",
+        ),
+        (
+            "            self.substrate = MagicMock(autospec=SubstrateInterface)",
+            "            from unittest.mock import MagicMock\n            self.substrate = MagicMock()",
+        ),
+        ("sha256(", "hashlib.sha256("),
+        ("randint(", "random.randint("),
+    ],
     ("utils/__init__.py", "ss58_address_to_bytes"): [
         ("scalecodec.ss58_decode(", "ss58_decode("),
     ],

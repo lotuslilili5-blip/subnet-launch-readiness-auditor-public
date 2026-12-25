@@ -152,6 +152,17 @@ RULES: dict[str, Rule] = {
             "bittensor.__version__", "bittensor.__version__",
         ),
         Rule(
+            "B-DEP-INSTALL", "B", "install command, image or environment that asks for an older bittensor",
+            "Ask for \"bittensor>=11.3.16,<11.4\" there too (in quotes: a shell takes > and < for itself), or "
+            "install from the dependency file.",
+            "bittensor.__version__", "bittensor.__version__",
+        ),
+        Rule(
+            "B-DEP-IMAGE", "B", "Dockerfile that copies the code without the adapter it imports",
+            "Copy the adapter's files to the same folder as in the repository.",
+            None, None,
+        ),
+        Rule(
             "C-NEURON", "C", "axon, dendrite or Synapse networking stack",
             "11.3 has no miner/validator networking stack: serve your own HTTP endpoint, "
             "publish it with the ServeAxon intent and authenticate requests with "

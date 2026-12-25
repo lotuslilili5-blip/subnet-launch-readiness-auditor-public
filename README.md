@@ -22,15 +22,15 @@ over to bittensor 11.3:
 +from my_subnet import bittensor_v10 as bt
 ```
 
-- **The same answers.** 3,801 comparisons with bittensor 10.5.0 on the official
+- **The same answers.** 3,823 comparisons with bittensor 10.5.0 on the official
   local chain: reads, every metagraph field, weights, transfers and registrations to
   the last unit of money, signed messages and a whole subnet. Nothing differs but the
   11 known cases that the [report](demo-reports/chain-proof.md) explains
   ([how it works](examples/chain-proof/README.md)).
 - **No flag day.** Requests and weights keep bittensor 10's format, so migrated
   and unmigrated miners and validators work together in one subnet.
-- **Nothing new to depend on.** The files are plain Python, MIT licensed, and
-  yours. They run on bittensor 10 too: change the imports today, the version later.
+- **Your files stay yours.** The adapter is plain Python under the MIT licence, with no new service or
+  package behind it. It runs on bittensor 10 too: change the imports today, the version later.
 - **Check it on your own subnet**, read only and without a wallet:
   `subnet-auditor migrate prove path/to/subnet --netuid N` asks the chain the same
   questions through both versions and compares every answer.
@@ -41,20 +41,24 @@ Measured on nine public subnet repositories at pinned commits
 | Nine repositories | Keep the code: `--adapter` | To the API of 11: `--scaffold` |
 |---|---:|---:|
 | Places that bittensor 11 breaks (`migrate scan`) | 2,292 | 2,292 |
-| Settled by the command | 2,230 of 2,292 (97.3%) | 1,706 of 2,292 (74.4%) |
-| Left as tasks for a person or an AI coding tool | 62 | 641 |
+| Settled by the command | 2,231 of 2,292 (97.3%) | 1,707 of 2,292 (74.5%) |
+| Left as tasks for a person or an AI coding tool | 61 | 640 |
 | New findings / changed files that no longer compile | 0 / 0 | 0 / 0 |
 
-With the adapter, 241 lines in 185 files changed: imports, requirements and, in
-tests, the paths that they patch. On the other way, 1,705 of the 1,706 rewrites are `bt.logging`
+**What is left, and what it costs.** 32 of the 61 places are in one repository; another had nothing to
+move. In the official template 17 are left, all of names that bittensor 10.5.0 had already
+dropped. With the adapter, 241 lines in 185 files changed: imports, requirements and, in
+tests, the paths that they patch. It also adds one or two files that you now carry, about 12,800 lines
+together, most of them bittensor 10.5.0's own code. When this tool ships a fix for them, the same command
+puts the new version in place. On the other way, 1,705 of the 1,707 rewrites are `bt.logging`
 calls moved to Python's `logging`, and the signed network layer is generated.
 
 A subnet team that made the move by hand changed 90 files in its pull request; from the same
 commit, the command changes 40 lines in 35 of them and adds the adapter
 ([side by side](demo-reports/hand-made-migration.md), and why that is no contest).
 
-The tool is static: it reads the repository, never imports or runs its code,
-and needs only Python's standard library. The one exception carries its own name:
+The tool is static: it reads the repository, never imports or runs its code, starts no
+program that the repository's own git settings name, and needs only Python's standard library. The one exception carries its own name:
 `migrate rehearse` runs your own tests, before and after, and compares them.
 
 ## Try it
@@ -85,11 +89,9 @@ subnet-auditor migrate prove path/to/subnet --netuid N               # the same 
 subnet-auditor migrate rehearse /tmp/before                          # your own tests, on 10 and migrated on 11
 ```
 
-These last two install something. `prove` gets the two official SDKs from PyPI,
-into a cache folder of its own. `rehearse` runs your code, so it is for your own
-repository: it installs your requirements and runs your tests on two copies, with an
-empty home folder and none of your settings, and names each test that passed before
-and not after.
+These last two install something: `prove` the two official SDKs, into a cache folder of its
+own, and `rehearse` your requirements. `rehearse` also runs your tests, on two copies, so it is for your
+own repository; it names each test that passed before and not after.
 
 A clone needs no installation: `python3 -m auditor` is the same command there. It
 also has an example subnet, which this script migrates in both ways, offline:
@@ -106,6 +108,17 @@ browser tab, for a public repository's address or a folder on your computer, and
 
 ![The web page with the official subnet template: each file that breaks is a strip, each place a mark](web/preview.png)
 
+## Where to look, by judging criterion
+
+| Criterion | Look at |
+|---|---|
+| Relevance | code written for bittensor 10 does not run on 11; [what a scan finds](demo-reports/real-subnets.md) in nine public ones |
+| Practical value | [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
+| Technical execution | [3,823 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
+| Originality | an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
+| Developer experience | one line to install, a dry run by default, a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with nothing to install, reports that name file and line |
+| Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), JSON for the rest; no dependency but Python |
+
 ## Two ways to bittensor 11
 
 | | Keep the code | Move to the API of 11 |
@@ -116,17 +129,15 @@ browser tab, for a public repository's address or a folder on your computer, and
 | Unmigrated miners and validators | work with the migrated ones | do not: bittensor 11 signs requests in another format |
 | What is left of bittensor 10 | the adapter | nothing |
 
-The two combine. With the adapter in place, a repository can move to
-bittensor 11's own API file by file, and `subtensor.v11` is bittensor 11's
-client on the same endpoint. The
-[example subnet](examples/v10-subnet-demo/README.md) goes both ways, step by step,
-and [`docs/migration.md`](docs/migration.md) describes every command.
+The two combine: with the adapter in place, a repository can move to bittensor 11's own API file by
+file. The [example subnet](examples/v10-subnet-demo/README.md) goes both ways, step by step, and
+[`docs/migration.md`](docs/migration.md) describes every command.
 
 ## How it was checked
 
 | What | Result |
 |---|---|
-| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,801 comparisons: 3,774 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
+| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,823 comparisons: 3,796 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
 | The main network, read only: subnet 1 at block 9,799,807 (2026-12-25), blocking and async client | 1,242 questions, the same answers, 5 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
 | [Rehearsal](examples/rehearsal): the example subnet's own tests, before and after | the same 7 pass, among them real requests between a miner and a validator; without the migration all 7 fail on 11.3 |
@@ -134,12 +145,12 @@ and [`docs/migration.md`](docs/migration.md) describes every command.
 | The adapter on Python 3.10, 3.11, 3.12, 3.13 and 3.14: the questions that need no chain | the same answers on each |
 | The generated server and client (`--scaffold`) under bittensor 11.3 | 15 of 15 cases as expected: valid requests are answered; unsigned, altered, replayed, wrongly addressed, unregistered and permit-less ones are refused |
 | Nine public repositories, both ways | [the table above](demo-reports/real-subnets.md); `examples/real-subnets/measure.py` reproduces it |
-| This repository, on every push | on Linux, macOS and Windows: more than 1000 unit tests, the example subnet migrated in both ways, and the installed command, which does the same as a clone (43 tests of `prove` are skipped on Windows: bittensor's wallet has no package for it) |
+| This repository, on every push | on Linux, macOS and Windows: more than 1000 unit tests, the example subnet migrated in both ways, and the installed command, which does the same as a clone (Windows skips the 43 tests that need bittensor's wallet) |
 
 [CI](.github/workflows/chain-proof.yml) repeats the chain proof whenever the adapter
 changes and every week, with 11.3.16 and with the newest release of 11.3, because
 `pip` installs that one, and asks the main network again with 11.3.16. On 2026-12-25 that
-was 11.3.17: 3,802 comparisons, 0 different.
+was 11.3.17: 3,822 comparisons, 0 different.
 
 Most of the adapter is bittensor 10.5.0's own code.
 `python3 tools/adapter/build.py WHEEL --check` makes it again from the official
@@ -149,8 +160,8 @@ own that stand in [`tools/adapter`](tools/adapter).
 ## What it does not do
 
 - **The adapter leaves out calls that hardly any published subnet makes**: staking,
-  crowdloans, proxies, coldkey swaps, and `MockSubtensor` for tests. They raise an
-  error that names bittensor 11's call, and `migrate scan` keeps listing them.
+  crowdloans, proxies and coldkey swaps. They raise an error that names
+  bittensor 11's call, and `migrate scan` keeps listing them.
   Weights, commitments, transfers and registrations are in it.
 - **It is not bittensor 10 in every detail.** Some errors have other words, and
   a few odd values differ. All known differences are
@@ -164,8 +175,8 @@ own that stand in [`tools/adapter`](tools/adapter).
 ## In your AI coding tool
 
 A model that learned bittensor 10 writes calls that bittensor 11 does not have. The installation
-above brings a second command, a local server for the Model Context Protocol, which lets the coding
-tool look names up in both official packages, check what it wrote, and do the migration step by step:
+above brings a local server for the Model Context Protocol, with which the coding tool looks names up in both
+official packages, checks what it wrote and does the migration step by step:
 
 ```bash
 claude mcp add bittensor-11 -- subnet-auditor-mcp     # Claude Code; others: docs/integrations.md
@@ -207,36 +218,12 @@ subnet-auditor path/to/subnet --threshold 80
 20 static checks, a score from 0 to 100 with the file and line of each piece of
 evidence, and exit codes for CI: 0 passed, 1 below the threshold, 2 a hard fail,
 3 a tool or input error. A missing miner or validator entrypoint, or a hardcoded
-key, is a hard fail at any score. Programs are found by their name and by what
-starts them: scripts, pm2 and compose files, console commands, the documentation.
-What each check looks for, the entrypoint layouts and the limits:
+key, is a hard fail at any score. What each check looks for, and the limits:
 [`docs/audit.md`](docs/audit.md).
 
-We ran it on real public repositories at pinned commits and compared every
-verdict below with the code by hand:
-
-| Repository | Score | Did not pass |
-|---|---:|---|
-| BitMind-AI/bitmind-subnet (SN34) | 97.22 | a `.gitignore` pattern that Git does not expand |
-| taoshidev/vanta-network (SN8) | 92.46 | wallets in `.gitignore`, 2 of 187 links |
-| macrocosm-os/data-universe (SN13) | 81.34 | CI, wallets in `.gitignore`, 1 of 107 links |
-
-These are our own runs, not reviews that the teams asked for. An earlier version
-gave wrong hard fails on 10 of 30 repositories; [the report](demo-reports/real-audits.md)
-says what was wrong and what the audit still cannot tell.
+[Three public subnets](docs/audit.md#on-real-repositories), checked by hand against the code, score 81 to 97.
 
 > Static readiness only; a high score is not a launch guarantee.
-
-## Where to look, by judging criterion
-
-| Criterion | Look at |
-|---|---|
-| Relevance | bittensor 11 breaks every subnet written for 10; [what a scan finds](demo-reports/real-subnets.md) in nine public ones |
-| Practical value | [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
-| Technical execution | [3,801 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
-| Originality | an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
-| Developer experience | one line to install, a dry run by default, a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with nothing to install, reports that name file and line |
-| Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), JSON for the rest; no dependency but Python |
 
 ## Judge quick reproduction (pinned)
 

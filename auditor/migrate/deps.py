@@ -118,6 +118,9 @@ class Services:
             folder = _folder(rel)
             self._folders[folder] = (*self._folders.get(folder, ()), rel.as_posix())
 
+    def __bool__(self) -> bool:
+        return bool(self._folders)
+
     def of(self, path: str) -> tuple[str, ...]:
         """The dependency files of the program or package the file ``path`` is part of; none when there are none."""
         folder = _folder(PurePath(path))
@@ -149,6 +152,71 @@ def find_locks(repo: Repo, name: str = _NAME) -> tuple[LockedVersion, ...]:
             found.append(LockedVersion(rel.as_posix(), line, lines[line - 1] if lines else "", version, regenerate))
     return tuple(sorted(found, key=lambda lock: (lock.path, lock.line)))
 
+
+
+_OLD_SPEC = re.compile(
+    r"""(?<![\w./-])bittensor(?:\[[\w,\s.-]*\])?\s*(?P<spec>(?:===|==|~=|!=|>=|<=|<|>)\s*[\w.*+!-]+"""
+    r"""(?:\s*,\s*(?:===|==|~=|!=|>=|<=|<|>)\s*[\w.*+!-]+)*)""", re.I)
+_CONDA = re.compile(r"^(?:conda|env|environment)\b.*\.ya?ml$|environment\.ya?ml$", re.I)
+
+
+def is_dockerfile(rel: PurePath) -> bool:
+    name = rel.name.lower()
+    return name.endswith((".dockerfile", ".containerfile")) or (
+        re.match(r"(?:docker|container)file(?:$|[.\-_])", name) is not None and not name.endswith(".dockerignore"))
+
+
+def joined_lines(text: str) -> list[tuple[int, str]]:
+    """The lines of a Dockerfile or shell script with those that a backslash continues, without comment lines."""
+    found: list[tuple[int, str]] = []
+    start, held = 0, ""
+    for number, line in enumerate(text.splitlines(), start=1):
+        if line.lstrip().startswith("#"):
+            continue
+        start, held = start or number, held + line
+        if held.rstrip().endswith("\\"):
+            held = held.rstrip()[:-1] + "\n"
+            continue
+        found.append((start, held))
+        start, held = 0, ""
+    return [*found, (start, held)] if held else found
+
+
+def find_installs(repo: Repo) -> tuple[DependencyPin, ...]:
+    """The versions of bittensor that are asked for outside the dependency files.
+
+    In a Dockerfile, a shell script or a workflow (where the command says ``install``), in a conda
+    environment and in a constraints file. A version there decides, whatever the dependency file says.
+    """
+    found: list[DependencyPin] = []
+    for rel in repo.files:
+        name = rel.name.lower()
+        if name.startswith("constraints") and name.endswith(".txt") and pin_file_kind(rel) is None:
+            found += _from_requirements(rel.as_posix(), (repo.text(rel) or "").lstrip("\ufeff"), _NAME)
+            continue
+        listed = _CONDA.search(name) is not None
+        workflow = name.endswith((".yml", ".yaml")) and (".github" in rel.parts or "compose" in name)
+        if not (listed or workflow or is_dockerfile(rel) or name.endswith((".sh", ".bash", ".zsh"))):
+            continue
+        text = repo.text(rel)
+        if text is None or _NAME not in text:
+            continue
+        lines = text.splitlines()
+        for number, command in joined_lines(text):
+            if not listed and not re.search(r"\binstall\b", command):
+                continue
+            for match in _OLD_SPEC.finditer(command):
+                spec = re.sub(r"\s+", "", match["spec"])
+                place = _find_line(lines[number - 1:], lambda line: match[0] in line, set()) + number - 1
+                found.append(_pin(rel.as_posix(), place, lines[place - 1].strip(), spec, _NAME))
+    return tuple(sorted(set(found), key=lambda pin: (pin.path, pin.line)))
+
+
+def overlap(left: str, right: str) -> bool:
+    """Whether some version may satisfy both specifiers."""
+    named = re.findall(r"\d+(?:\.\d+)*", f"{left} {right}")
+    versions = ["0", "999999", *named, *(f"{version}.1" for version in named)]
+    return any(admits(left, version) is not False and admits(right, version) is not False for version in versions)
 
 
 def _lock_files(root: Path) -> list[Path]:

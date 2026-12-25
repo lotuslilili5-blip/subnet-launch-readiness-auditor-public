@@ -59,7 +59,7 @@ class CarriedTests(unittest.TestCase):
 
     def test_what_it_does_not_have_or_has_as_something_else(self) -> None:
         for path in (
-            "bittensor.MockSubtensor",
+            "bittensor.ProxyType",
             "bittensor.SetWeights",
             "bittensor.core.subtensor",  # the module; the adapter's name of that spelling is the class
             "bittensor.core.nothing",
@@ -176,17 +176,17 @@ class SwapTests(SwapCase):
 
     def test_names_that_the_adapter_lacks_stay(self) -> None:
         self.assertSwapped(
-            "from bittensor import Subtensor, MockSubtensor, Balance as B  # sdk\n",
-            "from template.bittensor_v10 import Subtensor, Balance as B\nfrom bittensor import MockSubtensor  # sdk\n",
+            "from bittensor import Subtensor, ProxyType, Balance as B  # sdk\n",
+            "from template.bittensor_v10 import Subtensor, Balance as B\nfrom bittensor import ProxyType  # sdk\n",
         )
         self.assertSwapped(
             "try:\n    from bittensor.core import settings, subtensor\nexcept ImportError:\n    pass\n",
             "try:\n    from template.bittensor_v10 import settings\n    from bittensor.core import subtensor\n"
             "except ImportError:\n    pass\n",
         )
-        self.assertLeft("from bittensor import MockSubtensor\n", "none of the names")
+        self.assertLeft("from bittensor import ProxyType\n", "none of the names")
         self.assertLeft(
-            "from bittensor import (\n    Subtensor,\n    MockSubtensor,  # for tests\n)\n", "comment"
+            "from bittensor import (\n    Subtensor,\n    ProxyType,  # for tests\n)\n", "comment"
         )
 
     def test_a_long_list_that_is_split(self) -> None:
@@ -207,8 +207,8 @@ class SwapTests(SwapCase):
             "import os; from template import bittensor_v10 as bt; x = bt.Wallet\n",
         )
         self.assertSwapped(
-            "if True: from bittensor import Wallet, MockSubtensor\n",
-            "if True: from template.bittensor_v10 import Wallet; from bittensor import MockSubtensor\n",
+            "if True: from bittensor import Wallet, ProxyType\n",
+            "if True: from template.bittensor_v10 import Wallet; from bittensor import ProxyType\n",
         )
 
     def test_imports_inside_blocks(self) -> None:
@@ -220,12 +220,12 @@ class SwapTests(SwapCase):
         )
 
     def test_line_ends_and_the_byte_order_mark_stay(self) -> None:
-        before = "\ufeff# é\r\nfrom bittensor import Wallet, MockSubtensor\r\nx = 'ü'\r\n"
+        before = "\ufeff# é\r\nfrom bittensor import Wallet, ProxyType\r\nx = 'ü'\r\n"
         result = swap(before)
         self.assertEqual(result.reason, "")
         self.assertEqual(
             result.plan.updated.decode(),
-            "\ufeff# é\r\nfrom template.bittensor_v10 import Wallet\r\nfrom bittensor import MockSubtensor\r\nx = 'ü'\r\n",
+            "\ufeff# é\r\nfrom template.bittensor_v10 import Wallet\r\nfrom bittensor import ProxyType\r\nx = 'ü'\r\n",
         )
         self.assertLeft(b"import bittensor as bt\n# \xff\n", "UTF-8")
 
