@@ -182,7 +182,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@a489d51c18e7a3d9785439233f33106a215c990d
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@156d380c7696e687479b732749af8bb332676e9e
         with:
           command: migrate-scan   # or audit, migrate-tasks
           fail: "false"           # report without failing the job
@@ -236,7 +236,7 @@ says what was wrong and what the audit still cannot tell.
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `a489d51c18e7a3d9785439233f33106a215c990d` in this repository. Public case:
+Auditor: `156d380c7696e687479b732749af8bb332676e9e` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Python 3.11 or newer and git; checked
 with 3.11.18 and 3.13.18. Nothing is installed, no login is needed, and no code of
@@ -245,7 +245,7 @@ the public case is run.
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout a489d51c18e7a3d9785439233f33106a215c990d
+git -C auditor-tool checkout 156d380c7696e687479b732749af8bb332676e9e
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
