@@ -38,7 +38,7 @@ class RequirementTests(unittest.TestCase):
         self.assertEqual(requirement("numpy"), RANGE)
         self.assertEqual(requirement("msgpack_numpy"), "msgpack-numpy-opentensor~=0.5")
         self.assertEqual(requirement("scalecodec"), "cyscale==0.5.0")
-        for module in V10_ONLY_PACKAGES:  # the audit calls a requirement without a version a flaw
+        for module in V10_ONLY_PACKAGES.keys() - {"bittensor_v10"}:  # the audit calls a requirement without a version a flaw
             self.assertRegex(requirement(module), r"^[a-z0-9-]+(?:[~=]=|>=)[\d.]+(?:,<[\d.]+)?$")
         for packages in (*adapter.REQUIRES.values(), *adapter.REQUIRES_LATER.values()):
             self.assertEqual(packages, {module: requirement(module) for module in packages})

@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import json
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
 from auditor.audit import run_audit
 from auditor.migrate import adapter
+from auditor.model import AuditError
 from auditor.migrate.apply import apply_repo
-from auditor.migrate.report import to_dict, to_markdown, verify_to_dict, verify_to_markdown
+from auditor.migrate.report import apply_to_markdown, to_dict, to_markdown, verify_to_dict, verify_to_markdown
 from auditor.migrate.rules import RULES
-from auditor.migrate.scan import ScanResult, scan_repo
+from auditor.migrate.scan import DEP_SPEC, ScanResult, scan_repo
 from auditor.migrate.tasks import build_tasks
 from auditor.migrate.verify import VerifyResult, verify_repo
 
@@ -347,6 +349,98 @@ class ScanTests(unittest.TestCase):
         result = scan({"miner.py": "import bittensor_v10 as bt\nbt.Subtensor()\n", adapter.CORE: "x = 1\n"})
         self.assertIsNone(result.adapter)
         self.assertEqual((found(result), result.files_scanned), ([], 2))
+
+
+class PackageTests(unittest.TestCase):
+    """`apply --adapter --package`: one requirement line in place of a copy."""
+
+    CODE = "import bittensor as bt\n\nsub = bt.Subtensor()\nbt.logging.info(sub.get_current_block())\n"
+    LINE = f"{adapter.PACKAGE} @ {adapter.PACKAGE_URL}"
+
+    def folder(self, files: dict[str, str]) -> Path:
+        kept = tempfile.TemporaryDirectory()
+        self.addCleanup(kept.cleanup)
+        for name, text in files.items():
+            path = Path(kept.name, name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return Path(kept.name)
+
+    def test_one_line_in_place_of_a_copy(self) -> None:
+        test = "from unittest.mock import patch\nimport main\n\n@patch('bittensor.Subtensor')\ndef test_a(a): main\n"
+        root = self.folder({
+            "main.py": self.CODE, "deep/er/worker.py": self.CODE + "bt.Dendrite()\n", "tests/test_a.py": test,
+            "requirements.txt": "bittensor==10.5.0\nrich\n",
+        })
+        done = apply_repo(root, adapter=True, package=True, write=True, force=True)
+        self.assertEqual((done.remaining, done.problems, done.by_hand), ((), (), ()))
+        for name in ("main.py", "deep/er/worker.py"):
+            self.assertIn(self.CODE.replace("import bittensor as", "import bittensor_v10 as"), (root / name).read_text())
+        self.assertIn("'bittensor_v10.Subtensor'", (root / "tests/test_a.py").read_text())
+        self.assertEqual(
+            (root / "requirements.txt").read_text(), f"bittensor{DEP_SPEC}\n{self.LINE}\nrich\n")
+        self.assertEqual([*root.rglob("bittensor_v10*.py")], [])
+        self.assertIn(adapter.PACKAGE, apply_to_markdown(done))
+        # looked at again, it is whole, and there is nothing more to do
+        checked = verify_repo(root)
+        self.assertEqual((checked.scan.findings, checked.scan.adapter.problems, checked.scan.notes), ((), (), ()))
+        again = apply_repo(root, adapter=True)
+        self.assertEqual((again.changed, again.adapter.copies), ((), ()))
+
+    def test_a_pyproject(self) -> None:
+        text = '[project]\nname = "x"\nversion = "1"\ndependencies = [\n    "bittensor==10.5.0",\n]\n'
+        root = self.folder({"main.py": self.CODE, "pyproject.toml": text})
+        apply_repo(root, adapter=True, package=True, write=True, force=True)
+        self.assertEqual(
+            tomllib.loads((root / "pyproject.toml").read_text())["project"]["dependencies"],
+            [f"bittensor{DEP_SPEC}", self.LINE],
+        )
+        hatch = text + '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
+        for more, by_hand in (("", 1), ("[tool.hatch.metadata]\nallow-direct-references = true\n", 0)):
+            root = self.folder({"main.py": self.CODE, "pyproject.toml": hatch + more})
+            done = apply_repo(root, adapter=True, package=True, write=True, force=True)
+            self.assertEqual(len(done.by_hand), by_hand)
+            self.assertEqual(self.LINE in (root / "pyproject.toml").read_text(), not by_hand)
+
+    def test_places_that_are_left_hold_the_line_back_with_the_pin(self) -> None:
+        root = self.folder({"main.py": self.CODE + "bt.nothing_like_this\n", "requirements.txt": "bittensor==10.5.0\n"})
+        done = apply_repo(root, adapter=True, package=True, write=True, force=True)
+        self.assertEqual((root / "requirements.txt").read_text(), "bittensor==10.5.0\n")
+        self.assertEqual([one.needs[0].requirement for one in done.by_hand], [self.LINE])
+        (root / "main.py").write_text((root / "main.py").read_text().replace("bt.nothing_like_this\n", ""))
+        done = apply_repo(root, adapter=True, package=True, write=True, force=True)
+        self.assertEqual((root / "requirements.txt").read_text(), f"bittensor{DEP_SPEC}\n{self.LINE}\n")
+        self.assertEqual((done.remaining, done.problems), ((), ()))
+
+    def test_another_commit_and_a_missing_line_are_problems(self) -> None:
+        code = self.CODE.replace("import bittensor as", "import bittensor_v10 as")
+        other = self.LINE.replace(adapter.PACKAGE_COMMIT, "0" * 40)
+        for line, words in ((other, "names another"), ("", "finds no bittensor_v10.py")):
+            root = self.folder({"main.py": code, "requirements.txt": f"bittensor{DEP_SPEC}\n{line}\n"})
+            with self.subTest(line=line):
+                self.assertIn(words, scan_repo(root).adapter.problems[0].message)
+                self.assertNotEqual(verify_repo(root).exit_code, 0)
+
+    def test_nothing_to_take_is_not_called_in_place(self) -> None:
+        done = apply_repo(self.folder({"main.py": "x = 1\n"}), adapter=True, package=True)
+        self.assertIn("Not needed", apply_to_markdown(done))
+
+    def test_what_stands_in_the_way(self) -> None:
+        copy = {"main.py": self.CODE, "bittensor_v10.py": adapter.text(adapter.CORE)}
+        for files, words in ((copy, "holds the adapter already"), ({"a/bittensor_v10.py": "x = 1\n"}, "hides")):
+            with self.subTest(words), self.assertRaisesRegex(AuditError, words):
+                apply_repo(self.folder(files), adapter=True, package=True)
+        with self.assertRaisesRegex(AuditError, "pass both"):
+            apply_repo(self.folder({}), package=True)
+        with self.assertRaisesRegex(AuditError, "keeps the version you have"):
+            apply_repo(self.folder({}), adapter=True, package=True, keep_pins=True)
+
+    def test_the_package_brings_what_the_two_files_need(self) -> None:
+        told = tomllib.loads((adapter.HERE / "pyproject.toml").read_text(encoding="utf-8"))
+        needed = {*adapter.REQUIRES[adapter.CORE].values(), *adapter.REQUIRES[adapter.NET].values()}
+        needed |= {one for later in adapter.REQUIRES_LATER.values() for one in later.values()}
+        self.assertEqual(set(told["project"]["dependencies"]), needed | {f"bittensor{DEP_SPEC}"})
+        self.assertEqual([f"{one}.py" for one in told["tool"]["setuptools"]["py-modules"]], list(adapter.FILES))
 
 
 class ProblemTests(unittest.TestCase):

@@ -555,7 +555,7 @@ class Reader:
                     yield from self._server(top, rest, where)
                 elif module.startswith(("torch.distributed", "accelerate")):
                     yield from self._python(self._from_script(rest), where)
-                elif top not in _TOOL_MODULES:
+                elif top and top not in _TOOL_MODULES:  # "python -m ..." in a text names nothing
                     yield self._module(module, module, None, rest, where, Path("."))
                 return
             if re.fullmatch(r"-[A-Za-z]*c", word):

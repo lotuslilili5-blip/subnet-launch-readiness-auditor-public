@@ -430,6 +430,10 @@ class RoleTests(LauncherCase):
 
 
 class RobustnessTests(LauncherCase):
+    def test_a_command_that_is_only_hinted_at(self):
+        self.put("run_miner.sh", "python -m ...\npython -m .\n")
+        self.assertEqual([one for one in self.starts() if one[3]], [])
+
     def test_broken_and_huge_files_cost_nothing(self):
         self.put("a.sh", 'pm2 start "python neurons/miner.py\nunclosed\n' + "x" * 100_000)
         self.put("b.config.js", "module.exports = { apps: [ { script: `a${ {b: '}'} }`, name:" + "{" * 50_000)

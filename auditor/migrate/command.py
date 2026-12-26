@@ -152,6 +152,11 @@ def _parser() -> _Parser:
         "them from there",
     )
     apply.add_argument(
+        "--package", action="store_true",
+        help="with --adapter: name bittensor_v10.py in one requirement line, which installs it from this tool's public "
+        "repository at a fixed commit, instead of adding the file",
+    )
+    apply.add_argument(
         "--keep-pins", action="store_true",
         help="leave the dependency files as they are, to change the code first and the version later",
     )
@@ -263,7 +268,7 @@ def _parser() -> _Parser:
         "\"from bittensor.utils import ss58_to_vec_u8\". Exit 0 every name is known, 1 neither release has one of "
         "them, 3 input error.",
     )
-    lookup.add_argument("names", nargs="+", metavar="NAME", help="a name, as code or documentation writes it")
+    lookup.add_argument("names", nargs="+", metavar="NAME", help="a name as code writes it, or the error that bittensor 11 gave")
     lookup.add_argument("--json", action="store_true", help="emit JSON instead of text")
     keys = " or ".join(DEFAULT_KEY_ENV[api] for api in APIS)
     ai = commands.add_parser(
@@ -378,7 +383,7 @@ def _apply(args: argparse.Namespace) -> ApplyResult:
         raise AuditError("--force only applies with --write")
     if args.adapter and args.scaffold:
         raise AuditError(TOGETHER)
-    how = {"scaffold": args.scaffold, "adapter": args.adapter, "keep_pins": args.keep_pins}
+    how = {"scaffold": args.scaffold, "adapter": args.adapter, "package": args.package, "keep_pins": args.keep_pins}
     if is_url(args.path):
         if args.write:
             raise AuditError(

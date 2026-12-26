@@ -20,6 +20,7 @@ import datetime
 import importlib
 import io
 import json
+import operator
 import os
 import re
 import sys
@@ -306,6 +307,15 @@ OBJECTS = (
     "Balance.from_tao(1) >= 1_000_000_000",
     "Balance.from_tao(1) > 0.5",
     "Balance.from_tao(1) + Balance.from_rao(1, netuid=2)",
+    "[[compare(Balance.from_rao(5), other) for compare in COMPARE] for other in (4, 5, 6, 5.5)]",
+    "[[compare(Balance.from_rao(5), Balance.from_rao(other)) for compare in COMPARE] for other in (4, 5, 6)]",
+    "[[outcome(compare, Balance.from_rao(5), other) for compare in COMPARE] for other in ('x', None, [1])]",
+    "[outcome(compare, Balance.from_rao(5), Balance.from_rao(5, netuid=2)) for compare in COMPARE]",
+    "[outcome(compute, Balance.from_rao(7), other) for compute in COMPUTE for other in (2, 2.5, 0, 'x', None)]",
+    "[outcome(compute, other, Balance.from_rao(7)) for compute in COMPUTE for other in (20, 2.5, 'x', None)]",
+    "[outcome(compute, Balance.from_rao(7, 2), Balance.from_rao(2, 2)) for compute in COMPUTE]",
+    "[outcome(compute, Balance.from_rao(7), Balance.from_rao(0)) for compute in COMPUTE]",
+    "[Balance.get_unit(netuid) for netuid in (0, 1, 2, len(UNITS) - 1, len(UNITS), len(UNITS) + 1, 2 * len(UNITS), 5000)]",
     "Balance.from_tao(1) + 'x'",
     "sum([Balance.from_tao(1), Balance.from_tao(2)], Balance(0))",
     "max(Balance.from_tao(1), Balance.from_tao(2))",
@@ -478,6 +488,10 @@ OBJECTS = (
     "str(ExtrinsicResponse(True, 'done'))",
     "ExtrinsicResponse(True, 'done').as_dict()",
     "ExtrinsicResponse(True, 5)",
+    "[response(**{name: 1}) == response() for name in RESPONSE]",
+    "[response(**{name: 1}) == response(**{name: 1}) for name in RESPONSE]",
+    "[response() == other for other in ((True, ''), [True, ''], (False, ''), (True, 'x'), (True,), 'x', None)]",
+    "[outcome(response().__getitem__, index) for index in (0, 1, 2, -1)]",
     "issubclass(errors.NotDelegateError, errors.StakeError)",
     "issubclass(errors.StakeError, errors.ChainError)",
     "[c.__name__ for c in errors.ChainError.__mro__[:3]]",
@@ -699,6 +713,16 @@ MESSAGES = (
     "TerminalInfo()",
     "TerminalInfo(status_code='200', process_time='0.1', nonce='5', version='7', port='80')",
     "TerminalInfo(status_code='x')",
+    "[blamed(error, code) for error in BLAMED for code in (None, 100, 200, 429)]",
+    "[blamed(error, None, given=504) for error in BLAMED]",
+    "blamed(ValueError('x'), None, bare=True), blamed(errors.PriorityException('x'), None, bare=True)",
+    "[flags(one) for one in (Axon, PriorityThreadPoolExecutor)], [flags(one, 'my') for one in (Axon, PriorityThreadPoolExecutor)]",
+    "served(), served(external_port=2000), served(port=3000), served(port=3000, external_port=2000, ip='1.2.3.4', external_ip='5.6.7.8')",
+    "served(max_workers=3), served(external_ip='::1')",
+    "[outcome(served, **given) for given in ({'port': 1024}, {'port': 1025}, {'port': 65534}, {'port': 65535})]",
+    "[outcome(served, external_port=port) for port in (1024, 1025, 65534, 65535)]",
+    "[config_served(*given) for given in ((), ('--axon.port', '3000'), ('--axon.external_port', '2000'), ('--axon.ip', '1.1.1.1'))]",
+    "asked_without_loop()",
     "[errors.BlacklistedException().message, errors.NotVerifiedException().message, errors.PriorityException().message]",
     "errors.BlacklistedException('no', filled()).synapse.text",
     "[e.__name__ for e in errors.UnknownSynapseError.__mro__[:3]]",
@@ -892,6 +916,14 @@ async def run_async(bt, options, scope):
     return results
 
 
+def outcome(function, *args, **options):
+    """What it gives, or how it fails, so that one failure does not hide the other answers of a list."""
+    try:
+        return answer(function(*args, **options))
+    except Exception as error:
+        return failure(error)
+
+
 def object_scope(bt, tmp):
     import numpy
 
@@ -982,7 +1014,14 @@ def object_scope(bt, tmp):
         chain.force_register_neuron(1, "hk1", "ck", stake=2.5, balance=1.5)
         return chain
 
+    def response(**changes):
+        return bt.ExtrinsicResponse(**{"success": True, "message": "", **changes})
+
     return {
+        "COMPARE": (operator.eq, operator.ne, operator.lt, operator.le, operator.gt, operator.ge),
+        "COMPUTE": (operator.add, operator.sub, operator.mul, operator.truediv, operator.floordiv),
+        "RESPONSE": [field.name for field in dataclasses.fields(bt.ExtrinsicResponse)],
+        "outcome": outcome, "response": response,
         "np": numpy, "tmp": tmp, "mocked": mocked, "ALICE": ALICE, "WORDS": WORDS,
         "SIGNED_BY_V10": SIGNED_BY_V10, "alice": alice, "made": made, "with_password": with_password,
         "config": config, "said": said, "levels": levels, "bases": bases, "fields": fields, "warned": warned,
@@ -1008,8 +1047,63 @@ def message_scope(bt):
     def with_status(code):
         return Echo(text="hi", dendrite={"status_code": code}, axon={"status_code": code})
 
+    class Wallet:
+        """What an Axon and a Dendrite read of a wallet."""
+
+        hotkey = coldkey = coldkeypub = bt.Keypair.create_from_uri("//Alice")
+
+        def __init__(self):
+            self.name, self.hotkey_str, self.path = "w", "h", "~"
+
+    def served(**options):
+        """How a server with these options announces itself; it is not started."""
+        axon = bt.Axon(wallet=Wallet(), **{"external_ip": "9.9.9.9", **options})
+        kept = [axon.ip, axon.port, axon.external_ip, axon.external_port, axon.full_address, axon.config().axon.port]
+        return [*kept, axon.thread_pool._max_workers, axon.started, axon.info(), list(axon.forward_class_types)]
+
+    def config_served(*argv):
+        parser = argparse.ArgumentParser()
+        bt.Axon.add_args(parser)
+        config = bt.Config(parser, args=list(argv))
+        return [served(config=config), served(config=config, port=4000, external_port=5000, ip="2.2.2.2")]
+
+    def flags(one, prefix=None):
+        """The options that a class adds to a program."""
+        parser = argparse.ArgumentParser(add_help=False)
+        one.add_args(parser, prefix)
+        one.add_args(parser, prefix)  # a second time it says nothing
+        return [(action.option_strings, action.default, action.type) for action in parser._actions]
+
+    def blamed(error, code, given=None, bare=False):
+        """How a server marks a request that failed with this error, after it had this status."""
+        message = Echo(text="hi", axon=None if bare else {"status_code": code})
+        found = bt.log_and_handle_error(message, error, given, time.time() - 5)
+        text = re.sub(r"#[0-9a-f-]{36}", "#<id>", str(found.axon.status_message))
+        return [found.axon.status_code, text, 4 < float(found.axon.process_time) < 9]
+
+    def asked_without_loop():
+        """`Dendrite.query`, for a program with no event loop: its answer, and what it leaves behind."""
+        seen = []
+        nobody = bt.AxonInfo(1, "127.0.0.1", 1, 4, ALICE, ALICE)
+        for closed in (False, True):
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            if closed:
+                loop.close()
+            dendrite = bt.Dendrite(wallet=Wallet().hotkey)
+            found = dendrite.query(nobody, Echo(text="hi"), timeout=2, deserialize=False)
+            seen.append([found.dendrite.status_code, dendrite._session is None, asyncio.get_event_loop().is_closed()])
+        return seen
+
+    errors = bt.errors
+    known = ("PriorityException", "UnknownSynapseError", "BlacklistedException", "NotVerifiedException")
+    known += ("InvalidRequestNameError", "SynapseParsingError", "RunException", "PostProcessException")
+    blame = [getattr(errors, name)("why") for name in known] + [ValueError("why")]
+
     states = ("is_success", "is_failure", "is_timeout", "is_blacklist", "failed_verification")
-    return {"Echo": Echo, "Hashed": Hashed, "filled": filled, "with_status": with_status, "STATES": states}
+    return {"Echo": Echo, "Hashed": Hashed, "filled": filled, "with_status": with_status, "STATES": states,
+            "outcome": outcome, "served": served, "config_served": config_served, "flags": flags, "blamed": blamed, "BLAMED": blame,
+            "asked_without_loop": asked_without_loop}
 
 
 def without_sizes(value):

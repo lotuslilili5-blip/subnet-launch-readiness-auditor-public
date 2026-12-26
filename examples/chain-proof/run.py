@@ -337,6 +337,9 @@ def main() -> int:
         help="do not fail when the chain gets the public random numbers late or, without internet, never: "
         "then it cannot reveal weights by itself, and the report says so",
     )
+    parser.add_argument(
+        "--stop-early", action="store_true", help="end after the first part in which something is different"
+    )
     args = parser.parse_args()
     started = time.time()
 
@@ -358,15 +361,18 @@ def main() -> int:
             done("the chain is filled")
             rows, asked = reads(pythons, args.network)
             done("reads", rows)
-            written = pool.submit(writes.run, pythons, Path(wallets), args.network)
-            example, changes = subnet.run(pythons, Path(wallets), args.network)
-            done("the example subnet", example)
-            paid = payments.run(pythons, Path(wallets), args.network)
-            done("payments", paid)
-            done("writes", written.result())
-            everything = raw.run(pythons, args.network)  # now there are blocks with writes in them
-            done("raw reads", everything)
-            rows += [*everything, *written.result(), *paid, *example, *messages.result()]
+            changes = []
+            if not (args.stop_early and any(row.status == DIFFERENT for row in rows)):
+                written = pool.submit(writes.run, pythons, Path(wallets), args.network)
+                example, changes = subnet.run(pythons, Path(wallets), args.network)
+                done("the example subnet", example)
+                paid = payments.run(pythons, Path(wallets), args.network)
+                done("payments", paid)
+                done("writes", written.result())
+                everything = raw.run(pythons, args.network)  # now there are blocks with writes in them
+                done("raw reads", everything)
+                rows += [*everything, *written.result(), *paid, *example]
+            rows += messages.result()
             done("messages", messages.result())
     about = {
         "sdks": {

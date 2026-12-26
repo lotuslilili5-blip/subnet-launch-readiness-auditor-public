@@ -16,6 +16,7 @@ import json
 import os
 import re
 import tomllib
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -448,7 +449,9 @@ def _from_requirements(path: str, text: str, name: str) -> list[DependencyPin]:
 
 def _from_setup_py(path: str, text: str, name: str) -> list[DependencyPin]:
     try:
-        tree = ast.parse(text)
+        with warnings.catch_warnings():  # not this program's code
+            warnings.simplefilter("ignore")
+            tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return []
     listed = {item for node in ast.walk(tree) if isinstance(node, ast.List) for item in node.elts}

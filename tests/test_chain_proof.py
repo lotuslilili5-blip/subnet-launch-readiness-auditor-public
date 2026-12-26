@@ -251,6 +251,10 @@ class NoAnswerTests(unittest.TestCase):
 
     def test_a_question_about_a_failure_has_to_end_with_that_failure(self) -> None:
         interop = script("interop")
+        # The digits of a port can turn up anywhere in a signature.
+        signature = "0x" + ("ab44321" * 19)[:128]
+        text = f"no match for {signature} of 127.0.0.1:44321"
+        self.assertEqual(interop.plain(text, 44321), "no match for <signature> of 127.0.0.1:<port>")
         asked = {name for group in REPORT["groups"] if group["group"] == self.PAIR for name in group["same"]}
         self.assertLessEqual(set(interop.CODES), asked)
         self.assertEqual((interop.CODES["timeout"], interop.CODES["nobody listens"]), (408, 503))
@@ -404,6 +408,20 @@ class PaymentTests(unittest.TestCase):
 
         found = asyncio.run(payer.receipt(self.receipt(get_extrinsic_identifier=wrong)))
         self.assertFalse(found["identifier"])
+
+    def test_a_payment_nobody_waits_for_may_be_seen_before_or_after_its_block(self) -> None:
+        soon = script("payments").soon_or_late
+
+        def answer(after: object, there: int = 95) -> dict:
+            amounts = {"balance_before": {"Balance": 100}, "balance_after": after and {"Balance": after}}
+            return {"data": amounts, "on the chain": [{"data": {"free": there}}, {"data": {"free": 5}}]}
+
+        self.assertEqual(soon(answer(100)), soon(answer(95)))  # a block came in between, or it did not
+        self.assertNotEqual(soon(answer(94)), soon(answer(95)))
+        self.assertNotEqual(soon(answer(100, there=94)), soon(answer(100)))  # the chain itself has to agree
+        self.assertNotEqual(soon(answer(None)), soon(answer(95)))
+        refused = {"success": False, "data": None, "on the chain": []}
+        self.assertEqual(soon(refused), refused)
 
     def test_one_unit_of_money_is_a_difference(self) -> None:
         judge = script("payments").judge_payment

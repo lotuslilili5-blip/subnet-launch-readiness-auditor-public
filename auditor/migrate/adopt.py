@@ -14,11 +14,11 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..files import Repo, posix
+from ..files import AuditError, Repo, posix
 from . import adapter
 from .adapted import ADAPTER, Copies, is_unchanged
 from .deps import Services
-from .placement import Home, Planner
+from .placement import Home, Homes, Planner
 from .programs import Programs
 from .rewrite import FilePlan
 from .scan import ScanResult, Sdk, SourceScan, scan_loaded, wallet_services
@@ -30,6 +30,11 @@ SHARED = (
     "it needs only bittensor-wallet, and may be loaded without bittensor by the program that {file} "
     "is for, while the adapter needs bittensor"
 )
+HAS_COPIES = (
+    "this repository holds the adapter already ({files}); delete that first to take it from a package"
+)
+NAME_TAKEN = "this repository has another {name} in {folder}, which hides an installed one"
+INSTALLED = Home("", "", 0, "package", "it is installed as a package")
 
 
 @dataclass(frozen=True)
@@ -59,18 +64,26 @@ class Adoption:
     scans: dict[str, SourceScan]  # and its files, one by one
 
 
-def plan_adoption(sdk: Sdk, repo: Repo, before: ScanResult, known: dict[str, SourceScan]) -> Adoption:
-    """The plan for ``repo``; ``before`` is its scan and ``known`` the scans of its files."""
-    return _Adopter(sdk, repo, before, known).plan()
+def plan_adoption(
+    sdk: Sdk, repo: Repo, before: ScanResult, known: dict[str, SourceScan], *, package: bool = False
+) -> Adoption:
+    """The plan for ``repo``; ``before`` is its scan and ``known`` the scans of its files.
+
+    With ``package`` a requirement brings the adapter, and no copy is made.
+    """
+    return _Adopter(sdk, repo, before, known, package).plan()
 
 
 class _Adopter:
-    def __init__(self, sdk: Sdk, repo: Repo, before: ScanResult, known: dict[str, SourceScan]) -> None:
+    def __init__(
+        self, sdk: Sdk, repo: Repo, before: ScanResult, known: dict[str, SourceScan], package: bool = False
+    ) -> None:
         self.sdk = sdk
         self.repo = repo
         self.before = before
         self.known = known
-        self.there = Copies.of(repo)
+        self.there = Copies.of(repo, installed=package)
+        self.installed = self.there.installed
         skipped = {Path(folder) for folder in before.skipped}
         files = tuple(
             rel
@@ -82,16 +95,25 @@ class _Adopter:
         self.alone = wallet_services(self.own, self.services, before.dependencies)
         self.planner = Planner(self.own, self._taken())
         self.left: dict[str, str] = {}
+        if package and self.there.files:
+            raise AuditError(HAS_COPIES.format(files=" and ".join(self.there.files)))
+        if package and (taken := self._taken()):
+            raise AuditError(NAME_TAKEN.format(name=ADAPTER, folder=min(taken) or "."))
 
     def plan(self) -> Adoption:
         there = {posixpath.dirname(path) for path in self.there.files if _name(path) == adapter.CORE}
-        found = self.planner.plan(self._users(), sorted(there))
+        if self.installed and not there:
+            found = Homes((), dict.fromkeys(self._users(), INSTALLED), {})
+        else:
+            found = self.planner.plan(self._users(), sorted(there))
         self.left.update(found.declined)
         swaps = self._swap(found.imports, there)
         homes = {path: found.imports[path] for path in swaps if path in found.imports}
-        folders = there | _folders(homes.values()) | self._missing()
+        folders = (
+            set() if self.installed and not there else there | _folders(homes.values()) | self._missing()
+        )
         scans = {**self.known, **{path: swap.after for path, swap in swaps.items() if swap.after}}
-        copies = self._copies(folders, self._net(folders, homes, scans))
+        copies = self._copies(folders, self._net(folders, homes, scans) if folders else set())
         plans = tuple(swaps[path].plan for path in sorted(swaps))
         repo = self._planned(plans, copies)
         settled = {
@@ -101,7 +123,7 @@ class _Adopter:
             or not (scan.findings or scan.problems or scan.adapter is not None)
             and not _IN_STRINGS.search(self.repo.text(Path(path)) or "")
         }  # the others may find other copies than before
-        after = scan_loaded(self.sdk, repo, self.before.target, settled)
+        after = scan_loaded(self.sdk, repo, self.before.target, settled, installed=self.installed)
         return Adoption(copies, homes, dict(sorted(self.left.items())), plans, after, repo, settled)
 
     def _planned(self, plans: Iterable[FilePlan], copies: Iterable[Copy]) -> Repo:
@@ -158,9 +180,16 @@ class _Adopter:
 
         A test that only names a path of bittensor, to replace what is there, needs no copy of its own.
         """
-        folders = there | _folders(homes.values())
+        alone = self.installed and not there
+        folders = set() if alone else there | _folders(homes.values())
         files = {posixpath.join(folder, name) for folder in folders for name in adapter.FILES}
-        copies = Copies(files, map(posix, self.repo.py_files()), self.there.mentions, own=self.there.own)
+        copies = Copies(
+            files,
+            map(posix, self.repo.py_files()),
+            self.there.mentions,
+            own=self.there.own,
+            installed=self.installed,
+        )
         swaps: dict[str, Swap] = {}
         for path, home in homes.items():
             called = home.module if home.absolute else self.planner.full_name(path, folders)
@@ -174,12 +203,12 @@ class _Adopter:
             for path, swap in swaps.items()
             if any(finding.tier != "U" for finding in swap.plan.applied)
         )
-        for path in [path for path in swaps if homes[path].folder not in helped]:
+        for path in [path for path in swaps if not alone and homes[path].folder not in helped]:
             self.left[path] = ALONE
             del swaps[path]
         standing = there | _folders(homes[path] for path in swaps)
         for path in self._tests(swaps):
-            called = self.planner.full_name(path, standing)
+            called = ADAPTER if alone else self.planner.full_name(path, standing)
             swap = self._swapped(path, None, copies, called) if called else None
             if swap is not None and not swap.reason:
                 swaps[path] = swap

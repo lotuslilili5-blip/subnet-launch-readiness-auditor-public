@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 from ..files import Repo
 from ..imports import catches_import, type_checking
+from . import adapter
+from .adapted import ADAPTER
 from .deps import find_pins, overlap
 from .rules import ZERO_ACCOUNT
 
@@ -30,6 +32,8 @@ RUN_TIME = "name-at-run-time"
 OLD_COMPANION = "old-companion"
 UNREAD = "unread-package"
 SUPERSEDED = "superseded-package"
+OWN_NAME = "own-name"
+EARLIER_11 = "earlier-11"
 
 VERSION_KEY_MESSAGE = (
     f"No version_key, so 11.3 sends 0; bittensor 10.5.0 sent {V10_VERSION_KEY} by default. A subnet "
@@ -72,6 +76,14 @@ SUPERSEDED_MESSAGE = (
     "{package} is superseded by bittensor 11, but {names} may still use it: installed from git, not read here. Keep "
     "this requirement until you have looked."
 )
+OWN_NAME_MESSAGE = (
+    "The repository sets {name} here itself. So its uses are not reported: they work on bittensor 11 once this line "
+    "has run, and only as far as what is put there does the same."
+)
+EARLIER_11_MESSAGE = (
+    "This asks for bittensor 11 already, but not for {target}, which this check compares with. Nothing else was found, "
+    "so nothing has to change."
+)
 STAND_IN_MESSAGE = (
     "This puts a stand-in for bittensor into sys.modules. While it is there, the adapter gives out its names. Only "
     "None in its place, for a bittensor that is missing, goes unseen: put None in the place of {where} instead."
@@ -102,6 +114,7 @@ V10_ONLY_PACKAGES: dict[str, tuple[str, ...]] = {
     "attr": ("attrs", *_AIOHTTP),
     "attrs": ("attrs", *_AIOHTTP),
     "bittensor_drand": ("bittensor-drand",),
+    ADAPTER: (adapter.PACKAGE,),  # not from bittensor 10, but declared in the same way
     "certifi": ("certifi", "requests", "httpx", "gradio", "litellm", "selenium", *_REQUESTERS),
     "charset_normalizer": ("charset-normalizer", "requests", *_REQUESTERS),
     "click": ("click", "uvicorn", "flask", "huggingface-hub", "litellm", *_ARRAYS[4:6], *_WEB),
@@ -135,6 +148,7 @@ RANGES = {
     "async-substrate-interface": ">=2.0.4,<3.0.0",
     "asyncstdlib": "~=3.13.0",
     "bittensor-drand": ">=2.0.0,<3.0.0",
+    adapter.PACKAGE: f" @ {adapter.PACKAGE_URL}",
     "colorama": "~=0.4.6",
     "cyscale": "==0.5.0",
     "fastapi": ">=0.110.1",
@@ -190,6 +204,8 @@ def needed_imports(tree: ast.Module) -> dict[str, int]:
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
             for name in names if isinstance(node, ast.Import) or node.level == 0 else ():
                 top = name.split(".")[0]
+                if top == ADAPTER:
+                    continue  # a copy of it, or its package: the scan knows which
                 found[top] = min(node.lineno, found.get(top, node.lineno))
         elif isinstance(node, (ast.Try, ast.TryStar)) and any(map(catches_import, node.handlers)):
             pending += [*node.handlers, *node.orelse, *node.finalbody]
@@ -264,12 +280,14 @@ def old_companions(repo: Repo, modules: Iterable[str]) -> list[Note]:
              OLD_COMPANION_MESSAGE.format(name=name, wanted=RANGES[name], spec=pin.spec))
         for name in sorted(names.intersection(RANGES))
         for pin in find_pins(repo, name)
-        if not overlap(pin.spec, RANGES[name])
+        if name != adapter.PACKAGE and not overlap(pin.spec, RANGES[name])
     ]
 
 
 def _undeclared_message(name: str) -> str:
     package = V10_ONLY_PACKAGES[name][0]
+    if name == ADAPTER:
+        return f"No dependency file here declares {package}, which is imported as {name}. Add it: {package}{RANGES[package]}"
     what = package if package == name else f"{package} (imported as {name})"
     return (
         f"Installing bittensor 10 also installed {what}; installing 11.3 does not, and no dependency "

@@ -138,14 +138,19 @@ class Child:
             timer.cancel()
         raise self.failed("")
 
-    def stop(self) -> None:
-        """A server ends by itself once nothing can write to it any more."""
+    def stop(self) -> object:
+        """A server ends by itself once nothing can write to it any more. What it gives last, if anything."""
         self.process.stdin.close()
+        timer = threading.Timer(10, self.process.kill)
+        timer.start()
+        said = [line for line in self.process.stdout if line.startswith(RESULT)]
+        timer.cancel()
         try:
             self.process.wait(10)
         except subprocess.TimeoutExpired:
             self.process.kill()
             self.process.wait()
+        return json.loads(said[-1][len(RESULT) :]) if said else None
 
 
 def free_port() -> int:

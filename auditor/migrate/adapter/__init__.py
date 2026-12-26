@@ -22,6 +22,14 @@ CORE = "bittensor_v10.py"
 NET = "bittensor_v10_net.py"  # Axon, Dendrite and Synapse; CORE loads it when they are used
 FILES = (CORE, NET)
 MARKER = "# slra-adapter/1"
+# The same files as a package, for `migrate apply --adapter --package`: `pyproject.toml` is beside them. The commit is
+# one of the public repository that has both files as they are here; `tools/check_package.py` installs and compares them.
+PACKAGE = "bittensor-v10-adapter"
+PACKAGE_COMMIT = "404bd2d4011e74361fb629144ee6c41b52493022"
+PACKAGE_URL = (
+    "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/archive/"
+    f"{PACKAGE_COMMIT}.zip#subdirectory=auditor/migrate/adapter"
+)
 # Import name -> requirement, for what the files import and bittensor 11 does not bring. The
 # requirements are bittensor 10.5.0's own; it asks for any uvicorn, and 0.20.0 is the oldest tried.
 REQUIRES = {

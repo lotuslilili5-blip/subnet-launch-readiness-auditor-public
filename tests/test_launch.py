@@ -90,7 +90,15 @@ class VersionKeyTests(BoardCase):
         self.sends(", version_key=int(__import__('os').environ.get('KEY', '9'))")
         self.sends(", version_key=what()")
         states = [one.state for one in self.board(version_key=5).points if one.id == "version-key"]
-        self.assertEqual(states, [LOOK, LOOK])
+        self.assertEqual(states, [LOOK])  # the default is high enough, and the other call is unknown
+
+    def test_a_default_that_a_setting_can_change(self) -> None:
+        self.sends(", version_key=int(__import__('os').environ.get('KEY', '9'))")
+        one = self.point(self.board(version_key=5), "version-key")
+        self.assertEqual(one.state, OK)
+        self.assertIn("unless the setting KEY changes it", one.detail)
+        one = self.point(self.board(version_key=10), "version-key")
+        self.assertEqual((one.state, one.title), (LOOK, "Check the setting KEY"))
 
     def test_no_call_was_found(self) -> None:
         for path in self.root.rglob("*.py"):

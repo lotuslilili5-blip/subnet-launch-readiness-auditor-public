@@ -37,12 +37,12 @@ from auditor import gitread
 from auditor.files import Repo, load_repo
 from auditor.model import AuditError, Evidence
 
-from .adapted import Copies, own_code
+from .adapted import ADAPTER, Copies, own_code
 from .adopt import Adoption, Copy, plan_adoption
 from .deps import DependencyPin
 from .edits import Source, new_file_diff, unified_diff
 from .logsetup import find_logging_setup
-from .requires import ByHand, add_requirements, needs
+from .requires import HATCH, ByHand, add_requirements, direct_reference_refused, needs
 from .rewrite import CODE_RULES, PIN_LAST, FilePlan, plan_file, plan_pins
 from .rules import RULES
 from .scaffold import GeneratedFile, ScaffoldResult, plan_scaffold
@@ -52,6 +52,8 @@ KEPT = "--keep-pins leaves the versions as they are"
 TOGETHER = (
     "--adapter keeps bittensor 10's network protocol as it is and --scaffold replaces it; pass one of them"
 )
+ONLY_ADAPTER = "--package says where --adapter takes its names from; pass both"
+NEEDS_11 = "--package installs with bittensor 11.3 only, and --keep-pins keeps the version you have; pass one of them"
 
 _LOG_CALLS = frozenset({"A-LOG-CALL", "A-LOG-LEVEL"})
 # These never hold the pin back.
@@ -111,21 +113,26 @@ class ApplyResult:
 
 def apply_repo(
     path: Path, *, write: bool = False, force: bool = False, scaffold: bool = False, adapter: bool = False,
-    keep_pins: bool = False, pins_now: bool = False,
+    package: bool = False, keep_pins: bool = False, pins_now: bool = False,
 ) -> ApplyResult:
     """Plan the tier-A rewrites of ``path``, or with ``adapter`` the change of its imports; ``write`` writes them.
 
+    With ``package`` a requirement brings the adapter, and no copy of it is made.
     With ``scaffold`` the Synapse protocol gets its replacement too. With ``keep_pins`` no
     dependency file changes; with ``pins_now`` they change although places are left (for a rehearsal).
     """
     if adapter and scaffold:
         raise AuditError(TOGETHER)
+    if package and not adapter:
+        raise AuditError(ONLY_ADAPTER)
+    if package and keep_pins:
+        raise AuditError(NEEDS_11)
     if write and not force:
         _require_clean(path)
     sdk, repo, scans = load_sdk(), load_repo(path), dict[str, SourceScan]()
     before = scan_loaded(sdk, repo, str(path), scans)
     if adapter:
-        adoption = plan_adoption(sdk, repo, before, scans)
+        adoption = plan_adoption(sdk, repo, before, scans, package=package)
         plans = [*adoption.plans, *(_restore(path, copy) for copy in adoption.copies if copy.restored)]
         left, use = list(adoption.after.findings), adoption.after.adapter
         repo, scans, follow_up = adoption.repo, adoption.scans, ()
@@ -199,8 +206,12 @@ def _plan_dependencies(
             added = plan.declined[0][1] if plan.declined else add_requirements(rel, plan.updated or data, wanted)
             if wanted and isinstance(added, str):
                 by_hand.append(ByHand(rel, tuple(wanted), added))
+            elif wanted and direct_reference_refused(rel, data, wanted):
+                by_hand.append(ByHand(rel, tuple(wanted), HATCH))
             elif wanted:
                 plan = dataclasses.replace(plan, updated=added[0], changes=plan.changes + added[1])
+        elif own := [need for need in needs(repo, scans, rel) if need.module == ADAPTER]:
+            by_hand.append(ByHand(rel, tuple(own), held))
         if plan.updated is not None or plan.declined:
             plans.append(plan)
     return plans, by_hand

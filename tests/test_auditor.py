@@ -101,17 +101,17 @@ class AuditorTests(unittest.TestCase):
         self.assertEqual(out.stdout, "")
         self.assertIn("error:", out.stderr)
     def test_subcommand_neuron_entrypoint_both_roles(self):
-        # scripts/neuron.py miner|validator dispatcher (one-package layout):
+        # scripts/neuron.py miner|validator dispatcher (specwright layout):
         # no neurons/miner.py, roles proven by argparse choices in-file.
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); good_repo(root)
             (root / "neurons/miner.py").unlink(); (root / "neurons/validator.py").unlink()
             write(root, "protocol.py", "VALUE = 1\n")  # no Synapse: wire format must carry it
-            write(root, "packsub/__init__.py", "")
-            write(root, "packsub/neurons.py",
+            write(root, "specwright/__init__.py", "")
+            write(root, "specwright/neurons.py",
                   "class Miner:\n    def __init__(self, wallet): self.wallet = wallet\n"
                   "class Validator:\n    def __init__(self, wallet): self.wallet = wallet\n")
-            write(root, "packsub/protocol.py",
+            write(root, "specwright/protocol.py",
                   "from dataclasses import dataclass\n"
                   "@dataclass(frozen=True)\nclass PackInfo:\n    netuid: int\n"
                   "def format_pack(i):\n    return str(i.netuid)\n"
@@ -119,7 +119,7 @@ class AuditorTests(unittest.TestCase):
             write(root, "scripts/neuron.py",
                   '"""Run: python scripts/neuron.py miner --netuid 1\n'
                   '     python scripts/neuron.py validator --netuid 1"""\n'
-                  "import argparse\nfrom packsub import neurons, protocol\n"
+                  "import argparse\nfrom specwright import neurons, protocol\n"
                   "def main():\n"
                   "    ap = argparse.ArgumentParser()\n"
                   "    ap.add_argument('role', choices=['owner', 'miner', 'validator'])\n"
@@ -333,7 +333,7 @@ python scripts/neuron.py miner --netuid 1 --wallet W
         self.assertIn("if: always()", yml)
         self.assertNotIn("<owner>", yml)
     def test_empty_main_uncalled_helper_and_ci_comments(self):
-        # Counter-example: empty mains, uncalled protocol_label,
+        # Codex counter-example: empty mains, uncalled protocol_label,
         # print-only test, CI that is only a comment.
         entry = "def main(): pass\ndef protocol_label(): return 'draft'\n"
         results = []

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from auditor.evaluate import Handed, Scope, Unknown, around, program_files, value
 from auditor.files import Repo, posix
-from auditor.imports import call_name
+from auditor.imports import call_name, defined, import_bindings
 from auditor.migrate.deps import find_locks, find_pins
 from auditor.migrate.notes import V10_VERSION_KEY
 from auditor.weights import WEIGHT_WORDS
@@ -62,7 +62,7 @@ def _in_file(repo: Repo, rel: Path) -> Iterator[tuple[Sent, bool]]:
             named = {
                 one.value: at for one, at in zip(node.keys, node.values) if isinstance(one, ast.Constant)
             }
-            if not {"version_key", "netuid"} <= named.keys():
+            if not {"version_key", "netuid"} <= named.keys() or not {"dests", "values"} & named.keys():
                 continue
             open_ended = False
         else:
@@ -70,6 +70,11 @@ def _in_file(repo: Repo, rel: Path) -> Iterator[tuple[Sent, bool]]:
         key = named.get("version_key")
         if isinstance(node, ast.Call):
             name = call_name(node.func)
+            official = _is_intent(repo, rel, node.func)
+            if official:
+                name = official
+            elif name in _INTENTS and key is None:
+                continue
             if key is None and name in _INTENTS and len(node.args) > _INTENTS[name]:
                 key = node.args[_INTENTS[name]]
             if key is None and not _by_the_package(node, name):
@@ -79,7 +84,7 @@ def _in_file(repo: Repo, rel: Path) -> Iterator[tuple[Sent, bool]]:
         place = (posix(rel), node.lineno)
         if key is None:
             kind = UNKNOWN if open_ended else LEFT_OUT
-            number = None if open_ended else _default(repo, call_name(node.func), node)
+            number = None if open_ended else _default(repo, name, node)
             yield Sent(*place, kind, number, "", (), mechanism), False
             continue
         code = " ".join(ast.unparse(key).split())[:80]
@@ -90,7 +95,9 @@ def _in_file(repo: Repo, rel: Path) -> Iterator[tuple[Sent, bool]]:
             yield Sent(*place, NUMBER, number, code, tuple(scope.settings), mechanism), False
         except Handed as argument:
             yield Sent(*place, UNKNOWN, None, code, (), mechanism), True
-            for path, line, number, said, settings in _callers(repo, argument.function, argument.name):
+            for path, line, number, said, settings in _callers(
+                repo, argument.rel, argument.function, argument.name
+            ):
                 kind = UNKNOWN if number is None else NUMBER
                 yield Sent(path, line, kind, number, said, settings, mechanism), number is None
         except Unknown:
@@ -99,7 +106,7 @@ def _in_file(repo: Repo, rel: Path) -> Iterator[tuple[Sent, bool]]:
 
 
 def _callers(
-    repo: Repo, function: ast.AST, name: str
+    repo: Repo, home: Path, function: ast.AST, name: str
 ) -> list[tuple[str, int, int | None, str, tuple[str, ...]]]:
     """What the program's own calls of this function give for its argument ``name``."""
     arguments = [one.arg for one in (*function.args.posonlyargs, *function.args.args)]
@@ -119,9 +126,15 @@ def _callers(
             given = next((one.value for one in call.keywords if one.arg == name), None)
             if given is None and name in arguments and len(call.args) > arguments.index(name):
                 given = call.args[arguments.index(name)]
-            if given is None:
-                continue
             scope = Scope(repo, rel, inner)
+            if given is None:
+                hidden = any(one.arg is None for one in call.keywords)
+                hidden = hidden or any(isinstance(one, ast.Starred) for one in call.args)
+                given = ast.Name(name) if hidden else _default_of(function, name)
+                if given is None:
+                    continue
+                # a default stands with the function; what is hidden is not known anywhere
+                scope = Scope(repo, home, None) if not hidden else Scope(repo, rel, None, {name: None})
             try:
                 number = value(scope, given)
             except Unknown:
@@ -130,6 +143,45 @@ def _callers(
             code = " ".join(ast.unparse(given).split())[:80]
             found.append((posix(rel), call.lineno, number, code, tuple(scope.settings)))
     return found
+
+
+def _default_of(function: ast.AST, name: str) -> ast.expr | None:
+    given = function.args
+    plain = [*given.posonlyargs, *given.args]
+    pairs = [*zip(plain[len(plain) - len(given.defaults) :], given.defaults)]
+    pairs += [*zip(given.kwonlyargs, given.kw_defaults)]
+    return next((default for one, default in pairs if one.arg == name), None)
+
+
+def _is_intent(repo: Repo, rel: Path, called: ast.expr) -> str:
+    """The name of bittensor 11's own class for setting weights, and not of one that the repository has itself."""
+    if isinstance(called, ast.Name):
+        for node in repo.nodes(rel):
+            if isinstance(node, ast.ImportFrom) and _of_bittensor(node.module) and not node.level:
+                for one in node.names:
+                    if (one.asname or one.name) == called.id and one.name in _INTENTS:
+                        return one.name
+        return ""
+    if not isinstance(called, ast.Attribute) or called.attr not in _INTENTS:
+        return ""
+    owner = called.value
+    while isinstance(owner, ast.Attribute):
+        owner = owner.value
+    name = getattr(owner, "id", "")
+    if name in {"bt", "bittensor"}:
+        return called.attr
+    for node in repo.nodes(rel):
+        if isinstance(node, ast.ImportFrom) and _of_bittensor(node.module) and not node.level:
+            if any((one.asname or one.name) == name for one in node.names):
+                return called.attr
+        elif isinstance(node, ast.Import):
+            if any(_of_bittensor(one.name) and one.asname == name for one in node.names):
+                return called.attr
+    return ""
+
+
+def _of_bittensor(module: str | None) -> bool:
+    return (module or "").split(".")[0] == "bittensor"
 
 
 def _class_of(repo: Repo, function: ast.AST) -> str:
@@ -166,16 +218,35 @@ def _default(repo: Repo, name: str, node: ast.Call) -> int:
 
 
 def _asks_the_chain(scope: Scope, key: ast.expr) -> bool:
-    if _READS_CHAIN.search(ast.unparse(key)):
+    if _reads_chain(scope, key):
         return True
     where = scope.function or scope.repo.tree(scope.rel)
     if isinstance(key, ast.Name) and where is not None:
         return any(
             isinstance(one, ast.Assign)
             and any(getattr(target, "id", "") == key.id for target in one.targets)
-            and _READS_CHAIN.search(ast.unparse(one.value))
+            and _reads_chain(scope, one.value)
             for one in ast.walk(where)
         )
+    return False
+
+
+def _reads_chain(scope: Scope, node: ast.expr) -> bool:
+    """Whether the setting is asked for here, or in a function of the repository that is called here."""
+    if _READS_CHAIN.search(ast.unparse(node)):
+        return True
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+        return False
+    name, repo, rel = node.func.id, scope.repo, scope.rel
+    places = [rel, *(path for path, wanted in import_bindings(repo, rel).get(name, ()) if wanted)]
+    for place in places:
+        there = defined(repo, place, name)
+        if there is not None:
+            return any(
+                _READS_CHAIN.search(ast.unparse(one))
+                for one in getattr(there.node, "body", ())
+                if not (isinstance(one, ast.Expr) and isinstance(one.value, ast.Constant))
+            )
     return False
 
 

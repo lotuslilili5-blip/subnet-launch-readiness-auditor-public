@@ -23,6 +23,60 @@ def run(*argv: str) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
+class MessageTests(unittest.TestCase):
+    """The errors that bittensor 11.3 gives to code for 10, as Python prints them."""
+
+    def test_the_name_that_an_error_is_about(self) -> None:
+        cases = {
+            "AttributeError: 'Subtensor' object has no attribute 'get_current_block'": "Subtensor.get_current_block",
+            "AttributeError: type object 'Subtensor' has no attribute 'add_args'": "Subtensor.add_args",
+            "AttributeError: 'Metagraph' object has no attribute 'axons'": "Metagraph.axons",
+            "AttributeError: bittensor.Synapse was removed in v11 — v11 has no miner/validator networking": "Synapse",
+            "module 'bittensor' has no attribute 'metagraph'": "metagraph",
+            "ModuleNotFoundError: No module named 'bittensor.utils'": "utils",
+            "ImportError: cannot import name 'Synapse' from 'bittensor' (/x/bittensor/__init__.py)": "Synapse",
+            "ModuleNotFoundError: No module named 'bittensor_wallet'": "wallet",
+            "TypeError: SyncClient.__init__() got an unexpected keyword argument 'config'": "Subtensor",
+            "TypeError: Metagraph.__init__() missing 19 required positional arguments: 'mechid', 'name'": "Metagraph",
+        }
+        for asked, name in cases.items():
+            with self.subTest(asked=asked):
+                self.assertEqual(look_up(SDK, asked).name, look_up(SDK, f"bittensor.{name}").name)
+                self.assertIn(name.rpartition(".")[2], look_up(SDK, asked).name)
+
+    def test_a_whole_traceback(self) -> None:
+        head = "Traceback (most recent call last):\n" + '  File "/x/a.py", line 3, in f\n    g()\n' * 200
+        cases = {
+            "from bittensor.core.chain_data import AxonInfo": "ModuleNotFoundError: No module named 'bittensor.core'",
+            "bt.config(parser)": "TypeError: 'module' object is not callable",
+            "from bittensor_wallet import Keypair": "ModuleNotFoundError: No module named 'bittensor_wallet'",
+        }
+        for (code, error), name in zip(
+            cases.items(), ("bittensor.core.chain_data.AxonInfo", "bittensor.config", "bittensor.Keypair")
+        ):
+            asked = f'{head}  File "/x/a.py", line 9, in <module>\n    {code}\n    ~~~~^^^^\n{error}\n'
+            with self.subTest(error=error):
+                self.assertEqual(look_up(SDK, asked).name, name)
+
+    def test_what_the_chain_says(self) -> None:
+        found = look_up(SDK, "ChainError: SubtensorModule.IncorrectWeightVersionKey: ...")
+        self.assertEqual(found.name, "bittensor.Subtensor.set_weights")
+        self.assertIn("10005000", found.notes[0])
+
+    def test_an_error_about_something_else(self) -> None:
+        for asked in (
+            "AttributeError: 'NoneType' object has no attribute 'block'",
+            "ModuleNotFoundError: No module named 'torch'",
+            "ImportError: cannot import name 'Synapse' from 'mine.protocol' (/x/protocol.py)",
+            "TypeError: 'module' object is not callable",
+            "ZeroDivisionError: division by zero",
+        ):
+            with self.subTest(asked=asked):
+                found = look_up(SDK, asked)
+                self.assertIsNone(found.name)
+                self.assertIn("not about a name of bittensor", to_text(found))
+
+
 class NameTests(unittest.TestCase):
     def test_every_spelling_of_a_name_is_understood(self) -> None:
         for asked in (

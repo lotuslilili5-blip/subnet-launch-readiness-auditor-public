@@ -11,16 +11,20 @@ import ast
 import posixpath
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ..files import Repo, posix
 from ..model import Evidence, evidence
 from . import adapter
+from .deps import find_pins, generation
 
 ADAPTER = adapter.CORE.removesuffix(".py")
 _MARKER = adapter.MARKER.rpartition("/")[0] + "/"  # of any version
 _PUT_BACK = "`migrate apply --adapter --write` puts it"
+# a field of a class: `limit: int`, `limit: int = 0`; not an argument, nor what a call gives
+_FIELD = re.compile(r"^[ \t]+(\w+)[ \t]*:[ \t]*[A-Za-z\"'][^,()\n]*$", re.MULTILINE)
+_PUTS = re.compile(r"^[ \t]*[\w.]+\.\w+[ \t]*(?::[^=\n]*)?=[^=]", re.MULTILINE)
 _TEST_DIRS = frozenset({"tests", "test", "testing"})
 _SDK_IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+bittensor\b", re.MULTILINE)
 _DEFINED = re.compile(
@@ -44,12 +48,16 @@ class Own:
     uses_sdk: bool = False  # whether any file, tests aside, imports bittensor or the adapter
     methods: dict[str, frozenset[str]] = field(default_factory=dict)  # method -> the classes that define it
     classes: frozenset[str] = frozenset()
+    fields: frozenset[str] = frozenset()
+    given: dict[str, Evidence] = field(default_factory=dict)  # bittensor.X -> where the program sets it
+    asks_11: bool = False  # every requirement on bittensor asks for 11
 
     @classmethod
     def of(cls, texts: Iterable[str]) -> Own:
-        uses, methods, classes = False, {}, set()
+        uses, methods, classes, fields = False, {}, set(), set()
         for text in texts:
             uses = uses or _SDK_IMPORT.search(text) is not None
+            fields.update(_FIELD.findall(text))
             current = ""
             for match in _DEFINED.finditer(text):
                 if match[1]:
@@ -57,7 +65,29 @@ class Own:
                     classes.add(current)
                 else:
                     methods.setdefault(match[2] or match[3], set()).add(current)
-        return cls(uses, {name: frozenset(found) for name, found in methods.items()}, frozenset(classes))
+        return cls(uses, {name: frozenset(found) for name, found in methods.items()}, frozenset(classes),
+                   frozenset(fields))
+
+
+def _puts(tree: ast.Module | None) -> list[tuple[str, int]]:
+    """Each name of the bittensor module, or of a class in it, that this file sets: ``bt.logging = Log()``."""
+    nodes = list(ast.walk(tree)) if tree is not None else []
+    known = {}
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            known |= {alias.asname or alias.name: alias.name for alias in node.names if alias.name == "bittensor"}
+        elif isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").split(".")[0] == "bittensor":
+            known |= {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+    found = []
+    for node in nodes:
+        for target in node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else ():
+            names, owner = [], target
+            while isinstance(owner, ast.Attribute):
+                names.insert(0, owner.attr)
+                owner = owner.value
+            if names and isinstance(owner, ast.Name) and owner.id in known:
+                found.append((".".join([known[owner.id], *names]), target.lineno))
+    return sorted(found, key=lambda one: one[1])
 
 
 @dataclass(frozen=True)
@@ -74,20 +104,37 @@ class Copies:
 
     def __init__(
         self, files: Iterable[str], python: Iterable[str], mentions: Iterable[str] = (), *, known: bool = True,
-        own: Own = Own(),
+        own: Own = Own(), installed: bool = False,
     ) -> None:
         self.files = tuple(sorted(files))
         self.python = frozenset(python).union(self.files)
         self.mentions = frozenset(mentions)  # files that speak of it, and may pass it on
         self.known = known
+        self.installed = installed  # as a package, which a requirement names
         self.own = own
 
     @classmethod
-    def of(cls, repo: Repo) -> Copies:
+    def of(cls, repo: Repo, *, installed: bool = False) -> Copies:
+        """``installed``: the requirement that brings it as a package is about to be written."""
         texts = {posix(rel): repo.text(rel) or "" for rel in repo.py_files()}
         files = [path for path, text in texts.items() if _is_marked(text)]
-        own = Own.of(text for path, text in texts.items() if path not in files and not in_tests(path))
-        return cls(files, texts, (path for path, text in texts.items() if ADAPTER in text), own=own)
+        program = {path: text for path, text in texts.items() if path not in files and not in_tests(path)}
+        given: dict[str, Evidence] = {}
+        for path, text in program.items():
+            if _SDK_IMPORT.search(text) and _PUTS.search(text):
+                for name, line in _puts(repo.tree(Path(path))):
+                    given.setdefault(name, evidence(path, line, name))
+        pins = find_pins(repo)
+        own = replace(
+            Own.of(program.values()), given=given,
+            asks_11=bool(pins) and all(generation(pin.spec) == 11 for pin in pins),
+        )
+        return cls(files, texts, (path for path, text in texts.items() if ADAPTER in text), own=own,
+                   installed=installed or bool(find_pins(repo, adapter.PACKAGE)))
+
+    @property
+    def there(self) -> bool:
+        return bool(self.files) or self.installed
 
     def load(self, rel: str, node: ast.Import | ast.ImportFrom, alias: ast.alias) -> Load | None:
         """What ``alias``, imported by the file ``rel``, takes from the adapter; None when that is nothing."""
@@ -137,6 +184,8 @@ class Copies:
         if not self.known:
             return ("",)
         there = self._modules(rel, home, level)
+        if not there and self.installed and not level and home == [ADAPTER]:
+            return ("",)
         found = tuple(path for path in there if path in self.files)
         return found if found or not there else None
 
@@ -163,13 +212,17 @@ class Copies:
 
     def has_net(self, copies: Iterable[str]) -> bool:
         """Whether the network file is next to one of ``copies``."""
-        return not self.known or any(
+        return not self.known or "" in copies or any(
             posixpath.join(posixpath.dirname(path), adapter.NET) in self.files for path in copies
         )
 
     def problems(self, repo: Repo) -> list[Evidence]:
         """Every file of the adapter that is not as this tool writes it."""
-        found = []
+        found = [
+            evidence(pin.path, pin.line, f"This names another {adapter.PACKAGE} than this version of the tool was tested "
+                     f"with. Name this one: {adapter.PACKAGE_URL}")
+            for pin in find_pins(repo, adapter.PACKAGE) if adapter.PACKAGE_COMMIT not in pin.raw
+        ]
         for path in self.files:
             name = posixpath.basename(path)
             if name not in adapter.FILES:

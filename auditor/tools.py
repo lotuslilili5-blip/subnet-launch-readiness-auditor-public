@@ -56,7 +56,12 @@ INSTRUCTIONS = (
 
 _ROOM = LONGEST - 1_000  # for a report; the rest is for what is said before and after it
 _LIMITS = (50, 20, 10, 5, 3, 1)
-_MODES = {"adapter": {"adapter": True}, "scaffold": {"scaffold": True}, "automatic": {}}
+_MODES = {
+    "adapter": {"adapter": True},
+    "package": {"adapter": True, "package": True},
+    "scaffold": {"scaffold": True},
+    "automatic": {},
+}
 
 
 @dataclass(frozen=True)
@@ -389,7 +394,7 @@ def _tool(command: re.Match[str]) -> str:
     verb, options = command.groups()
     if verb != "apply":
         return f"`{_TOOL_FOR[verb]}`" + (" with this `baseline`" if "--baseline" in options else "")
-    mode = next((mode for mode in ("adapter", "scaffold") if f"--{mode}" in options), "automatic")
+    mode = next((mode for mode in ("package", "adapter", "scaffold") if f"--{mode}" in options), "automatic")
     return f"`{'apply' if '--write' in options else 'plan'}_migration` with mode `{mode}`"
 
 
@@ -461,7 +466,8 @@ _BEFORE = _text(
 )
 _MODE = _text(
     "adapter (default) keeps the code: it changes only import lines, paths that tests patch, and requirements, and "
-    "adds a file that carries bittensor 10's names over to 11.3. scaffold makes the automatic rewrites to 11's own "
+    "adds a file that carries bittensor 10's names over to 11.3. package does the same with one requirement line in place of the file; it needs bittensor 11.3 "
+    "from then on. scaffold makes the automatic rewrites to 11's own "
     "API and generates the server and the client that replace Axon and Dendrite. automatic makes only the rewrites.",
     enum=list(_MODES),
 )
@@ -475,7 +481,7 @@ TOOLS = {
             "Look up bittensor names",
             "What a class, function, method or attribute of the bittensor SDK is in 10.5.0 and in 11.3.16, with its "
             "arguments, and what took the place of a name that 11 does not have. Use it before you write a name of "
-            "bittensor that you are not sure of. It reads the indexes of both official packages.",
+            "bittensor that you are not sure of, and with the error message when code fails on bittensor 11. It reads the indexes of both official packages.",
             _takes(
                 ("names",),
                 names={
@@ -483,7 +489,7 @@ TOOLS = {
                     "items": {"type": "string"},
                     "minItems": 1,
                     "maxItems": 20,
-                    "description": "Names as in code: bt.SetWeights, subtensor.get_current_block, metagraph.axons.",
+                    "description": "Names as in code: bt.SetWeights, subtensor.get_current_block; or whole error messages.",
                 },
             ),
             lookup_bittensor_name,
