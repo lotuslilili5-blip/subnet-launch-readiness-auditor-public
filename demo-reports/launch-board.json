@@ -1,0 +1,192 @@
+{
+ "schema": "slra-launch-board/1",
+ "right": 16,
+ "cases": 16,
+ "lost_in_silence": 3,
+ "sdks": {
+  "v10": "10.5.0",
+  "v11": "11.3.16"
+ },
+ "chain": {
+  "image": "ghcr.io/raofoundation/subtensor-localnet@sha256:4615833058d65418e1cd36bab562669a6d59766c0fc35c7794e40e334d69caaf",
+  "runtime": 601
+ },
+ "rows": [
+  {
+   "asked": 1024,
+   "way": "as they are",
+   "validator": "named-key",
+   "board": "stop",
+   "title": "The chain will not count this validator's weights",
+   "told": false,
+   "message": "Subtensor returned `SubstrateRequestException(Invalid Transaction)` error. This means: `Custom error: 255 | Please consult https://docs.bittensor.com/errors/custom`.",
+   "counted": false,
+   "right": true
+  },
+  {
+   "asked": 1024,
+   "way": "as they are",
+   "validator": "left-out-10",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1024,
+   "way": "as they are",
+   "validator": "left-out-11",
+   "board": "stop",
+   "title": "The chain will not count this validator's weights",
+   "told": false,
+   "message": "The node rejected the extrinsic as a bad request (unclassified validity failure).",
+   "counted": false,
+   "right": true
+  },
+  {
+   "asked": 1024,
+   "way": "as they are",
+   "validator": "asks-the-chain",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1024,
+   "way": "commit and reveal",
+   "validator": "named-key",
+   "board": "stop",
+   "title": "The chain will not count this validator's weights",
+   "told": true,
+   "message": "Success",
+   "counted": false,
+   "right": true
+  },
+  {
+   "asked": 1024,
+   "way": "commit and reveal",
+   "validator": "left-out-10",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1024,
+   "way": "commit and reveal",
+   "validator": "left-out-11",
+   "board": "stop",
+   "title": "The chain will not count this validator's weights",
+   "told": true,
+   "message": "Success",
+   "counted": false,
+   "right": true
+  },
+  {
+   "asked": 1024,
+   "way": "commit and reveal",
+   "validator": "asks-the-chain",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "as they are",
+   "validator": "named-key",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "as they are",
+   "validator": "left-out-10",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "as they are",
+   "validator": "left-out-11",
+   "board": "stop",
+   "title": "The chain will not count this validator's weights",
+   "told": false,
+   "message": "The node rejected the extrinsic as a bad request (unclassified validity failure).",
+   "counted": false,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "as they are",
+   "validator": "asks-the-chain",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "commit and reveal",
+   "validator": "named-key",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "commit and reveal",
+   "validator": "left-out-10",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "commit and reveal",
+   "validator": "left-out-11",
+   "board": "stop",
+   "title": "The chain will not count this validator's weights",
+   "told": true,
+   "message": "Success",
+   "counted": false,
+   "right": true
+  },
+  {
+   "asked": 1023,
+   "way": "commit and reveal",
+   "validator": "asks-the-chain",
+   "board": "ok",
+   "title": "The chain accepts the validator's version key",
+   "told": true,
+   "message": "Success",
+   "counted": true,
+   "right": true
+  }
+ ]
+}

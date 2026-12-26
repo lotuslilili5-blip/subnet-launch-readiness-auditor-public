@@ -112,6 +112,22 @@ browser tab, for a public repository's address or a folder on your computer, and
 
 ![The web page with the official subnet template: each file that breaks is a strip, each place a mark](web/preview.png)
 
+## Before a launch: your code against the live subnet
+
+```bash
+subnet-auditor path/to/subnet --netuid 13    # reads only; no key, no wallet, no bittensor
+```
+
+A subnet can ask validators for a version key. If yours sends a lower one, the chain does not count its weights, and
+where weights are taken by commit and reveal **it still answers "success"**. bittensor 10 sends 10005000 when
+the code names no key; bittensor 11 sends 0. The board works out what your code sends, reads what the subnet asks
+for, and says GO, LOOK FIRST or NO-GO, with the line to change. It also looks at mechanisms, registration, the start, the
+[20 audit checks](docs/audit.md) and what bittensor 11 breaks.
+
+Held against the official local chain, [it was right in 16 of 16 cases](demo-reports/launch-board.md);
+in 3 of them the validator had been told that all was well. The web page does it too: give it a
+[subnet's number](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?netuid=13).
+
 ## Where to look, by judging criterion
 
 | Criterion | Look at |
@@ -119,7 +135,7 @@ browser tab, for a public repository's address or a folder on your computer, and
 | Relevance | code written for bittensor 10 does not run on 11; [what a scan finds](demo-reports/real-subnets.md) in nine public ones |
 | Practical value | [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
 | Technical execution | [3,823 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
-| Originality | an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
+| Originality | [a board](#before-a-launch-your-code-against-the-live-subnet) that holds code against the live chain, an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
 | Developer experience | one line to install, a dry run by default, a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with nothing to install, reports that name file and line |
 | Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), JSON for the rest; no dependency but Python |
 
@@ -145,6 +161,8 @@ file. The [example subnet](examples/v10-subnet-demo/README.md) goes both ways, s
 | The main network, read only: subnet 1 at block 9,799,807 (2026-12-25), blocking and async client | 1,242 questions, the same answers, 5 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
 | [The official template's own miner and validator](demo-reports/template-trial.md), migrated with one command and started on that local chain | on bittensor 10 and on 11, all in one subnet: the scores, the weights on the chain and the miner's address are as expected on both. No line was changed by hand. As it is, the template does not start on 10.5.0 either: it uses names that only older releases have |
+| [The launch board](demo-reports/launch-board.md) on that local chain: four validators, two subnets, two version keys | right in 16 of 16 cases about whose weights are counted |
+| The board's own reading of the main network, against bittensor 11.3.16's | 2,920 values of 145 subnets at one block, [0 different](demo-reports/board-check.json) |
 | [Rehearsal](examples/rehearsal): the example subnet's own tests, before and after | the same 7 pass, among them real requests between a miner and a validator; without the migration all 7 fail on 11.3 |
 | [Real subnets' own tests](demo-reports/real-rehearsals.md), before and after, on throwaway machines | four public repositories: 5,586 tests pass on both; 12 fail after it, all tests of bittensor 10 itself or of its absence, at places that the tool had named. A fifth's tests never load bittensor and show nothing. No team has operated a migrated subnet |
 | The adapter on Python 3.10, 3.11, 3.12, 3.13 and 3.14: the questions that need no chain | the same answers on each |

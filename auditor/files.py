@@ -220,14 +220,19 @@ class Repo:
         candidates = [*module_files(rel), *module_files(Path("src") / rel)]
         for folder in (importer.parent, *importer.parent.parents):
             candidates.extend(module_files(folder / rel))
-        candidates += [importer.parent / f"{parts[-1]}.py", importer.parent / parts[-1] / "__init__.py"]
         for candidate in candidates:
             if candidate in named:
                 return candidate
         base = rel.as_posix()
         matches = [path for path in named
                    if f"/{path.as_posix()}".endswith((f"/{base}.py", f"/{base}/__init__.py"))]
-        return matches[0] if len(matches) == 1 else None
+        if len(matches) == 1:
+            return matches[0]
+        # a package installed under another name than its folder's: the importer's neighbour is the best guess
+        for candidate in (importer.parent / f"{parts[-1]}.py", importer.parent / parts[-1] / "__init__.py"):
+            if candidate in named:
+                return candidate
+        return None
 
     def py_files(self) -> tuple[Path, ...]:
         return tuple(path for path in self.files if path.suffix.lower() == ".py")

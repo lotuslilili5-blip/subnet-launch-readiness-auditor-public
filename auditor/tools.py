@@ -17,7 +17,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from auditor.audit import run_audit
+from auditor.chain import node, read_subnet
 from auditor.files import existing_folder
+from auditor.launch import join, repository_of
+from auditor.launch import to_markdown as board_to_markdown
 from auditor.migrate.apply import ApplyResult, apply_repo
 from auditor.migrate.lookup import Lookup, look_up
 from auditor.migrate.report import (
@@ -45,7 +48,8 @@ INSTRUCTIONS = (
     "with `scan_migration`: it shows what breaks. Then there are two ways. To keep the code as it is, `plan_migration` "
     "shows and `apply_migration` makes the change of its imports, with a file that carries bittensor 10's names over to "
     "11.3. To rewrite it for 11's own API, `list_migration_tasks` gives the work in steps. `verify_migration` checks "
-    "the result. `audit_launch_readiness` is about documentation, structure, tests and security. Everything is read and "
+    "the result. `audit_launch_readiness` is about documentation, structure, tests and security, and `check_launch` "
+    "holds a subnet's code against the live settings of its number on the chain. Everything is read and "
     "nothing of the repository is run, so run its tests afterwards. Only `apply_migration` writes, and only where git "
     "can undo it."
 )
@@ -282,6 +286,16 @@ def audit_launch_readiness(
             validator_entrypoint=validator_entrypoint,
         )
     return _in_tools(audit_to_markdown(replace(report, target=path)))
+
+
+def check_launch(netuid: int, path: str | None = None, network: str = "finney") -> str:
+    subnet = read_subnet(node(network), netuid, network)
+    where = path if path is not None else repository_of(subnet)
+    with _repository(where) as root:
+        board = join(root, subnet, target=where)
+    return _in_tools(board_to_markdown(board)).replace(
+        "The audit alone shows", "`audit_launch_readiness` shows"
+    )
 
 
 # --------------------------------------------------------------------------
@@ -573,6 +587,25 @@ TOOLS = {
                 validator_entrypoint=_text("The same for the validator."),
             ),
             audit_launch_readiness,
+        ),
+        Tool(
+            "check_launch",
+            "Hold a subnet's code against the live chain",
+            "GO, LOOK FIRST or NO-GO for one subnet: what its code does, held against what the chain asks of that "
+            "subnet number now. It finds, for example, a validator whose weights would be dropped because its version "
+            "key is too low. The chain is asked and the code read; no keys are needed and nothing is sent.",
+            _takes(
+                ("netuid",),
+                netuid={
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "The subnet's number.",
+                },
+                path=_text(_ANYWHERE["description"] + " Without it, the repository that the chain names."),
+                network=_text("finney (default), test, local, or the address of a node."),
+            ),
+            check_launch,
         ),
     )
 }

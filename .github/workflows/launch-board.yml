@@ -1,0 +1,55 @@
+# Does the launch board say before a launch what the chain does after it? The board is held against the
+# official local chain with both SDKs, and its reading of the main network against bittensor 11's own.
+# No key, no wallet, no secret; the main network is only read.
+name: launch-board
+
+on:
+  push:
+    paths:
+      - ".github/workflows/launch-board.yml"
+      - "auditor/chain.py"
+      - "auditor/evaluate.py"
+      - "auditor/launch.py"
+      - "auditor/sent.py"
+      - "examples/launch-board/**"
+      - "tools/check_board.py"
+  schedule:
+    - cron: "11 6 * * 1"  # every Monday, as the chain and bittensor 11.3 go on
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Set weights with four validators, and see whose are counted
+        run: python3 examples/launch-board/run.py --docker --report report
+      - name: Show the report
+        if: always()
+        run: |
+          cat report/launch-board.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::launch-board.json"
+          cat report/launch-board.json
+          echo "::endgroup::"
+
+  # Its public nodes may be busy, so a failure here does not fail the run.
+  main-network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --quiet bittensor==11.3.16
+      - name: Read every subnet both ways at one block
+        run: python3 tools/check_board.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

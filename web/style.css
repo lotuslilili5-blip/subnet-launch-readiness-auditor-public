@@ -79,6 +79,11 @@ button:hover, .button:hover { background: var(--wash); }
   font: inherit;
 }
 .field input::placeholder { color: var(--quiet); opacity: 1; }
+.number { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.6rem; }
+.number label { font-weight: 650; }
+.number span { flex: 1 1 20rem; }
+.number input { width: 5rem; padding: 0.3rem 0.6rem; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; }
+.number input::placeholder { color: var(--quiet); opacity: 1; }
 .open { text-decoration: underline; text-decoration-color: var(--rule); text-decoration-thickness: 2px; text-underline-offset: 0.22em; cursor: pointer; }
 .open:hover { text-decoration-color: currentcolor; }
 .open:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -175,6 +180,12 @@ noscript pre { margin: 0 0 1rem; padding: 0.8rem 1rem; background: var(--wash); 
 .checks p { margin-bottom: 0.25rem; }
 .status { font-weight: 650; }
 
+.board .call { font-size: 1.375rem; font-weight: 500; line-height: 1.4; }
+.board .call b { font-weight: 850; }
+.settings { display: grid; grid-template-columns: minmax(12rem, 24rem) 1fr; gap: 0.3rem 1.5rem; margin: 0; padding-bottom: 1rem; }
+.settings dt { color: var(--quiet); }
+.settings dd { margin: 0; }
+
 details { border-top: 2px solid var(--rule); }
 details:last-of-type { border-bottom: 2px solid var(--rule); }
 summary { padding-block: 0.6rem; cursor: pointer; }
@@ -200,6 +211,7 @@ footer { margin-top: 4rem; padding-block: 1.5rem 3rem; background: var(--wash); 
   .field { flex-direction: column; }
   .field input { border-right: 2px solid var(--ink); }
   .places li { grid-template-columns: 1fr; }
+  .settings { grid-template-columns: 1fr 1fr; }
   .checks > li { grid-template-columns: 1fr; }
   /* each place as a block: line and code, then what happens to it and why */
   table { min-width: 0; }

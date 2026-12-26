@@ -19,12 +19,15 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from auditor.audit import run_audit
+from auditor.chain import NETWORKS, ChainError, Subnet, question, read_subnet, result_of
 from auditor.files import SKIP_DIRS, SKIP_NAMES, SKIP_SUFFIXES
+from auditor.launch import board_of, repository_of, to_dict as board_to_dict
 from auditor.migrate.apply import ApplyResult, apply_repo
 from auditor.migrate.deps import LOCK_TOOLS
 from auditor.migrate.edits import Source, unified_diff
 from auditor.migrate.report import apply_to_dict
 from auditor.migrate.scan import Finding
+from auditor.model import AuditError
 from auditor.report import to_dict
 
 GATE = 80.0  # the score that the audit's own command and action ask for
@@ -33,32 +36,72 @@ ALL = 80_000_000  # bytes to read that fit into a browser tab
 _HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
-def check(folder: str | Path, say: Callable[[str], object] = lambda step: None) -> dict:
-    """The migration and the launch audit of ``folder``; ``say`` hears each step's name before it starts."""
+def subnet(netuid: int, send: Callable[[str, str], str]) -> str:
+    """What the main network says about one subnet, with ``named``: the repository on GitHub that it names, or "".
+
+    ``send`` posts a text to an address and gives the answer's text: Python in a browser has no network of its own.
+    """
+
+    def ask(method: str, params: list) -> object:
+        try:
+            text = send(NETWORKS["finney"], question(method, params))
+        except Exception:  # noqa: BLE001 - whatever the browser says, the chain did not answer
+            raise ChainError("the chain could not be reached: nothing about it was checked") from None
+        return result_of(text)
+
+    try:
+        found = read_subnet(ask, netuid)
+    except ChainError as error:
+        text = str(error)
+        raise Refused(f"{text[0].upper()}{text[1:]}.") from None
+    if not found.exists:
+        raise Refused(f"There is no subnet {netuid} on the main network.")
+    try:
+        named = repository_of(found).removeprefix("https://github.com/")
+    except AuditError:
+        named = ""
+    return json.dumps({**found.to_dict(), "named": named})
+
+
+def check(
+    folder: str | Path, say: Callable[[str], object] = lambda step: None, chain: str = "", address: str = ""
+) -> dict:
+    """The migration and the launch audit of ``folder``; ``say`` hears each step's name before it starts.
+
+    ``chain`` is an answer of ``subnet``, to hold the code against; ``address`` is the repository's on GitHub.
+    """
     root = Path(folder)
     say("migration")
     plan = apply_repo(root, adapter=True)
-    told = apply_to_dict(plan)
+    changes = apply_to_dict(plan)
     say("audit")
-    audit = to_dict(run_audit(root, GATE))
+    report = run_audit(root, GATE)
+    audit = to_dict(report)
+    board = None
+    if chain:
+        told = {key: value for key, value in json.loads(chain).items() if key != "named"}
+        board = board_to_dict(
+            board_of(report, plan.before, Subnet.from_dict(told), target=address or root.name)
+        )
     return {
+        "board": board,
         "sdk_from": plan.before.sdk_from,
         "sdk_to": plan.before.sdk_to,
         "scanned": plan.before.files_scanned,
-        "summary": told["summary"],
+        "summary": changes["summary"],
         "files": _files(root, plan),
         "change": _change(plan),
         "patch": plan.diff(),
-        "notes": _notes(plan, told),
+        "notes": _notes(plan, changes),
         "audit": {
             key: audit[key] for key in ("percent", "threshold", "exit_code", "hard_fail_reasons", "checks")
         },
     }
 
 
-def answer(folder: str | Path, say: Callable[[str], object] = lambda step: None) -> str:
+def answer(folder: str | Path, say: Callable[[str], object], chain: str = "", address: str = "") -> str:
     """``check`` as text, which goes from Python to the page in one piece."""
-    return json.dumps(check(folder, say), ensure_ascii=False)
+    return json.dumps(check(folder, say, chain, address), ensure_ascii=False)
 
 
 class Refused(Exception):

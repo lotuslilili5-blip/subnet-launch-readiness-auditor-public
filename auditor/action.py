@@ -118,6 +118,11 @@ def _run(env: Mapping[str, str]) -> int:
         raise InputError(f"fail must be true or false, not {fail!r}")
     threshold = _threshold(_input(env, "threshold", "80")) if command == "audit" else None
     path = _input(env, "path", ".")
+    netuid, network = _input(env, "netuid", ""), _input(env, "network", "finney")
+    if netuid and not (netuid.isascii() and netuid.isdecimal()):
+        raise InputError(f"netuid must be a subnet's number, not {netuid!r}")
+    if netuid and command != "audit":
+        raise InputError("netuid belongs to the command audit")
     report_input = _input(env, "report", "")
 
     workspace = Path(os.path.abspath(env.get("GITHUB_WORKSPACE") or os.getcwd()))
@@ -132,6 +137,8 @@ def _run(env: Mapping[str, str]) -> int:
 
     if command == "audit":
         args = [str(target), "--threshold", f"{threshold:g}", "--output", str(report), "--sarif", sarif]
+        if netuid:
+            args += ["--netuid", netuid, f"--network={network}"]
     elif command == "migrate-scan":
         args = ["migrate", "scan", str(target), "--output", str(report), "--sarif", sarif]
     else:

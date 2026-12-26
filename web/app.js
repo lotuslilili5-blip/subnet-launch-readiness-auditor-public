@@ -1,9 +1,9 @@
 /** The form: fetch a repository, let the tool read it in a worker, show what it found. */
-import { Problem, address, command, folder, github } from "./source.js";
+import { Problem, address, command, folder, github, subnet } from "./source.js";
 import { commands, el, many, show } from "./result.js";
 
-const [form, field, status, step, progress, stop, problem, page] = [
-  "ask", "repository", "status", "step", "progress", "stop", "problem", "result",
+const [form, field, netuid, status, step, progress, stop, problem, page] = [
+  "ask", "repository", "netuid", "status", "step", "progress", "stop", "problem", "result",
 ].map((id) => document.getElementById(id));
 const rules = fetch("tool.json").then((answer) => answer.json());
 rules.catch(() => {}); // it is said when a check needs them
@@ -12,6 +12,7 @@ let running; // the check that runs now
 let made = ""; // the address of the patch that was made last
 
 const STEPS = {
+  chain: () => "Asking the chain for the subnet's settings",
   commit: () => "Asking GitHub for the newest commit",
   files: ({ done, of }) => (of ? `Reading ${number(done)} of ${many(of, "file")}` : "Reading the files"),
   python: () => "Starting Python in this tab",
@@ -43,7 +44,7 @@ function examine(task, signal) {
       else if (data.refused) reject(new Problem(data.refused));
       else end(), reject(new Error(data.failed));
     };
-    mine.postMessage(task, (task.files ?? [task.zip]).flatMap(({ bytes, buffer }) => bytes?.buffer ?? buffer ?? []));
+    mine.postMessage(task, (task.files ?? [task.zip ?? {}]).flatMap(({ bytes, buffer }) => bytes?.buffer ?? buffer ?? []));
   });
 }
 
@@ -56,14 +57,24 @@ async function check(read, where) {
   start();
   try {
     say({ step: "files", done: 0, of: 0 });
-    const source = await read({ rules: await rules, say: (told) => running === mine && say(told), signal: mine.signal });
+    const asked = subnet(netuid.value);
+    let chain;
+    let unasked = "";
+    if (asked !== undefined) {
+      chain = await examine({ netuid: asked }, mine.signal).catch((error) => {
+        if (!(error instanceof Problem) || where === "") throw error;
+        unasked = error.message; // the rest of the check needs no chain
+      });
+      mine.signal.throwIfAborted();
+    }
+    const source = await read({ rules: await rules, say: (told) => running === mine && say(told), signal: mine.signal, chain });
     mine.signal.throwIfAborted();
     const { files, ...from } = source;
-    const result = await examine({ name: from.name, time: from.time, files, zip: from.zip }, mine.signal);
+    const result = await examine({ name: from.name, time: from.time, files, zip: from.zip, chain: chain && JSON.stringify(chain), address: from.address }, mine.signal);
     const { patch, ...shown } = result;
     URL.revokeObjectURL(made);
     made = URL.createObjectURL(new Blob([patch], { type: "text/x-patch" }));
-    show(page, { result: shown, source: from, patch: made, run: command(".", " --write") });
+    show(page, { result: shown, source: { ...from, unasked }, patch: made, run: command(".", " --write") });
     document.getElementById("found").focus();
   } catch (error) {
     if (mine.signal.aborted) return;
@@ -81,13 +92,19 @@ async function check(read, where) {
 }
 
 function repository(text) {
-  check(({ rules, say, signal }) => github(address(text), rules, { say, signal }), text.trim());
+  check(({ rules, say, signal, chain }) => {
+    if (!text && chain && !chain.named)
+      throw new Problem(`The chain names no repository on GitHub for subnet ${chain.netuid}. Write it beside the number.`);
+    return github(address(text || chain?.named || ""), rules, { say, signal });
+  }, text);
 }
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = field.value.trim();
-  history.replaceState(null, "", `?repo=${encodeURIComponent(text).replaceAll("%2F", "/").replaceAll("%3A", ":")}`);
+  const parts = Object.entries({ repo: text, netuid: netuid.value.trim() }).filter(([, value]) => value);
+  const readable = (value) => encodeURIComponent(value).replaceAll("%2F", "/").replaceAll("%3A", ":");
+  history.replaceState(null, "", `?${parts.map(([name, value]) => `${name}=${readable(value)}`).join("&")}`);
   repository(text);
 });
 form.addEventListener("focusin", start, { once: true });
@@ -118,10 +135,11 @@ function local(read) {
   check(read, ".");
 }
 
-const asked = new URLSearchParams(location.search).get("repo");
-if (asked) {
-  field.value = asked;
-  repository(asked);
+const wanted = new URLSearchParams(location.search);
+if (wanted.get("repo") || wanted.get("netuid")) {
+  field.value = wanted.get("repo") ?? "";
+  netuid.value = wanted.get("netuid") ?? "";
+  repository(field.value.trim());
 } else {
   fetch("example.json").then((answer) => answer.json()).then((example) => {
     if (running || page.childElementCount) return;

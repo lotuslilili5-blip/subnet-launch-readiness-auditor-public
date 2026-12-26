@@ -49,6 +49,7 @@ export function show(page, { result, source, patch, run, title }) {
   page.replaceChildren(
     ...[
       heading(source, title),
+      board(result.board, source.unasked, at),
       verdict(result, counts),
       counts.all ? map(result.files, counts, files) : undefined,
       result.change.files || result.change.new.length ? take(result.change, patch, run) : undefined,
@@ -281,6 +282,46 @@ function notes(found, large = [], at) {
     { className: "notes" },
     el("h3", { textContent: "Look at these, too" }),
     rest(all.map(({ path, line, message }) => el("li", {}, at(path, line), el("span", { textContent: message })))),
+  );
+}
+
+const STATES = { stop: "Stops it", look: "Look", "not checked": "Not checked", ok: "Holds" };
+const CALLS = {
+  "NO-GO": "something here stops the launch, or lets it fail without an error.",
+  "LOOK FIRST": "nothing found that stops the launch, and some points need a person.",
+  GO: "nothing found that speaks against the launch.",
+};
+
+/** The code held against the subnet's settings on the chain; `unasked` says why there is none. */
+function board(found, unasked, at) {
+  if (unasked) return el("section", { className: "board" }, el("h3", { textContent: "On the chain" }), el("p", { textContent: unasked }));
+  if (!found) return undefined;
+  const { subnet, verdict: call, points, settings } = found;
+  const entry = ({ id, state, title, detail, path, line, next }) =>
+    el(
+      "li",
+      { className: "point" },
+      el("span", { className: "status", textContent: STATES[state] ?? state }),
+      el(
+        "div",
+        {},
+        el("p", {}, el("b", { textContent: title }), ". ", detail),
+        path ? el("p", {}, at(path, line)) : undefined,
+        next && id !== "package" && id !== "audit" ? el("p", { textContent: next }) : undefined, // both stand below
+      ),
+    );
+  const holds = points.filter((point) => point.state === "ok");
+  const open = points.filter((point) => point.state !== "ok");
+  const more = (text, inside) => el("details", {}, el("summary", { textContent: text }), inside);
+  return el(
+    "section",
+    { className: "board" },
+    el("h3", { textContent: `Subnet ${subnet.netuid}${subnet.name ? `, ${subnet.name}` : ""}: its code and the chain` }),
+    el("p", { className: "call" }, el("b", { textContent: call }), `: ${CALLS[call]}`),
+    el("p", { className: "quiet", textContent: `Settings of block ${number(subnet.block)}. The code was read and not run: a GO means that nothing was found, not that the subnet works.` }),
+    el("ul", { className: "checks" }, open.map(entry)),
+    holds.length ? more(`${many(holds.length, "point")} ${holds.length === 1 ? "holds" : "hold"}`, el("ul", { className: "checks" }, holds.map(entry))) : undefined,
+    more("What the chain says", el("dl", { className: "settings" }, settings.flatMap((one) => [el("dt", { textContent: one.name }), el("dd", { textContent: one.value })]))),
   );
 }
 

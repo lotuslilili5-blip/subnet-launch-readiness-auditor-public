@@ -23,10 +23,17 @@ const FILES = {
   [`neurons/${"long".repeat(20)}.py`]: `import bittensor as bt\nbt.${"long".repeat(20)}\n`,
 };
 
+/** The chain is played too: Python's own stand-in answers for subnet 7, which names a/subnet, and for no other. */
+const CHAIN = `
+import json, sys
+from tests.fake_chain import Chain
+chain = Chain(7, name="<b>Seven</b>", repository="https://github.com/a/subnet", version_key=5)
+print(json.dumps(chain.answers(7) | chain.answers(8)))`;
+
 const temporary = mkdtempSync(join(tmpdir(), "page-"));
 const repository = join(temporary, "subnet");
 const git = (...command) => execFileSync("git", ["-C", repository, "-c", "user.name=a", "-c", "user.email=a@localhost", ...command]);
-let browser, home, server, patch, sha;
+let browser, chain, home, server, patch, sha;
 
 before(async () => {
   for (const [path, text] of Object.entries(FILES)) {
@@ -45,6 +52,7 @@ before(async () => {
     assert.equal(error.status, 1, "1 means that places are left"); // any other end is an error of the tool
   }
   patch = readFileSync(file, "utf8");
+  chain = JSON.parse(execFileSync("python3", ["-c", CHAIN], { cwd: TOOL, maxBuffer: 1e8 }));
   server = createServer((request, response) => {
     const path = join(SITE, new URL(request.url, "http://localhost").pathname.replace(/\/$/, "/index.html"));
     try {
@@ -96,6 +104,12 @@ async function visit(address = "", options = {}) {
   await context.route("https://raw.githubusercontent.com/**", (route) => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname).split("/").slice(4).join("/");
     return route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: git("show", `HEAD:${path}`) });
+  });
+  await context.route("https://entrypoint-finney.opentensor.ai/**", (route) => {
+    if (options.noChain) return route.abort();
+    const { method, params } = route.request().postDataJSON();
+    const result = method === "state_queryStorageAt" ? [{ changes: params[0].map((key) => [key, chain.stored[key] ?? null]) }] : chain[method];
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { result } });
   });
   await context.route("https://example.com/", (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: "" }));
   await page.goto(home + address);
@@ -187,7 +201,6 @@ test("a check can be stopped, and the next one works", async () => {
   await heading(page, EXAMPLE);
   await page.locator("#repository").fill("https://github.com/a/subnet/tree/main");
   await page.keyboard.press("Enter");
-  await page.locator("#step", { hasText: "Python" }).waitFor();
   await page.getByRole("button", { name: "Stop" }).click();
   assert.equal(await page.locator("#status").isVisible(), false);
   assert.ok(page.url().endsWith("?repo=https://github.com/a/subnet/tree/main"));
@@ -223,6 +236,38 @@ test("the map plays the change once, unless the reader was faster", async () => 
   await second.getByLabel("As it is").dispatchEvent("change");
   await second.waitForTimeout(1500);
   assert.equal(await second.locator(".map").getAttribute("data-state"), "before");
+});
+
+test("a subnet's number alone finds its code and holds it against the chain", async () => {
+  const { page, errors } = await visit("?netuid=7");
+  await heading(page, "a/subnet");
+  const board = page.locator(".board");
+  assert.equal(await board.locator("h3").innerText(), "Subnet 7, (b)Seven(/b): its code and the chain");
+  assert.match(await board.locator(".call").innerText(), /^NO-GO: something here stops the launch/);
+  assert.match(await board.innerText(), /asks for weights with version key 5 or higher/);
+  assert.ok((await board.boundingBox()).y < (await page.locator(".verdict").boundingBox()).y, "it stands first");
+  await board.getByText("What the chain says").click();
+  assert.match(await board.locator("dl").innerText(), /Version key of weights\s+5 or higher/);
+  assert.deepEqual(errors, []);
+});
+
+test("the number is optional, stays in the address, and the check goes on without the chain", async () => {
+  const { page } = await visit("?repo=a/subnet&netuid=7", { noChain: true });
+  await heading(page, "a/subnet");
+  assert.match(await page.locator(".board").innerText(), /The chain could not be reached: nothing about it was checked/);
+  await page.locator("#netuid").fill("");
+  await page.getByRole("button", { name: "Check repository" }).click();
+  await page.locator(".board").waitFor({ state: "detached" });
+  await heading(page, "a/subnet");
+  assert.equal(new URL(page.url()).search, "?repo=a/subnet");
+  await page.locator("#repository").fill("");
+  for (const [typed, said] of [["9x", /number, such as 13/], ["7", /could not be reached/], ["", /owner\/name/]]) {
+    await page.locator("#netuid").fill(typed);
+    await page.getByRole("button", { name: "Check repository" }).click();
+    await page.locator("#problem").filter({ hasText: said }).waitFor({ timeout: 60_000 });
+  }
+  const { page: other } = await visit("?netuid=8");
+  await other.locator("#problem").filter({ hasText: "There is no subnet 8 on the main network." }).waitFor({ timeout: 60_000 });
 });
 
 test("no other address can be reached from the page, and it fits a phone", async () => {

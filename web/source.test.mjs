@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { address, command, folder, github, isRead, Problem } from "./source.js";
+import { address, command, folder, github, isRead, Problem, subnet } from "./source.js";
 
 const RULES = {
   folders: ["node_modules", ".git", "dist"],
@@ -70,6 +70,12 @@ test("an address can name a branch, a commit or a pull request", () => {
 test("what is no address of GitHub is refused with the right form", () => {
   for (const text of ["", "subnet", "some/subnet/neurons", "https://gitlab.com/some/subnet", "some subnet", "a/..", "/x"])
     assert.throws(() => address(text), says(/owner\/name/), text);
+});
+
+test("a subnet's number can be written in every way, or left out", () => {
+  for (const typed of ["13", " 13 ", "SN13", "sn 13", "#13", "subnet 13"]) assert.equal(subnet(typed), 13);
+  assert.equal(subnet(" "), undefined);
+  for (const typed of ["x", "13a", "-1", "1.5", "65536", "sn"]) assert.throws(() => subnet(typed), says(/subnet's number/));
 });
 
 test("the files that the tool reads", () => {

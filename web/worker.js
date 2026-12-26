@@ -12,17 +12,31 @@ async function start() {
   return { py, job: py.pyimport("job") };
 }
 
-/** One check. The page hears `step` before each step, then `answer`, `refused` (with the reason) or `failed`. */
-onmessage = async ({ data: { name, files, time, zip } }) => {
+/** Ask the chain: Python waits for the answer, and in a worker nothing else has to. */
+function send(address, body) {
+  const request = new XMLHttpRequest();
+  request.open("POST", address, false);
+  request.timeout = 20_000;
+  request.setRequestHeader("Content-Type", "application/json");
+  request.send(body);
+  return request.responseText;
+}
+
+/** What the chain says about the subnet `netuid`, or one check, against `chain` if it is there. The page hears `step` before each step, then `answer`, `refused` (with the reason) or `failed`. */
+onmessage = async ({ data: { netuid, name, files, time, zip, chain, address } }) => {
   postMessage({ step: "python" });
   try {
     const { py, job } = await python;
+    if (netuid !== undefined) {
+      postMessage({ step: "chain" });
+      return postMessage({ answer: job.subnet(netuid, send) });
+    }
     py.runPython('import shutil; shutil.rmtree("/work", ignore_errors=True)');
     let folder = `/work/${name.split("/").at(-1)}`; // the tool knows a repository by the name of its folder
     py.FS.mkdirTree(folder);
     if (zip) folder = String(job.unzip(py.toPy(zip), folder));
     else for (const file of files) write(py.FS, `${folder}/${file.path}`, file, time);
-    postMessage({ answer: job.answer(folder, (step) => postMessage({ step })) });
+    postMessage({ answer: job.answer(folder, (step) => postMessage({ step }), chain, address) });
   } catch (error) {
     const why = String(error.message || error).trimEnd().split("\n").at(-1); // the last line of a traceback
     postMessage(why.startsWith("job.Refused: ") ? { refused: why.slice(13) } : { failed: why });

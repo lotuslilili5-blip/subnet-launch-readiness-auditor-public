@@ -21,6 +21,7 @@ from auditor.migrate.adapter import CORE
 from auditor.migrate.apply import apply_repo
 from auditor.migrate.deps import V10, V11
 from auditor.model import AuditError
+from tests.fake_chain import Chain
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples" / "v10-subnet"
@@ -494,6 +495,23 @@ class ToolTests(unittest.TestCase):
         with mock.patch("auditor.tools.cloned_repo", side_effect=AuditError("Git clone failed")):
             self.assertIn("Git clone failed", self.talk.refused("scan_migration", path=address))
 
+    def test_the_launch_board(self) -> None:
+        folder = str(ROOT / "examples" / "fixtures" / "complete")
+        chain = Chain(7, repository="https://github.com/owner/repo", version_key=5)
+        with mock.patch("auditor.tools.node", return_value=chain) as node:
+            said = self.talk.call("check_launch", netuid=7, path=folder, network="test")
+            node.assert_called_once_with("test")
+            self.assertIn("# Subnet 7 (Reverse): LOOK FIRST", said)
+            self.assertIn("5 or higher", said)
+            with mock.patch("auditor.tools.cloned_repo") as clone:
+                clone.return_value.__enter__.return_value = Path(folder)
+                clone.return_value.__exit__.return_value = None
+                self.assertIn("https://github.com/owner/repo", self.talk.call("check_launch", netuid=7))
+                clone.assert_called_once_with("https://github.com/owner/repo")
+            self.assertIn("no subnet 8", self.talk.refused("check_launch", netuid=8))
+        self.assertIn("`netuid` must be at most 65535", self.talk.refused("check_launch", netuid=65536))
+        self.assertIn("network must be one of", self.talk.refused("check_launch", netuid=1, network="x"))
+
     def test_a_path_that_is_not_there(self) -> None:
         for name in (
             "scan_migration",
@@ -538,6 +556,10 @@ class ToolTests(unittest.TestCase):
         ]
         fixtures = ROOT / "examples" / "fixtures"
         said += [self.talk.call("audit_launch_readiness", path=str(folder)) for folder in fixtures.iterdir()]
+        with mock.patch("auditor.tools.node", return_value=Chain(7, version_key=5)):
+            said += [
+                self.talk.call("check_launch", netuid=7, path=str(one)) for one in (DEMO, *fixtures.iterdir())
+            ]
         command = r"--(?:json|diff|write|force|adapter|scaffold|baseline|keep-pins|out|archived|[a-z-]*entrypoint)\b"
         command += r"|-m auditor|subnet-auditor|\bmigrate (?:scan|apply|verify|tasks)\b|\bexits? \d"
         self.assertEqual(

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Code and chain together.** `subnet-auditor --netuid 13` holds a subnet's code against its live settings and says GO, LOOK
+FIRST or NO-GO: above all whether the chain will count the weights that its validator sends. Also on the web page, in the
+GitHub Action (`netuid`) and for AI coding tools (`check_launch`). Held against the official local chain it was right in
+16 of 16 cases (`demo-reports/launch-board.md`).
+
 **One pass mark.** The audit passes at 80 wherever it is started. Until version 0.8.0 the command line and the
 server for AI coding tools passed at 70 unless told otherwise, and the GitHub Action, the commit hook and the web page at 80.
 A pipeline that relies on the old mark gets it with `--threshold 70`.

@@ -1,7 +1,7 @@
 # Subnet Launch Readiness Auditor: pitch
 
 Move a bittensor 10 subnet to bittensor 11 and keep the code: one command settles
-most of it, lists the rest, and a check on a chain shows the same answers.
+most of it, lists the rest; a check on a chain shows the same answers.
 
 ## Problem and why now
 
@@ -35,8 +35,10 @@ Teams that want bittensor 11's own API get it step by step: `apply --scaffold` m
 safe rewrites and generates a signing client and a server that checks every signature, `tasks`
 lists the rest for a person or an AI coding tool, and `verify` accepts only changes that add no problem.
 
-The same tool audits launch readiness: 20 static checks and a score with file and
-line for each piece of evidence, tried on 30 public subnet repositories. All of it also runs as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/), a GitHub Action
+**Before a launch**, `subnet-auditor PATH --netuid N` holds the code against the subnet's live
+settings: GO, LOOK FIRST or NO-GO. A validator that sends too low a version key loses its weights,
+and with commit and reveal the chain still answers "success". The board says so beforehand. Behind it stand 20
+static checks with file and line, tried on 30 public repositories. All of it also runs as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/), a GitHub Action
 and a server for AI coding tools.
 
 ## Proof
@@ -46,31 +48,30 @@ and a server for AI coding tools.
   signed messages and a subnet with old and new neurons. None differs
   but for 11 known cases, explained in the report. On the main network 1,242
   questions about one subnet gave the same answers, but for 5 known cases.
+- **The board is right.** On the local chain it foretold in 16 of 16 cases whose weights are
+  counted; 3 of the lost ones had been told "success".
 - **Real code.** On nine public subnet repositories at pinned commits the adapter
   settled 2,233 of 2,293 (97.4%) findings, 528 of 588 without logging calls, and changed 241 lines: imports,
   requirements and the paths that tests patch. The way to bittensor 11's own API
   settled 1,707 of 2,293 (74.4%); 1,705 of the 1,707 are logging calls. Neither
-  added a finding or a file that no longer compiles.
+  added a finding or broke a file.
 - **Their own tests.** Four public subnets' tests ran before and after: 5,586 pass on both,
   12 fail after, all about bittensor 10 itself or its absence.
-- **Beside a migration by hand.** One team changed 90 files for the same step and
-  restructured; the command changes 40 lines in 35 of them and adds the adapter.
 - **Anyone can check it.** A script makes the adapter again from the official
-  bittensor 10.5.0 wheel and shows that nothing else is in it but a list of edits
-  and our own part. CI repeats the chain proof every week with the newest 11.3.
+  bittensor 10.5.0 wheel. CI repeats the chain proof every week with the newest 11.3.
 - **It runs.** The official template's own miner and validator, migrated with one
   command, set the expected weights on a local chain, on bittensor 10 and 11.
-- **More than 1000 unit tests** run on every push, on Linux, macOS and Windows.
+- **More than 1000 unit tests** run on each push on three systems.
 
 ## Who it is for
 
 - Teams that run a bittensor 10 subnet, and teams that start from the official template.
-- Reviewers and validators who want evidence about a subnet's readiness.
+- Reviewers who want evidence about a subnet's readiness.
 
 ## Go-to-market
 
 - **Channels**: Bittensor developers, and subnet teams' repositories,
-  where we open a report or a pull request once the maintainers agree.
+  where we open a pull request once the maintainers agree.
 - **Funnel**: a one-line scan, a dry run on the team's code, `prove` on its
   own subnet, then one small pull request.
 - **Metrics**: repositories scanned, migration pull requests merged, Action installs.
@@ -80,7 +81,7 @@ and a server for AI coding tools.
 - Each SDK release is checked against the adapter by CI; its API index and the
   adapter are generated.
 - MIT licensed, standard library only, nothing to host.
-- We will seek an ecosystem grant to keep it current.
+- We will seek an ecosystem grant.
 
 ## Status and honest limits
 

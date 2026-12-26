@@ -24,8 +24,11 @@ from unittest import mock
 
 from auditor import files
 from auditor.__main__ import main
+from auditor.chain import NETWORKS
+from auditor.launch import launch_board, to_dict
 from auditor.migrate.apply import apply_repo
 from auditor.migrate.deps import find_locks
+from tests.fake_chain import Chain
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -54,6 +57,36 @@ def command(*args: str) -> str:
 def places(shown: dict, *states: str) -> list[dict]:
     return [{"path": file["path"], **place} for file in shown["files"] for place in file["places"]
             if place["state"] in states]
+
+
+class ChainTests(unittest.TestCase):
+    """The board on the page is the command line's."""
+
+    def send(self, chain: Chain):
+        def send(address: str, body: str) -> str:
+            self.assertEqual(address, NETWORKS["finney"])
+            asked = json.loads(body)
+            return json.dumps({"result": chain(asked["method"], asked["params"])})
+        return send
+
+    def test_the_board(self) -> None:
+        folder = ROOT / "examples" / "fixtures" / "complete"
+        chain = Chain(7, repository="https://github.com/Owner/Subnet", version_key=5, nodes=(1, 10005000))
+        told = job.subnet(7, self.send(chain))
+        self.assertEqual(json.loads(told)["named"], "owner/subnet")
+        shown = json.loads(job.answer(folder, lambda step: None, told, "https://github.com/owner/subnet"))["board"]
+        same = to_dict(launch_board(folder, 7, ask=chain, target="https://github.com/owner/subnet", threshold=80))
+        self.assertEqual(shown, json.loads(json.dumps(same)))
+        self.assertIsNone(job.check(folder)["board"])
+
+    def test_what_goes_wrong_is_said(self) -> None:
+        with self.assertRaisesRegex(job.Refused, "There is no subnet 8 on the main network"):
+            job.subnet(8, self.send(Chain(7)))
+        with self.assertRaisesRegex(job.Refused, "^The chain could not be reached"):
+            job.subnet(7, mock.Mock(side_effect=RuntimeError("NetworkError: send")))
+        with self.assertRaisesRegex(job.Refused, "^The node gave no answer that can be read"):
+            job.subnet(7, lambda address, body: "<html>")
+        self.assertEqual(json.loads(job.subnet(7, self.send(Chain(7))))["named"], "")
 
 
 class JobTests(unittest.TestCase):
@@ -184,7 +217,7 @@ class JobTests(unittest.TestCase):
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_the_answer_for_the_page_is_text(self) -> None:
-        self.assertEqual(json.loads(job.answer(DEMO)), job.check(DEMO))
+        self.assertEqual(json.loads(job.answer(DEMO, lambda step: None)), job.check(DEMO))
 
 
 class BuildTests(unittest.TestCase):
@@ -268,7 +301,7 @@ class BuildTests(unittest.TestCase):
         out, folder = self.folder(), self.folder()
         build.page(out, "0" * 40)
         known = json.loads((out / "tool.json").read_text(encoding="utf-8"))["known"]
-        offered = re.findall(r'href="\?repo=https://github.com/([^"]+)/tree/(\w{40})"', (out / "index.html").read_text(encoding="utf-8"))
+        offered = re.findall(r'href="\?repo=https://github.com/([^"]+)/tree/(\w{40})&amp;netuid=\d+"', (out / "index.html").read_text(encoding="utf-8"))
         self.assertEqual({commit: name for name, commit in offered}, known)
         self.assertEqual(len(known), 2)
         (folder / "neurons").mkdir()

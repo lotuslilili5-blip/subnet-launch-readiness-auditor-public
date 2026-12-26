@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from auditor import action
+from tests.fake_chain import Chain, served
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,6 +56,20 @@ class ActionRunTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.outputs()["exit-code"], "0")
         self.assertIn("97.22", self.summary.read_text(encoding="utf-8"))
+
+    def test_a_subnet_s_number_holds_the_code_against_the_chain(self):
+        chain = Chain(7, repository="https://github.com/owner/x")
+        with served(chain) as address:
+            code, _ = self.run_action(path="examples/fixtures/complete", netuid="7", network=address)
+            self.assertEqual(code, 0)
+            self.assertIn("# Subnet 7 (Reverse): LOOK FIRST", self.summary.read_text(encoding="utf-8"))
+            self.assertEqual(self.outputs()["exit-code"], "0")
+            code, _ = self.run_action(path="examples/fixtures/complete", netuid="8", network=address)
+            self.assertEqual(code, 2)
+        for wrong in ({"netuid": "seven"}, {"netuid": "-1"}, {"netuid": "7", "command": "migrate-scan"}):
+            code, said = self.run_action(path="examples/fixtures/complete", **wrong)
+            self.assertEqual(code, 3)
+            self.assertIn("netuid", said)
 
     def test_below_threshold_fails_the_step(self):
         code, _ = self.run_action(path="examples/fixtures/below")

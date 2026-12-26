@@ -62,10 +62,11 @@ is", or "Is this call right for bittensor 11?".
 | `verify_migration` | what still breaks, and what the migration itself added |
 | `list_migration_tasks` | the work left for the API of 11, in order, with each target's signature |
 | `audit_launch_readiness` | the 20 checks of the [launch audit](audit.md) |
+| `check_launch` | GO, LOOK FIRST or NO-GO for a subnet number: [the code against the live chain](audit.md#code-and-chain-together) |
 
 `migrate rehearse`, which runs a repository's tests, is not among them: start it yourself.
 
-The server runs on your computer and uses the network only to clone a GitHub URL that it is given.
+The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, to ask a public node of the chain.
 Its answers quote lines of your code, and your coding tool passes them to its model.
 
 ## GitHub Action
@@ -89,6 +90,8 @@ jobs:
 | `command` | `audit` | `audit` (the readiness gate), `migrate-scan` or `migrate-tasks` |
 | `path` | `.` | the directory to check, relative to the workspace |
 | `threshold` | `80` | `audit` only: the score the gate needs, 0 to 100 |
+| `netuid` | none | `audit` only: the subnet's number; the report is then [the board](audit.md#code-and-chain-together) that holds the code against its live settings |
+| `network` | `finney` | with `netuid`: `finney`, `test`, or the address of a node |
 | `fail` | `true` | `false` reports without failing the step; a tool or input error (exit 3) fails it either way |
 | `report` | a new folder in the runner's temp directory | where to write the Markdown report, relative to the workspace |
 | `python-version` | `3.12` | the Python the action runs with, from `actions/setup-python`; your job's `python3` stays as it was. Empty uses the runner's `python3` (3.11+) |

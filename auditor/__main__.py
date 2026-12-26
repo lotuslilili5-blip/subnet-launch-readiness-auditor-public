@@ -23,6 +23,31 @@ def _escaped(error: UnicodeError) -> tuple[str, int]:
     return json.dumps(error.object[error.start:error.end])[1:-1], error.end
 
 
+def _board(a: argparse.Namespace) -> int:
+    from auditor import launch
+    from auditor.chain import node, read_subnet
+    if a.lines:
+        raise AuditError("--lines lists the audit's places: use it without --netuid")
+    subnet = read_subnet(node(a.network), a.netuid, a.network)
+    path = a.path if a.path is not None else launch.repository_of(subnet)
+    options = {"threshold": a.threshold, "archived": a.archived, "entrypoint": a.entrypoint,
+               "miner_entrypoint": a.miner_entrypoint, "validator_entrypoint": a.validator_entrypoint}
+    folder = ""
+    if is_url(path):
+        with cloned_repo(path) as dest:
+            board = launch.join(dest, subnet, target=path, **options)
+    else:
+        board = launch.join(path, subnet, **options)
+        folder = in_repository(Path(path))
+    text = (launch.to_json if a.json else launch.to_markdown)(board)
+    if a.output:
+        Path(a.output).write_text(text, encoding="utf-8")
+    if a.sarif:
+        Path(a.sarif).write_text(audit_to_sarif(board.audit, folder), encoding="utf-8")
+    print(text, end="" if text.endswith("\n") else "\n")
+    return board.exit_code
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else list(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -39,13 +64,20 @@ def main(argv: list[str] | None = None) -> int:
                 description="Subnet launch readiness auditor (static; offline for local paths).",
                 epilog=f"bittensor 10 to 11 migration: {started_as()} migrate --help")
     p.add_argument("--version", action="version", version=f"{INSTALLED} {__version__}")
-    p.add_argument("path", help="local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)")
+    p.add_argument("path", nargs="?",
+                   help="local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir); "
+                        "with --netuid it can be left out: then it is the repository that the chain names")
     form = p.add_mutually_exclusive_group()
     form.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     form.add_argument("--lines", action="store_true",
                       help="one line for each place of a check that did not pass, as linters print them")
     p.add_argument("--threshold", type=float, default=PASS_MARK,
                    help=f"minimum percent (default {PASS_MARK:g})")
+    p.add_argument("--netuid", type=int, metavar="N",
+                   help="hold the code against the live settings of subnet N: GO, LOOK FIRST or NO-GO (reads the "
+                        "chain, needs no keys, sends nothing)")
+    p.add_argument("--network", default="finney", metavar="NAME",
+                   help="with --netuid: finney, test, local, or the address of a node (default finney)")
     p.add_argument("--archived", action="store_true",
                    help="caller-supplied metadata: repository is archived on its host; "
                         "adds a maintenance-risk banner (offline audit cannot detect this)")
@@ -68,6 +100,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         a = p.parse_args(args)
         folder = ""
+        if a.netuid is not None:
+            return _board(a)
+        if a.path is None:
+            raise AuditError("a repository is missing: give its path or address, or --netuid N")
         if is_url(a.path):
             with cloned_repo(a.path) as dest:
                 report = run_audit(dest, a.threshold, archived=a.archived, entrypoint=a.entrypoint,

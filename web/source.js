@@ -33,6 +33,14 @@ export function address(text) {
   return { owner, name, ref };
 }
 
+/** The subnet's number that was typed, or undefined where none was. */
+export function subnet(text) {
+  const typed = text.trim().replace(/^(?:sn|subnet)?\s*#?\s*/i, "");
+  if (!text.trim()) return undefined;
+  if (!/^\d{1,5}$/.test(typed) || Number(typed) > 65535) throw new Problem("Write the subnet's number, such as 13.");
+  return Number(typed);
+}
+
 /** Whether the tool reads this file; `rules` are the tool's own lists, written beside this page by build.py. */
 export function isRead(path, rules) {
   const folders = path.split("/");
@@ -135,6 +143,7 @@ export async function github({ owner, name, ref }, rules, options = {}) {
     sha,
     time,
     lines: `${where}/blob/${sha}/`,
+    address: where,
   };
 }
 

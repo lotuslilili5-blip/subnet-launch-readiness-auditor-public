@@ -40,6 +40,40 @@ Only plain `https://github.com/<owner>/<repo>` URLs are accepted; URLs with
 embedded credentials, other schemes or other hosts are refused. A target
 directory named `migrate` is still audited by `subnet-auditor migrate`.
 
+### Code and chain together
+
+```bash
+subnet-auditor path/to/subnet --netuid 13       # the code against the live settings of subnet 13
+subnet-auditor --netuid 13                      # the same for the repository that the chain names
+subnet-auditor path/to/subnet --netuid 13 --network test --json
+```
+
+With `--netuid` the report is a board: GO, LOOK FIRST or NO-GO, with what stops the launch first. It reads the
+subnet's settings from a public node, all at one finalized block, and holds the code against them. It needs no keys
+and no bittensor, and sends nothing to the chain but questions.
+
+| Point | What is held against what |
+|---|---|
+| version key | the key that each call in the code sends with its weights, against the one that the subnet asks for. With a lower key the chain drops the weights, and on a subnet that takes them by commit and reveal **nobody is told**: the commit succeeds. Where the code leaves the key out, bittensor 10 sends its own version and bittensor 11 sends 0, so changing the package alone can silence a validator |
+| mechanisms | the mechanisms that the code sets weights for, against those that the subnet has |
+| start | whether the subnet is started and its emission switched on |
+| registration | whether it is open, the price, the places that are taken, how long a new neuron is safe |
+| repository | the one that the chain names, against the one that is checked |
+| audit | a hard fail of the 20 checks below stops the launch; a low score is something to look at |
+| package | the places that bittensor 11 breaks, and how many neurons of this subnet were served with bittensor 10 or older |
+
+The key is worked out from constants, version texts, settings with a default, and arguments that are followed to their
+callers. What cannot be worked out is said to be unknown and is never shown as passed. The board reads what
+validators *would* send; it does not look at whether today's validators are right.
+
+**Is the board right?** On the official local chain it said 16 times of 16 beforehand whose weights would be counted;
+in 3 of them the validator had been told "success" and its weights were lost
+([report](../demo-reports/launch-board.md)). Its own reader gives the same values as bittensor 11.3.16 for every
+subnet of the main network at one block ([data](../demo-reports/board-check.json)). Both run again every week.
+
+**Its exit codes.** `2` for NO-GO, `1` where only the audit's score is below the threshold, `0` otherwise. A chain
+that does not answer is an error, `3`, without a verdict.
+
 **Exit codes.** `0` gate passed. `1` below the threshold. `2` a hard fail:
 hardcoded key material outside tests, fixtures and documentation, or no evidence
 of a miner or validator entrypoint and no sign of one that this tool cannot read

@@ -60,7 +60,15 @@ async def migrate(command: list[str], folder: Path, mode: str) -> str:
         await ask(
             "apply_migration", {"path": "."}, "uncommitted", wrong=True
         )  # git could not undo this one alone
-        unused = offered - {tool for tool, _, _ in WAY} - {"lookup_bittensor_name", "check_bittensor_code"}
+        nowhere = {"netuid": 1, "path": ".", "network": "http://127.0.0.1:1"}
+        await ask(
+            "check_launch", nowhere, "the chain cannot be reached", wrong=True
+        )  # no part of this is online
+        unused = (
+            offered
+            - {tool for tool, _, _ in WAY}
+            - {"lookup_bittensor_name", "check_bittensor_code", "check_launch"}
+        )
         if unused:
             raise SystemExit(f"not tried: {', '.join(sorted(unused))}")
         return client.protocol_version

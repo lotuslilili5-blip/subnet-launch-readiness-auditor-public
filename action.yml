@@ -16,6 +16,14 @@ inputs:
     description: "audit only: the score the gate needs (0-100)"
     required: false
     default: "80"
+  netuid:
+    description: "audit only: the subnet's number; its live settings on the chain are then held against the code"
+    required: false
+    default: ""
+  network:
+    description: "with netuid: finney, test, or the address of a node"
+    required: false
+    default: "finney"
   fail:
     description: "false: report only; the step then fails only on a tool or input error"
     required: false
@@ -56,6 +64,8 @@ runs:
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_NETUID: ${{ inputs.netuid }}
+        INPUT_NETWORK: ${{ inputs.network }}
         INPUT_FAIL: ${{ inputs.fail }}
         INPUT_REPORT: ${{ inputs.report }}
         SLRA_PYTHON: ${{ steps.setup.outputs.python-path }}
