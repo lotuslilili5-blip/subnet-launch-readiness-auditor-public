@@ -210,7 +210,7 @@ def _weights(subnet: Subnet, sent: tuple[Sent, ...]) -> list[Point]:
         ]
     points, good = [], []
     for one in sent:
-        if one.kind == CHAIN or (one.key is not None and one.key >= asked and not one.settings):
+        if one.kind == CHAIN or (one.key is not None and one.key >= asked):
             good.append(one)
         else:
             points.append(_key_point(subnet, one))
@@ -218,6 +218,8 @@ def _weights(subnet: Subnet, sent: tuple[Sent, ...]) -> list[Point]:
         return points
     one = good[0]
     said = "asks the chain for the key" if one.kind == CHAIN else f"sends {one.key:,}{_whose(one)}"
+    if one.settings:
+        said += f", unless the setting {', '.join(one.settings)} changes it"
     points.append(
         Point(
             "version-key",
@@ -260,13 +262,12 @@ def _key_point(subnet: Subnet, one: Sent) -> Point:
         )
     if one.settings:
         names = ", ".join(one.settings)
-        low = one.key < asked
         return Point(
             "version-key",
             LOOK,
             f"Check the setting {names}",
             f"It decides the validator's version key. Without it the code sends {one.key:,}, and the subnet asks "
-            f"for {asked:,} or higher. {_what_happens(subnet) if low else ''}".rstrip(),
+            f"for {asked:,} or higher. {_what_happens(subnet)}",
             one.path,
             one.line,
         )

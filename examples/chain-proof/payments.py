@@ -149,6 +149,20 @@ class Payer(Writer):
         await self.write(what, call, *(("System.Account", one) for one in people), *rows, blocks=blocks)
 
 
+def soon_or_late(answer: dict) -> dict:
+    """bittensor 10 looks at the balance right after sending, when the block may be there or not.
+
+    So the balance before the payment and the one that it left on the chain are both right, and no other.
+    """
+    amounts, there = answer.get("data"), answer.get("on the chain")
+    if not isinstance(amounts, dict) or not amounts.get("balance_after") or not there:
+        return answer
+    right = (amounts["balance_before"]["Balance"], there[0]["data"]["free"])
+    if amounts["balance_after"]["Balance"] not in right:
+        return answer
+    return {**answer, "data": {**amounts, "balance_after": "before or after the payment"}}
+
+
 async def transfers(w: Payer) -> None:
     s, tao, rao = w.subtensor, w.names.Balance.from_tao, w.names.Balance.from_rao
     payer, saver, closer = w.purse("payer"), w.purse("saver"), w.purse("closer")
@@ -162,6 +176,8 @@ async def transfers(w: Payer) -> None:
         mine = wallet.coldkeypub.ss58_address
         call = lambda: s.transfer(wallet, to, amount, **options)  # noqa: E731
         await w.pay(what, call, mine, look or to, blocks=blocks)
+        if options.get("wait_for_inclusion") is False:
+            w.answers[what] = soon_or_late(w.answers[what])
 
     async def most(wallet, to: str, **options):
         """What bittensor 10 takes for the most that this account can send."""

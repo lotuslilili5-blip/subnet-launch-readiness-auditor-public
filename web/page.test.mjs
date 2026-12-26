@@ -182,7 +182,7 @@ test("what goes wrong is said, with something to do about it", async () => {
   await said("GitHub has no public repository a/nothing. Check the name; if it is private, open its folder.");
   const check = async (text) => {
     await page.locator("#repository").fill(text);
-    await page.getByRole("button", { name: "Check repository" }).click();
+    await page.getByRole("button", { name: "Check subnet" }).click();
   };
   await check("not a repository");
   await said("Write the repository as owner/name, or paste its address from GitHub.");
@@ -194,6 +194,22 @@ test("what goes wrong is said, with something to do about it", async () => {
   await said("GitHub could not be reached. Check your connection, then try again.");
   assert.equal(await page.locator("#status").isVisible(), false);
   assert.deepEqual(errors, []);
+});
+
+test("an error that bittensor 11 gave is explained, and somebody's text stays text", async () => {
+  const { page, asked, errors } = await visit();
+  const box = page.locator("#error");
+  await box.fill("Traceback (most recent call last):\n  File 'a.py', line 3\nAttributeError: 'Subtensor' object has no attribute 'get_current_block'");
+  await page.getByRole("button", { name: "Explain it" }).click();
+  await page.locator("#answer li").first().waitFor({ timeout: 60_000 });
+  assert.equal(await page.locator("#answer p").innerText(), "bittensor.Subtensor.get_current_block");
+  assert.match(await page.locator("#answer").innerText(), /Subtensor\.block/);
+  await box.fill(`ValueError: ${HOSTILE}`);
+  await page.getByRole("button", { name: "Explain it" }).click();
+  await page.getByText("This error is not about a name of bittensor").waitFor();
+  assert.ok((await page.locator("#answer").innerText()).includes(HOSTILE));
+  assert.equal(await page.locator("#answer img").count(), 0);
+  assert.deepEqual([asked, errors], [[], []]);
 });
 
 test("a check can be stopped, and the next one works", async () => {
@@ -256,14 +272,20 @@ test("the number is optional, stays in the address, and the check goes on withou
   await heading(page, "a/subnet");
   assert.match(await page.locator(".board").innerText(), /The chain could not be reached: nothing about it was checked/);
   await page.locator("#netuid").fill("");
-  await page.getByRole("button", { name: "Check repository" }).click();
+  await page.getByRole("button", { name: "Check subnet" }).click();
   await page.locator(".board").waitFor({ state: "detached" });
   await heading(page, "a/subnet");
   assert.equal(new URL(page.url()).search, "?repo=a/subnet");
   await page.locator("#repository").fill("");
+  await page.locator("#netuid").fill("https://github.com/a/subnet"); // the address in the first field is understood
+  await page.getByRole("button", { name: "Check subnet" }).click();
+  await page.waitForFunction(() => document.getElementById("repository").value === "https://github.com/a/subnet");
+  assert.equal(await page.locator("#netuid").inputValue(), "");
+  await heading(page, "a/subnet");
+  await page.locator("#repository").fill("");
   for (const [typed, said] of [["9x", /number, such as 13/], ["7", /could not be reached/], ["", /owner\/name/]]) {
     await page.locator("#netuid").fill(typed);
-    await page.getByRole("button", { name: "Check repository" }).click();
+    await page.getByRole("button", { name: "Check subnet" }).click();
     await page.locator("#problem").filter({ hasText: said }).waitFor({ timeout: 60_000 });
   }
   const { page: other } = await visit("?netuid=8");

@@ -541,6 +541,12 @@ def _adoption_lines(result: ApplyResult, *, limit: int) -> list[str]:
             size = copy.text.count("\n")
             lines.append(f"- {_code(copy.path)}: {what}, {size:,} lines, SHA-256 `{adapter.sha256(copy.name)}`")
         lines += ["", "An image or a package that lists its files one by one has to list these too.", ""]
+    elif adoption.homes and all(home.evidence == "package" for home in adoption.homes.values()):
+        lines += [
+            f"The code takes bittensor 10's names from the package {_code(adapter.PACKAGE)}, which one requirement line "
+            "installs from this tool's public repository at a fixed commit. No file is added here.",
+            "",
+        ]
     elif adoption.after.adapter is None:
         unused = "Not needed: no file here uses a name of bittensor that it has."
         lines += ["No file takes it." if adoption.left else unused, ""]

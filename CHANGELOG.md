@@ -1,11 +1,28 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 **Code and chain together.** `subnet-auditor --netuid 13` holds a subnet's code against its live settings and says GO, LOOK
 FIRST or NO-GO: above all whether the chain will count the weights that its validator sends. Also on the web page, in the
 GitHub Action (`netuid`) and for AI coding tools (`check_launch`). Held against the official local chain it was right in
 16 of 16 cases (`demo-reports/launch-board.md`).
+
+**Every subnet, in totals.** `demo-reports/census.md`: the scan and the migration on every public repository that a
+subnet of the main network names on the chain, without names. `examples/census/census.py` repeats it.
+
+**Would the checks notice?** `examples/planted-mistakes/run.py` plants small mistakes in the adapter, one at a time, and
+runs the published checks on each (`demo-reports/planted-mistakes.md`). After the first 200
+the chain proof asks many more questions, and a second 200, drawn anew, went through all of it again. The chain proof also
+compares what servers log, and no longer fails by chance in two places.
+
+**Two mistakes of the adapter, found by the new questions and fixed**
+
+- `Keyfile.remove_password_from_env()` left the password in the environment of the process and said it had not been
+  there. bittensor 11's own method does not find what bittensor 11 has saved; the adapter now takes it out itself.
+- A wallet kept the first key it had read. bittensor 10 reads the file at each use until the key is unlocked or set, so a
+  hotkey file that is replaced while a program runs is used at once; with the adapter it is so again.
+
+**An early warning.** Every day the chain proof runs with the newest bittensor 11.3 on the newest builds of the chain.
 
 **One pass mark.** The audit passes at 80 wherever it is started. Until version 0.8.0 the command line and the
 server for AI coding tools passed at 70 unless told otherwise, and the GitHub Action, the commit hook and the web page at 80.
@@ -28,6 +45,25 @@ A pipeline that relies on the old mark gets it with `--threshold 70`.
 - Packages that are installed from git are named as not read, and `verify` says so beside its result.
 - `UnstakeAll` and `UnstakeAllAlpha` get a note: they sell on every subnet, without a price limit.
 - `set_reveal_commitment` names its nearest successor in bittensor 11.
+
+**It knows a repository that moved already.** A run over every public subnet repository that the chain names
+(`demo-reports/census.md`) showed where the scan was wrong. No longer findings, in code that asks for bittensor 11:
+
+- names that the repository itself puts into the bittensor module, and members that its own classes have;
+- an import that has a way out, `try` one release and `except ImportError` take the other;
+- a pin on an earlier 11.x with nothing else left: a note, and the exit code is 0;
+- a client in a file that takes only a helper from the package, once the files that make the client have the adapter.
+
+The launch board follows a version key through settings, defaults, small functions and lists, and no longer ends with an error
+on a document that says `python -m ...`.
+
+**One requirement line in place of 11,010 lines.** `migrate apply --adapter --package` takes the adapter from an installed
+package, at a fixed commit of this repository, and adds no file to yours.
+
+**A page for AI coding tools** to copy into a repository: `docs/bittensor-11-for-ai-tools.md`.
+
+**An error message is enough to ask.** `migrate lookup "AttributeError: 'Subtensor' object has no attribute ..."`, or a whole
+traceback, says what the name is in both releases and what takes its place. Also on the web page and for AI coding tools.
 
 **On the web page**, the list of places fits a phone.
 

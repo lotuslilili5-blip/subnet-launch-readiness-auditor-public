@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from ..files import Repo, posix
+from .adapted import ADAPTER
 from .deps import Services, pin_file_kind, read_pins, requirement_spec
 from .edits import Edit, Source, apply_edits
 from .notes import RANGES, UNDECLARED, V10_ONLY_PACKAGES, local_names
@@ -24,6 +25,7 @@ from .rewrite import NOT_UTF8, PIN_CONTINUED, PIN_FORMAT, Change, made_by_a_tool
 from .scan import SourceScan, _in_tests
 
 UNREADABLE = "it does not read back as intended"
+HATCH = "hatchling takes the address of a package only with `[tool.hatch.metadata]` `allow-direct-references = true`"
 
 _INCLUDES = re.compile(r"^\s*(?:-r|--requirement)[\s=]+([^\s#]+)", re.M)
 _ASIDE = re.compile(r"(?:^|[-_.])(?:dev|develop|development|tests?|testing|lint|docs?|ci)(?:[-_.]|$)", re.I)
@@ -51,6 +53,8 @@ class Need:
 
     @property
     def why(self) -> str:
+        if self.module == ADAPTER:
+            return f"{self.path}:{self.line} takes bittensor 10's names from it"
         return f"{self.path}:{self.line} needs {self.module}, which bittensor 10 installed and 11.3 does not"
 
 
@@ -154,6 +158,19 @@ def add_requirements(
     text, lines = added
     changes = [Change(UNDECLARED, line, "", need.requirement, need.why) for line in lines for need in wanted]
     return source.to_bytes(text), tuple(changes)
+
+
+def direct_reference_refused(path: str, data: bytes, wanted: Iterable[Need]) -> bool:
+    """Whether the build tool of a pyproject.toml refuses the address of a package among its dependencies."""
+    if pin_file_kind(PurePosixPath(path)) != "pyproject" or all(" @ " not in need.requirement for need in wanted):
+        return False
+    try:
+        told = tomllib.loads(data.decode("utf-8-sig"))
+        backend = told.get("build-system", {}).get("build-backend", "")
+        allowed = told.get("tool", {}).get("hatch", {}).get("metadata", {}).get("allow-direct-references")
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError):
+        return False
+    return str(backend).startswith("hatchling") and allowed is not True
 
 
 def _to_requirements(path: str, source: Source, wanted: Sequence[Need]) -> tuple[str, list[int]] | str:

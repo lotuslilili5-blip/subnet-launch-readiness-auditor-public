@@ -20,7 +20,7 @@ temporary folder and deleted afterwards.
 | [`verify`](#verify) | checks the migrated code against the code before | nothing |
 | [`prove`](#prove) | asks a chain the same questions with both SDKs and compares the answers | a cache of the two SDKs |
 | [`rehearse`](#rehearse) | **runs your tests** on both versions, on copies, and compares them | with `--keep DIR` |
-| [`lookup`](#lookup) | says what a name is in 10 and in 11, and what took its place | nothing |
+| [`lookup`](#lookup) | says what a name, or the name in an error message, is in 10 and in 11 | nothing |
 
 Exit codes: `0` nothing to migrate or nothing left, `1` work found or left
 (`prove`: a difference, or something that was not compared; `rehearse`: a test that passes no more, or nothing shown;
@@ -139,7 +139,7 @@ subnet-auditor migrate apply path/to/subnet --adapter            # dry run: prin
 subnet-auditor migrate apply path/to/subnet --adapter --write    # needs a clean git work tree
 ```
 
-The adapter is `bittensor_v10.py` (11,010 lines) and, for code that uses Axon, Dendrite or
+The adapter is `bittensor_v10.py` (11,029 lines) and, for code that uses Axon, Dendrite or
 Synapse, `bittensor_v10_net.py` (1,812 lines). It carries bittensor 10.5.0's names,
 arguments and results over to bittensor 11.3: `Subtensor` and `AsyncSubtensor`,
 `Metagraph`, `Wallet` and `Keypair`, `Balance`, `Config`, `logging`, the weight helpers,
@@ -178,6 +178,24 @@ hands its client to a file written for 11, hand over `client.v11`.
 **The pin last, or not at all.** The pin moves to `bittensor>=11.3.16,<11.4` once nothing else
 is left. With `--keep-pins` no dependency file changes: the adapter runs on bittensor 10
 as well, so the code can be deployed first and the version changed later.
+
+**One line in place of a copy.** `--package` adds no file. The code imports `bittensor_v10` as an installed package,
+and one requirement line installs it, from the public repository of this tool at a fixed commit, over https:
+
+```bash
+subnet-auditor migrate apply path/to/subnet --adapter --package --write
+```
+
+```text
+bittensor-v10-adapter @ https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/archive/COMMIT.zip#subdirectory=auditor/migrate/adapter
+```
+
+They are the same two files; `python3 tools/check_package.py` installs the line and compares them. The package asks for
+bittensor 11.3, so unlike a copy it does not run on bittensor 10, and `--keep-pins` does not go with it. While places are
+left for you, the line is held back with the pin, and the report names it: the code finds no adapter until you add both.
+Where hatchling builds the project, it takes such a line only with `allow-direct-references = true`; without that the
+report leaves the line to you. PyPI takes no project with such a line, so keep the copy for a package that you publish there.
+`scan` and `verify` say so when the line names another commit than the one this version was tested with.
 
 **Writing.** `--write` works only in a git work tree with nothing uncommitted under the
 target, on files that git tracks, and refuses new files that git would ignore; `--force`
@@ -240,6 +258,8 @@ without a chain. Everything else that was compared is the same; what was compare
   `Ethereum.BlockHash` cannot be read by its key.
 - **`get_ema_tao_inflow`** returns `None` where the chain has no value; bittensor 10.5.0's
   blocking client fails there.
+- **New wallets** always have sr25519 keys: `coldkey_crypto_type` and `hotkey_crypto_type` are refused. `Wallet.debug_string`
+  is not there.
 - **`Tensor`** works without torch, and the metagraph is made of numpy arrays only.
 
 ### How the adapter is made
@@ -521,6 +541,13 @@ subnet-auditor migrate lookup "subtensor.get_current_block()" "from bittensor.ut
 For each name, written as code writes it, `lookup` says whether 10.5.0 and 11.3.16 have it, with its arguments, what took the
 place of one that is gone, and whether the adapter has it. It reads the two indexes that `scan` uses, so it works offline. For a name
 that neither release has, it offers similar ones.
+
+An error message will do as well, or a whole traceback: `lookup` finds the name that it is about.
+
+```bash
+subnet-auditor migrate lookup "AttributeError: 'Subtensor' object has no attribute 'get_current_block'"
+python validator.py 2>&1 | tail -n 40 > error.txt; subnet-auditor migrate lookup "$(cat error.txt)"
+```
 
 ## How it was tested
 

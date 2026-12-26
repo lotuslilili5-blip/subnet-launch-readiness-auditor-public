@@ -22,11 +22,12 @@ function send(address, body) {
   return request.responseText;
 }
 
-/** What the chain says about the subnet `netuid`, or one check, against `chain` if it is there. The page hears `step` before each step, then `answer`, `refused` (with the reason) or `failed`. */
-onmessage = async ({ data: { netuid, name, files, time, zip, chain, address } }) => {
+/** What the chain says about the subnet `netuid`, what an `error` is about, or one check, against `chain` if it is there. The page hears `step` before each step, then `answer`, `refused` (with the reason) or `failed`. */
+onmessage = async ({ data: { netuid, error: asked, name, files, time, zip, chain, address } }) => {
   postMessage({ step: "python" });
   try {
     const { py, job } = await python;
+    if (asked !== undefined) return postMessage({ answer: job.explain(asked) });
     if (netuid !== undefined) {
       postMessage({ step: "chain" });
       return postMessage({ answer: job.subnet(netuid, send) });

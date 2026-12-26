@@ -69,6 +69,11 @@ NUMBERS = (
     "drand.cloudflare.com",
     "api.drand.secureweb3.com:6875",
 )
+BUILDS = (
+    "mainnet",
+    "testnet",
+    "devnet",
+)  # what the chain's team builds for its three networks, always the newest
 NEWEST = "https://{}/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest"
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 SCHEMA = "slra-chain-proof/1"
@@ -121,8 +126,23 @@ def answers(url: str, seconds: float = 3) -> bool:
     return True
 
 
+def image_of(build: str | None) -> str:
+    """The pinned image, or the newest one of this build, named by its hash so that the report says what ran."""
+    if build is None:
+        return IMAGE
+    tag = f"{IMAGE.partition('@')[0]}:{build}"
+    try:
+        subprocess.run(["docker", "pull", "--quiet", tag], check=True, stdout=subprocess.DEVNULL)
+        shown = ["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", tag]
+        return subprocess.run(shown, check=True, capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"cannot get the chain's build for {build}: {error}") from None
+
+
 @contextlib.contextmanager
-def docker(port: str = NETWORK.rpartition(":")[2], name: str = "slra-chain-proof") -> Iterator[None]:
+def docker(
+    port: str = NETWORK.rpartition(":")[2], name: str = "slra-chain-proof", image: str = IMAGE
+) -> Iterator[None]:
     """The official local chain, for as long as it is needed."""
     # One server that takes questions and never answers can hold the nodes up until the numbers come a minute
     # late. So such a server gets an address where nobody listens: there the nodes go on to the next at once.
@@ -141,7 +161,7 @@ def docker(port: str = NETWORK.rpartition(":")[2], name: str = "slra-chain-proof
         "--publish",
         f"127.0.0.1:{port}:9944",
         *(f"--add-host={server.partition(':')[0]}:127.0.0.1" for server in silent),
-        IMAGE,
+        image,
     ]
     try:
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
@@ -325,6 +345,11 @@ def main() -> int:
         "--docker", action="store_true", help="start the official local chain, and stop it after"
     )
     parser.add_argument(
+        "--build",
+        choices=BUILDS,
+        help="with --docker: the newest build of the chain for this network, not the pinned one",
+    )
+    parser.add_argument(
         "--network", default=NETWORK, help=f"a fresh local chain that runs (default {NETWORK})"
     )
     parser.add_argument("--v10-python", help="a Python with bittensor 10.5.0 (default: made in the cache)")
@@ -337,6 +362,9 @@ def main() -> int:
         help="do not fail when the chain gets the public random numbers late or, without internet, never: "
         "then it cannot reveal weights by itself, and the report says so",
     )
+    parser.add_argument(
+        "--stop-early", action="store_true", help="end after the first part in which something is different"
+    )
     args = parser.parse_args()
     started = time.time()
 
@@ -348,9 +376,10 @@ def main() -> int:
     v10, v11 = prove.sides(args.v10_python, args.v11_python, args.cache, own_calls=True)
     pythons = {"v10": str(v10.interpreter), "v11": str(v11.interpreter)}
     done("both SDKs are there")
+    image = image_of(args.build) if args.docker else args.network
     with tempfile.TemporaryDirectory(prefix="slra-chain-") as wallets, ThreadPoolExecutor(3) as pool:
         messages = pool.submit(interop.run, pythons)
-        with docker() if args.docker else contextlib.nullcontext():
+        with docker(image=image) if args.docker else contextlib.nullcontext():
             wait_for_chain(args.network, 240)
             runtime = rpc(args.network, "state_getRuntimeVersion")["specVersion"]
             done(f"the chain runs (runtime {runtime})")
@@ -358,21 +387,24 @@ def main() -> int:
             done("the chain is filled")
             rows, asked = reads(pythons, args.network)
             done("reads", rows)
-            written = pool.submit(writes.run, pythons, Path(wallets), args.network)
-            example, changes = subnet.run(pythons, Path(wallets), args.network)
-            done("the example subnet", example)
-            paid = payments.run(pythons, Path(wallets), args.network)
-            done("payments", paid)
-            done("writes", written.result())
-            everything = raw.run(pythons, args.network)  # now there are blocks with writes in them
-            done("raw reads", everything)
-            rows += [*everything, *written.result(), *paid, *example, *messages.result()]
+            changes = []
+            if not (args.stop_early and any(row.status == DIFFERENT for row in rows)):
+                written = pool.submit(writes.run, pythons, Path(wallets), args.network)
+                example, changes = subnet.run(pythons, Path(wallets), args.network)
+                done("the example subnet", example)
+                paid = payments.run(pythons, Path(wallets), args.network)
+                done("payments", paid)
+                done("writes", written.result())
+                everything = raw.run(pythons, args.network)  # now there are blocks with writes in them
+                done("raw reads", everything)
+                rows += [*everything, *written.result(), *paid, *example]
+            rows += messages.result()
             done("messages", messages.result())
     about = {
         "sdks": {
             side: {"bittensor": one.sdk, "python": one.python} for side, one in (("v10", v10), ("v11", v11))
         },
-        "chain": {"image": IMAGE if args.docker else args.network, "runtime": runtime, **asked},
+        "chain": {"image": image, "runtime": runtime, **asked},
         "adapter": {name: adapter.sha256(name) for name in adapter.FILES},
     }
     report = to_dict(rows, about, changes)

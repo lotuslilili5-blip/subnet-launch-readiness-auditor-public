@@ -1,0 +1,88 @@
+# Every day: does the adapter still behave like bittensor 10 with the newest bittensor 11.3, on the
+# newest builds of the chain for the development, the test and the main network? A change of the chain
+# usually reaches them in this order, so it can turn up here before it is live. An early warning, not
+# a guarantee: a change can also go through all three within hours.
+name: early-warning
+
+on:
+  push:
+    paths:
+      - ".github/workflows/early-warning.yml"
+      - "tools/newest_sdk.py"
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Is there a bittensor that the adapter has not been tried with?
+        run: python3 tools/newest_sdk.py
+
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [mainnet, testnet, devnet]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the newest bittensor that the adapter allows
+        run: |
+          python3 -c "from auditor.migrate.prove import requirements; print(*requirements('11.3.16', own_calls=True).values(), sep='\n')" > needs.txt
+          python3 -m venv newest
+          newest/bin/pip install --quiet "bittensor$(python3 -c 'from auditor.migrate.scan import DEP_SPEC; print(DEP_SPEC)')" -r needs.txt
+      - name: Do everything with both SDKs and compare
+        id: first
+        continue-on-error: true
+        run: python3 examples/chain-proof/run.py --docker --build ${{ matrix.build }} --report first --v11-python "$PWD/newest/bin/python"
+      # What fails once can be a server on the way. What fails twice is a warning.
+      - name: Once more, as something was not the same
+        if: steps.first.outcome == 'failure'
+        run: python3 examples/chain-proof/run.py --docker --build ${{ matrix.build }} --report second --v11-python "$PWD/newest/bin/python"
+      - name: Show the reports
+        if: always()
+        run: |
+          for one in first second; do
+            if [ -f "$one/chain-proof.md" ]; then
+              cat "$one/chain-proof.md" >> "$GITHUB_STEP_SUMMARY"
+              echo "::group::$one"
+              cat "$one/chain-proof.json"
+              echo "::endgroup::"
+            fi
+          done
+
+  tell:
+    needs: [sdk, chain]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "Early warning: the adapter and a newer bittensor or chain"
+      TEXT: "The daily check found something: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (its summary lists what is different)."
+    steps:
+      - name: Open an issue, or add to the one that is open
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$TEXT"
+          else
+            gh issue create --title "$TITLE" --body "$TEXT"
+          fi

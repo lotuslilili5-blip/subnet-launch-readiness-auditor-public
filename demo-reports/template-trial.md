@@ -22,7 +22,7 @@ The template does not start on bittensor 10.5.0 as it is: it uses names that bit
 
 ## What the command changed
 
-`python3 -m auditor migrate apply DIR --adapter --write`: 262 findings before, 17 after, 21 files changed. No line was changed by hand. Besides the added adapter files:
+`python3 -m auditor migrate apply DIR --adapter --write`: 263 findings before, 17 after, 21 files changed. No line was changed by hand. Besides the added adapter files:
 
 ```diff
 # docs/stream_tutorial/client.py
@@ -120,5 +120,5 @@ Left for a person, and nothing that this miner and validator needed:
 ## What ran
 
 - chain: `ghcr.io/raofoundation/subtensor-localnet@sha256:4615833058d65418e1cd36bab562669a6d59766c0fc35c7794e40e334d69caaf`
-- `bittensor_v10.py`: SHA-256 `e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6`
+- `bittensor_v10.py`: SHA-256 `b498592730eebc908d6b386d2899eeff6b80ae09e101ee1c65da7c4e3bc2f4a8`
 - `bittensor_v10_net.py`: SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`

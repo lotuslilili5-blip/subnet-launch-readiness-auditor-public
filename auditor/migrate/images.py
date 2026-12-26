@@ -20,6 +20,8 @@ from ..files import Repo, posix
 from . import adapter
 from .deps import is_dockerfile, joined_lines
 
+_STAGE = re.compile(r"^[ \t]*FROM[ \t].*?[ \t]AS[ \t]+(\S+)", re.I | re.M)
+_FROM = re.compile(r"\s*(?:COPY|ADD)\s(?:.*?\s)?--from=(\S+)", re.I)
 _COPY = re.compile(r"^\s*(?:ONBUILD\s+)?(?:COPY|ADD)\s+(.*)$", re.I | re.S)
 
 
@@ -87,7 +89,14 @@ def _brought(
     inside = [path for path in files if path.startswith(base)]
     ignored = _ignored(repo, dockerfile, context, base)
     found: dict[str, tuple[int, str]] = {}
+    stages = {match[1].lower() for match in _STAGE.finditer(text)}
     for line, instruction in joined_lines(text):
+        beside = _FROM.match(instruction)
+        if beside and not beside[1].isdecimal() and beside[1].lower() not in stages:
+            # a second folder that the build is given under this name, or a published image
+            for path in files:
+                if beside[1] in path.split("/")[:-1]:
+                    found.setdefault(path, (line, " ".join(instruction.split())))
         for source in _sources(instruction):
             source = posixpath.normpath(source.lstrip("/") or ".")
             if source == ".":

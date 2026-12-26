@@ -135,7 +135,7 @@
  ],
  "as_it_is": "AttributeError: module 'bittensor' has no attribute 'metagraph'. Did you mean: 'Metagraph'?",
  "migration": {
-  "before": 262,
+  "before": 263,
   "after": 17,
   "files": 21,
   "changes": [
@@ -229,7 +229,7 @@
   "runtime": 601
  },
  "adapter": {
-  "bittensor_v10.py": "e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6",
+  "bittensor_v10.py": "b498592730eebc908d6b386d2899eeff6b80ae09e101ee1c65da7c4e3bc2f4a8",
   "bittensor_v10_net.py": "d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9"
  }
 }

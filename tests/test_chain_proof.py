@@ -249,8 +249,20 @@ class NoAnswerTests(unittest.TestCase):
                     self.assertEqual(judge(self.PAIR, name, right, bad).status, "different")
                     self.assertEqual(judge(self.PAIR, name, right, right).status, "same")
 
+    def test_a_server_waits_for_requests_whose_caller_has_gone(self) -> None:
+        settle, under_way = script("interop").settle, ["slow"]
+        timer = threading.Timer(0.3, under_way.clear)
+        timer.start()
+        settle(under_way)
+        self.assertEqual(under_way, [])
+        settle(["never ends"], patience=0.1)  # and does not wait for ever
+
     def test_a_question_about_a_failure_has_to_end_with_that_failure(self) -> None:
         interop = script("interop")
+        # The digits of a port can turn up anywhere in a signature.
+        signature = "0x" + ("ab44321" * 19)[:128]
+        text = f"no match for {signature} of 127.0.0.1:44321"
+        self.assertEqual(interop.plain(text, 44321), "no match for <signature> of 127.0.0.1:<port>")
         asked = {name for group in REPORT["groups"] if group["group"] == self.PAIR for name in group["same"]}
         self.assertLessEqual(set(interop.CODES), asked)
         self.assertEqual((interop.CODES["timeout"], interop.CODES["nobody listens"]), (408, 503))
@@ -405,6 +417,20 @@ class PaymentTests(unittest.TestCase):
         found = asyncio.run(payer.receipt(self.receipt(get_extrinsic_identifier=wrong)))
         self.assertFalse(found["identifier"])
 
+    def test_a_payment_nobody_waits_for_may_be_seen_before_or_after_its_block(self) -> None:
+        soon = script("payments").soon_or_late
+
+        def answer(after: object, there: int = 95) -> dict:
+            amounts = {"balance_before": {"Balance": 100}, "balance_after": after and {"Balance": after}}
+            return {"data": amounts, "on the chain": [{"data": {"free": there}}, {"data": {"free": 5}}]}
+
+        self.assertEqual(soon(answer(100)), soon(answer(95)))  # a block came in between, or it did not
+        self.assertNotEqual(soon(answer(94)), soon(answer(95)))
+        self.assertNotEqual(soon(answer(100, there=94)), soon(answer(100)))  # the chain itself has to agree
+        self.assertNotEqual(soon(answer(None)), soon(answer(95)))
+        refused = {"success": False, "data": None, "on the chain": []}
+        self.assertEqual(soon(refused), refused)
+
     def test_one_unit_of_money_is_a_difference(self) -> None:
         judge = script("payments").judge_payment
         one = {"success": True, "message": "Success", "on the chain": [{"data": {"free": 10**9}}]}
@@ -494,6 +520,19 @@ class NumberServerTests(unittest.TestCase):
         )
         self.assertEqual((start[:2], start[-1]), (["docker", "run"], run.IMAGE))
         self.assertEqual(stop[:2], ["docker", "stop"])
+
+    def test_the_newest_build_of_the_chain_is_named_by_its_hash(self) -> None:
+        run, commands = script("run"), []
+
+        def answer(command: list[str], **_: object) -> SimpleNamespace:
+            commands.append(command)
+            return SimpleNamespace(stdout="ghcr.io/x@sha256:ff\n")
+
+        with mock.patch.object(subprocess, "run", answer):
+            self.assertEqual((run.image_of(None), commands), (run.IMAGE, []))
+            self.assertEqual(run.image_of("testnet"), "ghcr.io/x@sha256:ff")
+        tag = "ghcr.io/raofoundation/subtensor-localnet:testnet"
+        self.assertEqual((commands[0][:2], commands[0][-1]), (["docker", "pull"], tag))
 
 
 class ChainProofReportTests(unittest.TestCase):

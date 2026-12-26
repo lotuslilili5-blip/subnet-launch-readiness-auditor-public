@@ -1,0 +1,44 @@
+# Would the published checks notice a wrong adapter? 200 small mistakes, one at a time, each in a
+# fresh copy, on 20 machines at once. No key, no wallet, no secret.
+name: planted-mistakes
+
+on:
+  push:
+    paths:
+      - ".github/workflows/planted-mistakes.yml"
+      - "examples/planted-mistakes/run.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: planted-mistakes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Plant this machine's share, and run the checks on each
+        run: python3 examples/planted-mistakes/run.py --count 200 --part ${{ matrix.part }}/20 --out part.json
+      - name: Show the answers
+        if: always()
+        run: |
+          echo "::group::part.json"
+          cat part.json
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: part-${{ matrix.part }}
+          path: part.json

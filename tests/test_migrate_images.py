@@ -117,6 +117,16 @@ class ImageTests(Folder):
             with self.subTest(text):
                 self.assertEqual(self.copies(text), [("Dockerfile", line)] if line else [])
 
+    def test_a_second_folder_under_a_name(self) -> None:
+        """docker build --build-context shared=../shared: what is in it is not in the folder that is built."""
+        self.write({"shared/kit/bittensor_v10.py": adapter.text(adapter.CORE), "shared/kit/__init__.py": ""})
+        miner = "from kit import bittensor_v10 as bt\n\nbt.logging.info(1)\n"
+        for first, expected in (("", []), ("FROM python:3 AS shared\n", [("app/Dockerfile", 3)])):
+            text = f"{first}FROM python:3\nCOPY miner.py ./\nCOPY --from=shared . /shared\n"
+            self.write({"app/Dockerfile": text, "app/miner.py": miner})
+            with self.subTest(first):
+                self.assertEqual(self.found("B-DEP-IMAGE"), expected)
+
     def test_the_second_file(self) -> None:
         self.migrated({"miner.py": "from bittensor_v10 import Axon\n"}, net=True)
         self.assertEqual(self.copies("COPY miner.py bittensor_v10.py ./\n"), [("Dockerfile", 1)])
@@ -198,7 +208,9 @@ class UndeclaredTests(Folder):
 
     def test_without_the_adapter_nothing_is_guessed(self) -> None:
         self.write({"miner.py": "import aiohttp\nimport bittensor as bt\n"})
-        self.assertEqual([note for note in scan_repo(self.root).notes if note.kind == "undeclared-package"], [])
+        self.assertEqual(
+            [note for note in scan_repo(self.root).notes if note.kind == "undeclared-package"], []
+        )
 
 
 class NothingReadTests(Folder):

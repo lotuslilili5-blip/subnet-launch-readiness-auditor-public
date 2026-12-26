@@ -17,9 +17,14 @@ import asyncio
 import contextlib
 import dataclasses
 import datetime
+import hashlib
 import importlib
+import inspect
 import io
+import itertools
 import json
+import logging
+import operator
 import os
 import re
 import sys
@@ -39,6 +44,7 @@ WITH_CLIENT = (
     "process_weights_for_netuid(np.array([1, 3]), np.array([0.9, 0.1]), netuid, client, exclude_quantile=20000)",
     "process_weights_for_netuid(np.array([1, 3]), np.array([0.9, 0.1]), netuid, client, client.metagraph(netuid))",
     "process_weights_for_netuid(np.arange(6), np.zeros(6), netuid, client)",
+    "grouped(client, netuid)",
 )
 
 # Every row is v10 code: a call on the client. The runner adds `block=block`.
@@ -120,6 +126,7 @@ READS = (
     "get_epoch_schedule_state(netuid)",
     "get_admin_freeze_window()",
     "is_in_admin_freeze_window(netuid)",
+    "is_in_admin_freeze_window(0)",
     "get_last_bonds_reset(netuid, hotkey)",
     "get_last_commitment_bonds_reset_block(netuid, uid)",
     "get_timelocked_weight_commits(netuid)",
@@ -306,6 +313,15 @@ OBJECTS = (
     "Balance.from_tao(1) >= 1_000_000_000",
     "Balance.from_tao(1) > 0.5",
     "Balance.from_tao(1) + Balance.from_rao(1, netuid=2)",
+    "[[compare(Balance.from_rao(5), other) for compare in COMPARE] for other in (4, 5, 6, 5.5)]",
+    "[[compare(Balance.from_rao(5), Balance.from_rao(other)) for compare in COMPARE] for other in (4, 5, 6)]",
+    "[[outcome(compare, Balance.from_rao(5), other) for compare in COMPARE] for other in ('x', None, [1])]",
+    "[outcome(compare, Balance.from_rao(5), Balance.from_rao(5, netuid=2)) for compare in COMPARE]",
+    "[outcome(compute, Balance.from_rao(7), other) for compute in COMPUTE for other in (2, 2.5, 0, 'x', None)]",
+    "[outcome(compute, other, Balance.from_rao(7)) for compute in COMPUTE for other in (20, 2.5, 'x', None)]",
+    "[outcome(compute, Balance.from_rao(7, 2), Balance.from_rao(2, 2)) for compute in COMPUTE]",
+    "[outcome(compute, Balance.from_rao(7), Balance.from_rao(0)) for compute in COMPUTE]",
+    "[Balance.get_unit(netuid) for netuid in (0, 1, 2, len(UNITS) - 1, len(UNITS), len(UNITS) + 1, 2 * len(UNITS), 5000)]",
     "Balance.from_tao(1) + 'x'",
     "sum([Balance.from_tao(1), Balance.from_tao(2)], Balance(0))",
     "max(Balance.from_tao(1), Balance.from_tao(2))",
@@ -478,6 +494,10 @@ OBJECTS = (
     "str(ExtrinsicResponse(True, 'done'))",
     "ExtrinsicResponse(True, 'done').as_dict()",
     "ExtrinsicResponse(True, 5)",
+    "[response(**{name: 1}) == response() for name in RESPONSE]",
+    "[response(**{name: 1}) == response(**{name: 1}) for name in RESPONSE]",
+    "[response() == other for other in ((True, ''), [True, ''], (False, ''), (True, 'x'), (True,), 'x', None)]",
+    "[outcome(response().__getitem__, index) for index in (0, 1, 2, -1)]",
     "issubclass(errors.NotDelegateError, errors.StakeError)",
     "issubclass(errors.StakeError, errors.ChainError)",
     "[c.__name__ for c in errors.ChainError.__mro__[:3]]",
@@ -625,6 +645,64 @@ OBJECTS = (
     "no_parse_cli(), event_loop_is_running()",
     "'bittensor' in set(all_logger_names()), any(one.name == 'bittensor' for one in all_loggers())",
     "get_max_logger_name_length() > 8",
+    # How everything is called: the names, the order and the defaults of all arguments
+    "declared('function')",
+    "declared('client')",
+    "declared('class')",
+    # At the edges
+    "[outcome(ss58_encode, bytes(range(32)), n) for n in (0, 45, 46, 47, 48, 63, 64, 65, 255, 256, 16383, 16384, -1)]",
+    "[outcome(ss58_encode, bytes(range(1, n + 1))) for n in (0, 1, 2, 3, 4, 5, 8, 16, 31, 32, 33, 34)]",
+    "[outcome(ss58_decode, ss58_encode(bytes(range(32)), n), given) for n in (0, 42, 64, 255, 16383) for given in (None, 42, n)]",
+    "[outcome(ss58_decode, ss58_encode(bytes(range(1, n + 1)))) for n in (1, 2, 4, 8, 32, 33)]",
+    "[outcome(ss58_decode, address(size, check)) for size in (*range(3, 19), 35, 36, 37) for check in range(1, 9) if check < size - 1]",
+    "[outcome(ss58_decode, text) for text in ('1', '', '0OIl', ALICE[:-1], ALICE[1:], '0x' + '11' * 32, ALICE + '1')]",
+    "[outcome(utils.is_valid_bittensor_address_or_public_key, given) for given in (5, None, '', b'', bytes(32), '0x' + '11' * 32, '11' * 32, '11' * 33)]",
+    "[outcome(alice.verify, 'text', SIGNED_BY_V10[:n]) for n in (0, 63, 64)], outcome(alice.verify, 'text', SIGNED_BY_V10 + b'x')",
+    "[outcome(Keypair.create_from_uri('//Alice', 0).verify, 'text', bytes(n)) for n in (63, 64, 65)]",
+    "Config(default=None).toDict(), Config(default={}).toDict(), Config(default={'a': {'b': 1}}).a.b",
+    "[outcome(cast_shape, given) for given in ([], '', '[]', '2', ['a'], '[2, a]')]",
+    "[utils.weight_utils.normalize_max_weight(np.array(x), n) for x in ([.5, .25, .25], [.6, .3, .1], [1., 0, 0]) for n in (.4, .5, .6)]",
+    "[utils.weight_utils.convert_weight_uids_and_vals_to_tensor(3, [0, 2], given) for given in ([0, 0], [0, .5], [1, 0], [1, 3])]",
+    "[is_in_admin_freeze_window(**dict(zip(WINDOW, given))) for given in itertools.product((0, 1, 5), (0, 1, 9), (0, 1, 7), (0, 1, 8), (0, 1, 3))]",
+    "asyncio.run(within(event_loop_is_running))",
+    # Wallets again: what a second call does, and what stands in the files already
+    "[fails(made, 'e1', 'regenerate_coldkeypub', ss58_address=ALICE, **more) for more in ({}, {}, {'overwrite': True})]",
+    "[outcome(Keyfile(tmp + '/two/key').set_keypair, one, encrypt=False) for one in (alice, alice)]",
+    "made('e2', 'regenerate_coldkeypub', ss58_address=ALICE), made('e2', 'create_if_non_existent', False, suppress=True)",
+    "forgotten(Wallet('c', 'h', tmp).coldkey_file)",
+    "[read_again(kind, first) for kind in ('hotkey', 'coldkey', 'coldkeypub', 'hotkeypub') for first in (None, 'get', 'unlock', 'set')]",
+    "words_of('create'), words_of('recreate'), words_of('create_new_hotkey', n_words=24, use_password=False)",
+    # Logging again
+    "[(getattr(logging, 'set_' + one)(), logging.__trace_on__) for one in ('info', 'trace', 'info')]",
+    "[called(config=config(), **{one: value}) for one in ('trace', 'debug', 'info') for value in (True, False)]",
+    "[called(config=config('--logging.' + one)) for one in ('trace', 'debug', 'info')]",
+    "[called(**given) for given in ({'trace': True}, {'debug': True}, {'info': True}, {'record_log': False}, {})]",
+    "[on_console(one) for one in ('debug', 'info', 'success', 'warning', 'error', 'critical')]",
+    "[said('error', response(message='why').with_log(one).message) for one in ('trace', 'info', 'warning', 'success')]",
+    "[logged(lambda: response(message='why').with_log(one)) for one in ('trace', 'debug', 'info', 'warning', 'error', 'success')]",
+    "logged(lambda: ExtrinsicResponse.unlock_wallet(Wallet('no', 'h', tmp))), logged(lambda: ExtrinsicResponse.unlock_wallet(Wallet('c', 'h', tmp)))",
+    # Records made by hand
+    "[one.as_dict() for one in (call_params(), call_params().copy())], call_params() == call_params().copy()",
+    "AxonInfo(1, '1.2.3.4', 80, 4, object(), ALICE).to_string(), AxonInfo.from_string('{'), AxonInfo.from_string('{}')",
+    "[pool(netuid=netuid, tao_in=tao_in, alpha_in=alpha_in) for netuid in (0, 1, 2) for tao_in in (0, 5) for alpha_in in (0, 10)]",
+    "[outcome(getattr(pool(tao_in=n, alpha_in=n + 7), name), given) for name in SWAPS for n in (0, 10**10) for given in (0, 1, .5, Balance(3))]",
+    "[outcome(getattr(pool(netuid=0), name), 2) for name in SWAPS]",
+    "[outcome(getattr(pool(tao_in=10**10, alpha_in=10**11), name), 3, True) for name in SWAPS if 'slippage' in name]",
+    "neuron(stake=[]), neuron(stake=[(ALICE, 5)]), neuron(stake=[(ALICE, 5), (ALICE[::-1], 6)])",
+    "DelegateInfoLite.from_dict({'delegate_ss58': ALICE, 'take': 65535, 'nominators': 2, 'owner_ss58': ALICE, 'registrations': [1], 'validator_permits': [], 'return_per_1000': 7})",
+    "SubnetHyperparameters.from_dict(RULES), dict(SubnetHyperparameters.from_dict(RULES).hyperparameters)",
+    "[[name in SubnetHyperparameters.from_dict(RULES), outcome(SubnetHyperparameters.from_dict(RULES).get, name, 'none')] for name in (*RULES, 'nope', 'tempo', 'rho')]",
+    "[outcome(operator.getitem, SubnetHyperparameters.from_dict(RULES), name) for name in (*RULES, 'nope', 'tempo', 'rho')]",
+    "[outcome(operator.eq, neuron(stake=[]).axon_info, other) for other in (None, 5, 'x', neuron(stake=[]).axon_info)]",
+    "[outcome(operator.eq, call_params(), other) for other in (None, 5, call_params(), call_params().copy())]",
+    "repr(response(message='why')), list(response(message='why')), response(message='why')[0], len(response(message='why'))",
+    "[outcome(ExtrinsicResponse.from_exception, given, ValueError('why')) for given in (False, True)]",
+    "[outcome(utils.weight_utils.convert_weights_and_uids_for_emit, np.array(uids), np.array(x)) for uids in ([0, 1], [-1, 1]) for x in ([0, 1.], [0, 0.], [1., 1e-9], [.5, .1])]",
+    "[outcome(utils.weight_utils.convert_maybe_split_to_u16, x) for x in ([1, 1], [1, 1, 1], [0, 1], [0, 0], [-1, 2], [1] * 7, ['a'], np.array([1, 2]))]",
+    "[utils.networking.get_formatted_ws_endpoint_url(x) for x in (None, '', 'ws://a', 'wss://a', 'ws:/a', 'http://a')]",
+    "[options_of(one, prefix) for one in (logging, Wallet, Subtensor) for prefix in (None, 'my')]",
+    "WeightCommitInfo.from_vec_u8_v2((bytes(32), 5, bytes(4), 6)), WeightCommitInfo.from_vec_u8((bytes(32), bytes(4), 6))",
+    "[process_stake_data(given) for given in ([], [(bytes(32), 5)])]",
     # bittensor 10's chain in memory. Its answers about uids and weights come from a MagicMock, so nobody can compare them.
     "mocked().network, mocked().chain_endpoint, str(mocked()), mocked().get_block_hash(3)",
     "mocked().neurons(1)",
@@ -649,12 +727,18 @@ OBJECTS = (
     "bool(MockSubtensor().subnet_exists(1)), isinstance(MockSubtensor(), Subtensor), MockSubtensor.reset(), MockSubtensor().block",
     "AxonInfoDict.default(), PrometheusInfoDict.default(), dict(AxonInfoDict.default()), MockMapResult([(1, 2)]).records",
     "bases(InfoDict, AxonInfoDict, PrometheusInfoDict, MockSubtensorValue)",
+    "[outcome(mocked().query_constant, 'Balances', 'ExistentialDeposit', block) for block in (0, 1, 2)]",
+    "[outcome(mocked().get_balance, 'ck', block) for block in (0, 1, 2)]",
+    "stored(mocked())",
+    "[outcome(mocked().do_transfer, Wallet('c', 'h', tmp), 'ck', Balance(n)) for n in (0, 1, 10**18)], asyncio.run(mocked_step())",
 )
 
 # Every one of these derives a key from a password, which takes seconds.
 PASSWORDS = (
     "made('p2', 'set_coldkey', alice, coldkey_password='pw')",
     "Wallet('p2', 'h', tmp).coldkey_file.is_encrypted()",
+    "Keyfile(tmp + '/s1/key').set_keypair(alice, password='pw'), Keyfile(tmp + '/s1/key').remove_password_from_env()",
+    "Keyfile(tmp + '/s2/key', 'key', True).set_keypair(alice, password='pw'), Keyfile(tmp + '/s2/key').remove_password_from_env()",
     "Wallet('p2', 'h', tmp).coldkey_file.data[:5]",
     "Wallet('p2', 'h', tmp).get_coldkey('pw').ss58_address",
     "Wallet('p2', 'h', tmp).get_coldkey('no')",
@@ -676,6 +760,7 @@ MESSAGES = (
     "Echo(text='hi', numbers=[1, 2]).body_hash",
     "Echo(text='other', numbers=[1, 2]).body_hash",
     "Synapse().body_hash",
+    "[asyncio.run(replied(code, message)) for code in (None, 200, 404) for message in (None, '', 'said')]",
     "Hashed(prompt='x', extra='counts').body_hash",
     "Hashed(prompt='x').body_hash",
     "Hashed(prompt='x').required_hash_fields",
@@ -699,6 +784,16 @@ MESSAGES = (
     "TerminalInfo()",
     "TerminalInfo(status_code='200', process_time='0.1', nonce='5', version='7', port='80')",
     "TerminalInfo(status_code='x')",
+    "[blamed(error, code) for error in BLAMED for code in (None, 100, 200, 429)]",
+    "[blamed(error, None, given=504) for error in BLAMED]",
+    "blamed(ValueError('x'), None, bare=True), blamed(errors.PriorityException('x'), None, bare=True)",
+    "[flags(one) for one in SERVERS], [flags(one, 'my') for one in SERVERS]",
+    "served(), served(external_port=2000), served(port=3000), served(port=3000, external_port=2000, ip='1.2.3.4', external_ip='5.6.7.8')",
+    "served(max_workers=3), served(external_ip='::1')",
+    "[outcome(served, **given) for given in ({'port': 1024}, {'port': 1025}, {'port': 65534}, {'port': 65535})]",
+    "[outcome(served, external_port=port) for port in (1024, 1025, 65534, 65535)]",
+    "[config_served(*given) for given in ((), ('--axon.port', '3000'), ('--axon.external_port', '2000'), ('--axon.ip', '1.1.1.1'))]",
+    "asked_without_loop()",
     "[errors.BlacklistedException().message, errors.NotVerifiedException().message, errors.PriorityException().message]",
     "errors.BlacklistedException('no', filled()).synapse.text",
     "[e.__name__ for e in errors.UnknownSynapseError.__mro__[:3]]",
@@ -855,8 +950,30 @@ def run_blocking(bt, options, scope):
                 results.update(metagraph_rows(call, metagraph))
         import numpy
 
-        results.update(run_rows(bt, WITH_CLIENT, {**scope, "np": numpy, "client": subtensor}))
+        results.update(run_rows(bt, WITH_CLIENT, {**scope, "np": numpy, "client": subtensor, "grouped": grouped(bt)}))
     return results
+
+
+def grouped(bt):
+    """The client that has its methods in groups: what it opens as, and one read of each group."""
+
+    def ask_each(client, netuid):
+        block = client.get_current_block() - 2
+        with bt.SubtensorApi(client.chain_endpoint) as api:
+            return [
+                type(api).__name__, str(api), api.is_async,
+                api.neurons.neuron_for_uid(0, netuid, block=block) == client.neuron_for_uid(0, netuid, block=block),
+                api.subnets.subnet_exists(netuid),
+                api.subnets.tempo(netuid, block=block) == client.tempo(netuid, block=block),
+                api.wallets.does_hotkey_exist(NOBODY), api.wallets.get_balance(NOBODY),
+                api.chain.get_block_hash(block) == client.get_block_hash(block),
+                api.queries.query_subtensor("Tempo", params=[netuid]) == client.tempo(netuid),
+                api.metagraphs.metagraph(netuid, block=block).n.item() == client.metagraph(netuid, block=block).n.item(),
+                api.staking.get_minimum_required_stake(), api.delegates.is_hotkey_delegate(NOBODY),
+                api.commitments.get_commitment(netuid, 0, block=block) == client.get_commitment(netuid, 0, block=block),
+            ]
+
+    return ask_each
 
 
 async def run_async(bt, options, scope):
@@ -890,6 +1007,33 @@ async def run_async(bt, options, scope):
             else:
                 results.update(metagraph_rows(call, metagraph))
     return results
+
+
+# Not compared by their arguments. Wallets of bittensor 10 are made by Rust, with None for "as usual"; the adapter
+# names the usual value. It does not take `coldkey_crypto_type` and `hotkey_crypto_type`.
+UNDECLARED = {
+    "AsyncSubtensor.get_revealed_commitment_by_hotkey", "AsyncSubtensor.get_subnet_reveal_period_epochs",
+    "AsyncSubtensor.query_runtime_api", "AsyncSubtensor.sim_swap",
+    "Config", "ConfigurationError", "KeyFileError", "Keyfile", "PasswordError", "WalletError", "Wallet.create",
+    "Wallet.create_if_non_existent", "Wallet.create_new_coldkey", "Wallet.create_new_hotkey", "Wallet.debug_string",
+    "Wallet.recreate", "Wallet.regenerate_coldkeypub", "Wallet.regenerate_hotkeypub",
+}
+RULES = {"rho": 10, "Tempo": {"U16": 360}, "tempo": 5, "on": {"Bool": True}, "off": {"Bool": 0}, "share": {"bits": 3 << 31},
+         "fixed": {"I64F64": {"bits": 3 << 63}}, "plain": {"I32F32": 3 << 31}, "text": {"Other": "x"}, "two": {"a": 1, "b": 2}}
+SWAPS = ("tao_to_alpha", "alpha_to_tao", "tao_to_alpha_with_slippage", "alpha_to_tao_with_slippage")
+WINDOW = ("tempo", "pending_epoch_at", "last_epoch_block", "block_number", "admin_freeze_window")
+# What a program calls on `bt.logging`; the rest belongs to the state machine below it.
+LOGS = {"add_args", "check_config", "config", "critical", "debug", "error", "exception", "get_level", "get_queue", "info",
+        "off", "on", "register_primary_logger", "set_config", "set_console", "set_debug", "set_default", "set_info",
+        "set_trace", "set_warning", "setLevel", "success", "trace", "warning"}
+
+
+def outcome(function, *args, **options):
+    """What it gives, or how it fails, so that one failure does not hide the other answers of a list."""
+    try:
+        return answer(function(*args, **options))
+    except Exception as error:
+        return failure(error)
 
 
 def object_scope(bt, tmp):
@@ -982,7 +1126,182 @@ def object_scope(bt, tmp):
         chain.force_register_neuron(1, "hk1", "ck", stake=2.5, balance=1.5)
         return chain
 
+    def stored(chain):
+        """All that the chain in memory holds, but for what a MagicMock put there."""
+        state = chain.chain_state["SubtensorModule"]
+        return {name: state[name] for name in sorted(state)}
+
+    async def mocked_step():
+        return (await mocked().async_block()) if hasattr(bt.MockSubtensor, "async_block") else None
+
+    def plain(default):
+        """A default as text that is the same in every process."""
+        kind = type(default)
+        return kind.__name__ if kind.__repr__ is object.__repr__ or isinstance(default, type) else f"{kind.__name__} {default}"
+
+    def arguments(function):
+        try:
+            found = inspect.signature(function).parameters.values()
+        except (TypeError, ValueError):  # made by Rust, and it does not say
+            return None
+        return [[one.name, one.kind.name, *([] if one.default is one.empty else [plain(one.default)])]
+                for one in found if one.name != "self"]
+
+    def declared(what):
+        """The arguments of everything that is public. What the adapter leaves out is not asked."""
+        found = {}
+        for name in sorted(bt.V10_PATHS):
+            one = getattr(bt, name)
+            client = isinstance(one, type) and issubclass(one, (bt.Subtensor, bt.AsyncSubtensor))
+            if what != ("client" if client else "class" if isinstance(one, type) else "function"):
+                continue
+            if name not in UNDECLARED and callable(one):
+                found[name] = arguments(one)
+            for member in sorted(vars(object).keys() ^ set(dir(one))) if isinstance(one, type) else ():
+                full = f"{name}.{member}"
+                if member.startswith("_") or full in UNDECLARED or (client and member in bt._LEFT_OUT):
+                    continue
+                if name == "LoggingMachine" and member not in LOGS:
+                    continue
+                if callable(value := inspect.getattr_static(one, member)) or isinstance(value, (classmethod, staticmethod)):
+                    found[full] = arguments(getattr(one, member))
+        return found
+
+    def options_of(one, prefix):
+        parser = argparse.ArgumentParser(add_help=False)
+        one.add_args(parser, prefix) if prefix else one.add_args(parser)
+        return [(action.option_strings, plain(action.default)) for action in parser._actions]
+
+    def fails(function, *args, **options):
+        """Whether it fails; bittensor 10 words some of these errors wrongly."""
+        return "error" in outcome(function, *args, **options)
+
+    def call_params():
+        return bt.AxonServeCallParams(1, 16909060, 80, 4, 5, ALICE, ALICE, 4, 0, 1, None)
+
+    def address(size, check):
+        """An address of this many bytes, `check` of them its checksum."""
+        body = bytes([42, *range(1, size - check)])
+        number = int.from_bytes(body + hashlib.blake2b(b"SS58PRE" + body).digest()[:check], "big")
+        text = ""
+        while number:
+            number, digit = divmod(number, 58)
+            text = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[digit] + text
+        return text
+
+    async def within(function):
+        return function()
+
+    def pool(**changes):
+        """What the chain says about one subnet."""
+        numbers = ("alpha_out alpha_out_emission alpha_in_emission tao_in_emission pending_alpha_emission "
+                   "pending_root_emission subnet_volume emission tempo last_step blocks_since_last_step "
+                   "network_registered_at")
+        given = {name: number for number, name in enumerate(numbers.split(), 1)}
+        given |= {"netuid": 1, "token_symbol": b"x", "subnet_name": b"name", "owner_hotkey": ALICE, "owner_coldkey": ALICE}
+        given |= {"tao_in": 10**10, "alpha_in": 3 * 10**10, "moving_price": {"bits": 3 << 31}, "subnet_identity": None}
+        return bt.DynamicInfo.from_dict({**given, **changes})
+
+    def neuron(**changes):
+        numbers = "consensus dividends emission incentive last_update netuid pruning_score rank trust uid validator_trust"
+        given = {name: number for number, name in enumerate(numbers.split(), 1)}
+        ends = {"block": 1, "version": 2, "ip": 16909060, "port": 80, "ip_type": 4, "protocol": 4}
+        given |= {"coldkey": ALICE, "hotkey": ALICE, "active": True, "validator_permit": False, "bonds": [(1, 2)]}
+        given |= {"weights": [(3, 4)], "prometheus_info": ends, "axon_info": {**ends, "placeholder1": 0, "placeholder2": 0}}
+        return bt.NeuronInfo.from_dict({**given, **changes})
+
+    def forgotten(file):
+        """Whether a password was in the environment before it is taken out."""
+        file.save_password_to_env("x")
+        return [file.remove_password_from_env(), file.remove_password_from_env()]
+
+    def read_again(kind, first):
+        """Which key a wallet uses after its file has changed: the one it keeps, or the new one."""
+        wallet, other = bt.Wallet("again", "h", tmp), bt.Wallet("again", "h", tmp)
+        bob = bt.Keypair.create_from_uri("//Bob")
+        getattr(other, f"set_{kind}")(alice, encrypt=False, overwrite=True)
+        seen = [getattr(wallet, kind).ss58_address]
+        if first == "set":
+            getattr(wallet, f"set_{kind}")(alice, encrypt=False, overwrite=True)
+        elif first:
+            getattr(wallet, f"{first}_{kind}")()
+        getattr(other, f"set_{kind}")(bob, encrypt=False, overwrite=True)
+        seen += [getattr(wallet, kind).ss58_address, getattr(wallet, f"get_{kind}")().ss58_address]
+        return [*seen, getattr(wallet, kind).ss58_address]
+
+    def words_of(method, **options):
+        """How many words each new key has that is printed."""
+        given = options or {"coldkey_use_password": False, "hotkey_use_password": False, "overwrite": True}
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            getattr(bt.Wallet("w" + method, "h", tmp), method)(**given)
+        text = re.sub(r"\x1b\[[\d;]*m", "", said.getvalue())
+        return [len(line.split()) for line in re.findall(r"(?:[a-z]+ ){11,}[a-z]+", text)]
+
+    def called(**options):
+        """The level after `bt.logging(debug=True)` and the like."""
+        bt.logging.on()
+        bt.logging.set_info()
+        bt.logging(**options)
+        seen = [bt.logging.current_state_value, bt.logging.get_level()]
+        bt.logging.set_info()
+        return seen
+
+    def logged(action):
+        """All that is logged while this runs."""
+        seen = []
+
+        class Listener(logging.Handler):
+            def emit(self, record):
+                seen.append([record.levelname, str(record.msg)])
+
+        listener = Listener(1)
+        logger = logging.getLogger("bittensor")
+        logger.addHandler(listener)
+        bt.logging.on()
+        bt.logging.set_trace()
+        try:
+            action()
+        finally:
+            logger.removeHandler(listener)
+            bt.logging.set_info()
+        return seen
+
+    def on_console(method):
+        """`bt.logging.console.info` prints in a level of its own and gives the old one back."""
+        bt.logging.on()
+        bt.logging.set_warning()
+        seen = logged_places(lambda: getattr(bt.logging.console, method)("hello"))
+        return [seen, bt.logging.get_level()]
+
+    def logged_places(action):
+        seen = []
+
+        class Listener(logging.Handler):
+            def emit(self, record):
+                seen.append([record.levelname, str(record.msg), record.filename, record.funcName])
+
+        listener = Listener(1)
+        logger = logging.getLogger("bittensor")
+        logger.addHandler(listener)
+        try:
+            action()
+        finally:
+            logger.removeHandler(listener)
+        return seen
+
+    def response(**changes):
+        return bt.ExtrinsicResponse(**{"success": True, "message": "", **changes})
+
     return {
+        "COMPARE": (operator.eq, operator.ne, operator.lt, operator.le, operator.gt, operator.ge),
+        "COMPUTE": (operator.add, operator.sub, operator.mul, operator.truediv, operator.floordiv),
+        "RESPONSE": [field.name for field in dataclasses.fields(bt.ExtrinsicResponse)],
+        "outcome": outcome, "response": response, "declared": declared, "stored": stored, "mocked_step": mocked_step,
+        "forgotten": forgotten, "fails": fails, "options_of": options_of, "operator": operator,
+        "RULES": RULES, "call_params": call_params, "address": address, "within": within,
+        "pool": pool, "neuron": neuron, "itertools": itertools, "SWAPS": SWAPS, "WINDOW": WINDOW,
+        "read_again": read_again, "words_of": words_of, "called": called, "logged": logged,
+        "on_console": on_console, "asyncio": asyncio, "logging": bt.logging,
         "np": numpy, "tmp": tmp, "mocked": mocked, "ALICE": ALICE, "WORDS": WORDS,
         "SIGNED_BY_V10": SIGNED_BY_V10, "alice": alice, "made": made, "with_password": with_password,
         "config": config, "said": said, "levels": levels, "bases": bases, "fields": fields, "warned": warned,
@@ -1005,11 +1324,76 @@ def message_scope(bt):
         sender = {**end, "signature": "0x" + "ab" * 64, "status_code": 200, "process_time": 0.5}
         return Echo(text="hi", numbers=[1], timeout=3, dendrite=sender, axon=end)
 
+    async def replied(code, message):
+        """How a server sends a message back that has this status."""
+        synapse = Echo(text="hi", axon={"status_code": code, "status_message": message})
+        response = await bt.AxonMiddleware.synapse_to_response(synapse, start_time=time.time())
+        body = json.loads(response.body)
+        body["axon"].pop("process_time")
+        skipped = ("content-length", "bt_header_axon_process_time")  # they hold how long it took
+        return response.status_code, body, {k: v for k, v in response.headers.items() if k not in skipped}
+
     def with_status(code):
         return Echo(text="hi", dendrite={"status_code": code}, axon={"status_code": code})
 
+    class Wallet:
+        """What an Axon and a Dendrite read of a wallet."""
+
+        hotkey = coldkey = coldkeypub = bt.Keypair.create_from_uri("//Alice")
+
+        def __init__(self):
+            self.name, self.hotkey_str, self.path = "w", "h", "~"
+
+    def served(**options):
+        """How a server with these options announces itself; it is not started."""
+        axon = bt.Axon(wallet=Wallet(), **{"external_ip": "9.9.9.9", **options})
+        kept = [axon.ip, axon.port, axon.external_ip, axon.external_port, axon.full_address, axon.config().axon.port]
+        return [*kept, axon.thread_pool._max_workers, axon.started, axon.info(), list(axon.forward_class_types)]
+
+    def config_served(*argv):
+        parser = argparse.ArgumentParser()
+        bt.Axon.add_args(parser)
+        config = bt.Config(parser, args=list(argv))
+        return [served(config=config), served(config=config, port=4000, external_port=5000, ip="2.2.2.2")]
+
+    def flags(one, prefix=None):
+        """The options that a class adds to a program."""
+        parser = argparse.ArgumentParser(add_help=False)
+        one.add_args(parser, prefix)
+        one.add_args(parser, prefix)  # a second time it says nothing
+        return [(action.option_strings, action.default, action.type) for action in parser._actions]
+
+    def blamed(error, code, given=None, bare=False):
+        """How a server marks a request that failed with this error, after it had this status."""
+        message = Echo(text="hi", axon=None if bare else {"status_code": code})
+        found = bt.log_and_handle_error(message, error, given, time.time() - 5)
+        text = re.sub(r"#[0-9a-f-]{36}", "#<id>", str(found.axon.status_message))
+        return [found.axon.status_code, text, 4 < float(found.axon.process_time) < 9]
+
+    def asked_without_loop():
+        """`Dendrite.query`, for a program with no event loop: its answer, and what it leaves behind."""
+        seen = []
+        nobody = bt.AxonInfo(1, "127.0.0.1", 1, 4, ALICE, ALICE)
+        for closed in (False, True):
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            if closed:
+                loop.close()
+            dendrite = bt.Dendrite(wallet=Wallet().hotkey)
+            found = dendrite.query(nobody, Echo(text="hi"), timeout=2, deserialize=False)
+            seen.append([found.dendrite.status_code, dendrite._session is None, asyncio.get_event_loop().is_closed()])
+        return seen
+
+    errors = bt.errors
+    known = ("PriorityException", "UnknownSynapseError", "BlacklistedException", "NotVerifiedException")
+    known += ("InvalidRequestNameError", "SynapseParsingError", "RunException", "PostProcessException")
+    blame = [getattr(errors, name)("why") for name in known] + [ValueError("why")]
+
     states = ("is_success", "is_failure", "is_timeout", "is_blacklist", "failed_verification")
-    return {"Echo": Echo, "Hashed": Hashed, "filled": filled, "with_status": with_status, "STATES": states}
+    return {"Echo": Echo, "Hashed": Hashed, "filled": filled, "replied": replied, "asyncio": asyncio,
+            "with_status": with_status, "STATES": states,
+            "outcome": outcome, "served": served, "config_served": config_served, "flags": flags, "blamed": blamed, "BLAMED": blame,
+            "asked_without_loop": asked_without_loop, "SERVERS": (bt.Axon, bt.PriorityThreadPoolExecutor)}
 
 
 def without_sizes(value):

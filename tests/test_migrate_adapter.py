@@ -748,6 +748,54 @@ out["new"] = [key for _, key, _ in stored]
         )
         self.assertEqual(out["new"], ["key from new words"] * 3)
 
+    def test_a_wallet_keeps_a_key_only_once_it_is_unlocked_or_set(self) -> None:
+        """As bittensor 10's does: until then each use reads the file, which may hold a new key by now."""
+        out = self.run_with_stub("""
+class File:
+    keys = ["first", "second", "third"]
+    def get_keypair(self, password=None):
+        return self.keys.pop(0)
+    _open = get_keypair
+    def set_keypair(self, *more):
+        pass
+for kind in ("hotkey", "coldkey", "hotkeypub"):
+    setattr(bt.Wallet, kind + "_file", property(lambda self: self.file))
+    wallet = bt.Wallet()
+    wallet.file = File()
+    wallet.file.keys = ["first", "second", "third", "fourth"]
+    used = lambda: getattr(wallet, kind)
+    out[kind] = [used(), used(), getattr(wallet, "unlock_" + kind)(), used()]
+    bt._native_keypair = bt.Keypair._of = lambda key: key
+    wallet._set(kind, "mine", False, True, False, None)
+    wallet.file.keys = ["fifth"]
+    out[kind].append(used())
+""")
+        kept = ["first", "second", "third", "third", "mine"]
+        self.assertEqual(
+            out,
+            {"hotkey": kept, "coldkey": kept, "hotkeypub": ["first", "second", "third", "fourth", "fifth"]},
+        )
+
+    def test_a_password_taken_out_of_the_environment_is_gone(self) -> None:
+        """bittensor 11 puts it where `os.environ` does not see it, and then looks only there to take it out."""
+        out = self.run_with_stub("""
+import os, subprocess
+class Native:
+    env_var_name = lambda self: "BT_PW_TEST"
+    remove_password_from_env = lambda self: os.environ.pop("BT_PW_TEST", None) and None
+file = object.__new__(bt.Keyfile)
+file._native = Native()
+ask = [sys.executable, "-c", "import os; print('BT_PW_TEST' in os.environ)"]
+seen = lambda: subprocess.run(ask, capture_output=True, text=True).stdout.strip()
+os.putenv("BT_PW_TEST", "x")
+out["saved"] = [seen(), file.remove_password_from_env(), seen(), file.remove_password_from_env()]
+os.environ["BT_PW_TEST"] = "x"
+out["given"] = [seen(), file.remove_password_from_env(), seen(), file.remove_password_from_env()]
+""")
+        # On Windows, where bittensor does not run, it is taken out too, and only the answer is that of `os.environ`.
+        self.assertEqual(out["saved"], ["True", os.name != "nt", "False", False])
+        self.assertEqual(out["given"], ["True", True, "False", False])
+
     def test_two_copies_are_one_module_in_a_program(self) -> None:
         # as there is one `bittensor`: what a test replaces in it is replaced for every file
         second = Path(self.folder.name, "pkg", "bittensor_v10.py")

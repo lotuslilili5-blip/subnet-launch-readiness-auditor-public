@@ -3,10 +3,12 @@
 | Report | What it shows |
 |---|---|
 | [chain-proof.md](chain-proof.md) / [.json](chain-proof.json) | The adapter against bittensor 10.5.0 on the official local chain: every read, write and message twice, compared ([how it works](../examples/chain-proof/README.md)) |
+| [planted-mistakes.md](planted-mistakes.md) / [.json](planted-mistakes.json) | Would the checks notice a wrong adapter? 200 small mistakes planted at random, one at a time, and every one that nobody noticed ([how it works](../examples/planted-mistakes/README.md)); [the first run](planted-mistakes-first.md) / [.json](planted-mistakes-first.json), before we asked more questions |
 | [real-subnets.md](real-subnets.md) / [.json](real-subnets.json) | Nine public subnet repositories at pinned commits, migrated in both ways, with the counts of each. `python3 examples/real-subnets/measure.py WORKDIR` fetches the same commits and reproduces them |
+| [census.md](census.md) / [.json](census.json) | Every subnet of the main network: how many public repositories bittensor 11 breaks, and how much of that one command settles. Totals only ([how it works](../examples/census/README.md)) |
 | [real-rehearsals.md](real-rehearsals.md) | The own tests of public subnet repositories, on bittensor 10 and migrated on 11.3, with every failure ([data](real-rehearsals.json)) |
 | [v11-migration-rao-template-539b77c.md](v11-migration-rao-template-539b77c.md) | The archived subnet template, migrated in both ways: every command's own report |
-| [template-trial.md](template-trial.md) / [.json](template-trial.json) | The same template, migrated and started: its own miner and validator on a local chain, on bittensor 10 and on 11.3 ([how it works](../examples/template-trial/README.md), [the run](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/runs/51896760911)) |
+| [template-trial.md](template-trial.md) / [.json](template-trial.json) | The same template, migrated and started: its own miner and validator on a local chain, on bittensor 10 and on 11.3 ([how it works](../examples/template-trial/README.md), [the run](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/runs/51952935535)) |
 | [launch-board.md](launch-board.md) / [.json](launch-board.json) | The launch board (`--netuid`) held against the official local chain: whose weights it said would be lost, and whose were ([how it works](../examples/launch-board/README.md)) |
 | [board-check.json](board-check.json) | The board's own reading of every subnet of the main network, compared with bittensor 11's at one block |
 | [hand-made-migration.md](hand-made-migration.md) | A real team's own migration to bittensor 11, beside what the command changes from the same commit |

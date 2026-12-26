@@ -14,6 +14,7 @@ looks up its public address once, as it always does.
 
 from __future__ import annotations
 
+import io
 import re
 import sys
 import time
@@ -101,8 +102,15 @@ async def hashed(synapse: Hashed) -> Hashed:
     return synapse
 
 
+UNDER_WAY = []
+
+
 async def slow(synapse: Slow) -> Slow:
-    await asyncio.sleep(3)
+    UNDER_WAY.append(synapse)
+    try:
+        await asyncio.sleep(3)
+    finally:
+        UNDER_WAY.remove(synapse)
     return synapse
 
 
@@ -169,9 +177,44 @@ def serve(side: str, port: int) -> None:
     axon.attach(n["banned"], blacklist_fn=n["ban"]).attach(n["guarded"], verify_fn=n["guard"])
     axon.attach(n["ranked"], priority_fn=n["rank"])
     axon.start()
+    written = io.StringIO()
+    bt.logging.set_trace()
+    bt.logging._handlers[0].setStream(written)
     give({"info": axon.info().to_string(), "str": str(axon)})
     sys.stdin.read()  # until the parent closes the pipe
+    settle(n["UNDER_WAY"])
     axon.stop()
+    time.sleep(0.2)  # a listener thread does the writing
+    give(lines(written.getvalue()))
+
+
+def settle(under_way: list, patience: float = 20) -> None:
+    """Wait for the requests whose caller has gone: whether they still get into the log would be chance."""
+    until = time.monotonic() + patience
+    while under_way and time.monotonic() < until:
+        time.sleep(0.05)
+    time.sleep(0.3)  # the server writes its line after the answer is made
+
+
+def lines(log: str) -> list[str]:
+    """What a server wrote about its requests, each kind once: how many of the 50 at once overtake another is chance."""
+    log = re.sub(r"\x1b\[\d+m", "", log)
+    found = {
+        re.sub(
+            r"\| \d+ B \|",
+            "| <size> B |",
+            re.sub(r"\S+:\d+ +\| ", "", line.split("|", 2)[-1], count=1).strip(),
+        )
+        for line in log.splitlines()
+        if "|" in line
+    }
+    return sorted(
+        {
+            re.sub(r"(127\.0\.0\.1:)\d+", r"\1<from>", line)
+            for line in found
+            if not re.search("a newer one was last|^Trace enabled", line)
+        }
+    )
 
 
 def ask(side: str, ports: list[int]) -> None:
@@ -347,7 +390,9 @@ def plain(value: object, port: int) -> object:
     if not isinstance(value, str):
         return value
     value = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>", value)
-    value = re.sub(r"\b\d{19}\b", "<nonce>", value.replace(str(port), "<port>"))
+    value = re.sub(
+        r"\b\d{19}\b", "<nonce>", re.sub(rf"(?<![0-9A-Za-z]){port}(?![0-9A-Za-z])", "<port>", value)
+    )
     value = re.sub(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)\d+\.\d+\.\d+\.\d+\b", "<public address>", value)
     value = re.sub(r"request was \d+\.\d\d seconds", "request was <age> seconds", value)
     return re.sub(r"0x[0-9a-f]{128}\b(?<!0{128})", "<signature>", value)
@@ -380,8 +425,7 @@ def run(pythons: dict[str, str]) -> list[Row]:
         clients = {side: Child(pythons[side], script, "ask", side, *ports.values()) for side in SIDES}
         answers = {side: client.result(120) for side, client in clients.items()}
     finally:
-        for server in servers.values():
-            server.stop()
+        logs = {side: sorted(set(plain(server.stop(), ports[side]))) for side, server in servers.items()}
     pairs = {
         f"client {client}, server {server}": plain(answers[client][str(ports[server])], ports[server])
         for client in SIDES
@@ -390,6 +434,17 @@ def run(pythons: dict[str, str]) -> list[Row]:
     first, reference = started["v10"], pairs["client v10, server v10"]
     rows = [
         Row("messages", "servers", side, SAME if started[side] == first else DIFFERENT, first, started[side])
+        for side in SIDES
+    ]
+    rows += [
+        Row(
+            "messages",
+            "servers",
+            f"log of {side}",
+            SAME if logs[side] == logs["v10"] else DIFFERENT,
+            logs["v10"],
+            logs[side],
+        )
         for side in SIDES
     ]
     for pair, found in pairs.items():

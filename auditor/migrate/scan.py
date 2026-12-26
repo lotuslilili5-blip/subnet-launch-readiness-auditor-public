@@ -39,6 +39,7 @@ from .deps import (
     find_installs,
     find_locks,
     find_pins,
+    generation,
 )
 from .images import names, uncopied
 from .notes import (
@@ -61,6 +62,10 @@ from .notes import (
     SELLS_ALL_MESSAGE,
     ZERO_OWNER,
     ZERO_OWNER_MESSAGE,
+    EARLIER_11,
+    EARLIER_11_MESSAGE,
+    OWN_NAME,
+    OWN_NAME_MESSAGE,
     Note,
     catches_import,
     needed_imports,
@@ -97,6 +102,7 @@ from .rules import (
 from .sdkindex import Param, SdkIndex, Symbol, class_of, unpacked
 
 PACKAGE = "bittensor"
+WALLET_DIST = "bittensor-wallet"
 
 _LINE_BREAK = re.compile(r"\r\n|\r|\n")  # the line breaks Python's tokenizer counts
 _OLD_PACKAGES = frozenset({"core", "utils"})
@@ -262,9 +268,11 @@ def scan_repo(
 
 
 def scan_loaded(
-    sdk: Sdk, loaded: Repo, target: str, known: dict[str, SourceScan] | None = None
+    sdk: Sdk, loaded: Repo, target: str, known: dict[str, SourceScan] | None = None, *, installed: bool = False,
 ) -> ScanResult:
     """Scan a repository as ``loaded`` holds it, which may differ from what is on disk.
+
+    ``installed``: the adapter will be there as a package, though no requirement says so yet.
 
     ``known`` has the scans of files that need no other look, by path; those made here are added.
     """
@@ -275,7 +283,7 @@ def scan_loaded(
         tuple(rel for rel in loaded.files if not any(d in rel.parents for d in vendored)),
         loaded._cache,
     )
-    copies = Copies.of(everything)
+    copies = Copies.of(everything, installed=installed)
     repo = replace(everything, files=tuple(rel for rel in everything.files if posix(rel) not in copies.files))
     findings: list[Finding] = []
     unparseable: list[Evidence] = []
@@ -310,14 +318,16 @@ def scan_loaded(
     uses_sdk = imports_sdk or bool(pins)
     services = Services(repo)
     alone = wallet_services(repo, services, pins)
+    both = _wallet_beside_11(repo, services, pins)
     findings = [  # bittensor-wallet without bittensor: nothing moves to 11
         finding for finding in findings
         if finding.rule != "B-WALLET"
-        or (uses_sdk and (known[finding.path].imports_sdk or not alone.intersection(services.of(finding.path))))
+        or (uses_sdk and (known[finding.path].imports_sdk or not alone.intersection(services.of(finding.path)))
+            and not both.intersection(services.of(finding.path)))
     ]
     findings.extend(_dependency_findings(repo, pins, code_findings=bool(findings)))
     if uses_sdk:
-        superseded = _superseded_findings(repo, alone)
+        superseded = _superseded_findings(repo, alone, both)
         git = [one for one in find_git_packages(repo) if not _in_tests(one.path)]
         seen: dict[str, GitPackage] = {}
         for one in git:
@@ -345,6 +355,14 @@ def scan_loaded(
     for finding in findings:
         unique.setdefault((finding.rule, finding.path, finding.line, finding.col), finding)
     ordered = sorted(unique.values(), key=lambda f: (f.path, f.line, f.col, f.rule))
+    if ordered and all(_on_11(repo, finding, pins) for finding in ordered):
+        message = EARLIER_11_MESSAGE.format(target=V11)
+        notes.extend(Note(EARLIER_11, finding.path, finding.line, message) for finding in ordered)
+        ordered = []
+    notes.extend(
+        Note(OWN_NAME, one.path, one.line, OWN_NAME_MESSAGE.format(name=name))
+        for name, one in copies.own.given.items() if _given(sdk, copies.own.given, name.split("."))
+    )
     in_code = {finding.path for finding in ordered if "-DEP-" not in finding.rule}
     return ScanResult(
         target=target,
@@ -368,7 +386,7 @@ def scan_loaded(
 
 
 def _adapter_use(copies: Copies, taken: dict[str, dict[str, int]], problems: list[Evidence]) -> AdapterUse | None:
-    if not copies.files and not taken:
+    if not (copies.files or taken or problems):
         return None
     return AdapterUse(
         files=copies.files,
@@ -489,14 +507,56 @@ def wallet_services(repo: Repo, services: Services, pins: tuple[DependencyPin, .
     )
 
 
-def _superseded_findings(repo: Repo, alone: frozenset[str]) -> list[Finding]:
+def _wallet_beside_11(repo: Repo, services: Services, pins: tuple[DependencyPin, ...]) -> frozenset[str]:
+    """The dependency files that ask for bittensor 11 and, on purpose, for bittensor-wallet beside it."""
+    asked = {}
+    for pin in pins:
+        for path in (pin.path, *services.of(pin.path)):
+            asked.setdefault(path, set()).add(generation(pin.spec))
+    return frozenset(
+        path
+        for pin in find_pins(repo, name=WALLET_DIST)
+        for path in (pin.path, *services.of(pin.path))
+        if asked.get(path) == {11}
+    )
+
+
+def _on_11(repo: Repo, finding: Finding, pins: tuple[DependencyPin, ...]) -> bool:
+    """Whether the finding is only that a file names a release of 11 that is not the target."""
+    if finding.rule == "B-DEP-LOCK":
+        versions = [lock.version for lock in find_locks(repo) if lock.path == finding.path]
+    elif finding.rule == "A-DEP-PIN":
+        versions = [pin.spec for pin in pins if (pin.path, pin.line) == (finding.path, finding.line)]
+    else:
+        return False
+    return bool(versions) and all(generation(version) == 11 for version in versions)
+
+
+def _canonical(sdk: Sdk, parts: list[str]) -> str:
+    """bittensor.Wallet.x and bittensor.wallet.Wallet.x are one name."""
+    owner = sdk.r11(".".join(parts[:-1])) if len(parts) > 1 else None
+    return f"{_identity(owner)}.{parts[-1]}" if owner is not None else ".".join(parts)
+
+
+def _given(sdk: Sdk, given: Iterable[str], parts: list[str]) -> bool:
+    """Whether the program puts the name that a path starts with into the package, onto something that is there."""
+    known = {_canonical(sdk, one.split(".")) for one in given}
+    for size in range(2, len(parts) + 1) if known else ():
+        if _canonical(sdk, parts[:size]) in known:
+            return True
+        if sdk.r11(".".join(parts[:size])) is None:
+            return False
+    return False
+
+
+def _superseded_findings(repo: Repo, alone: frozenset[str], both: frozenset[str]) -> list[Finding]:
     """Requirements on packages that bittensor 11 supersedes (bittensor-wallet, bittensor-cli)."""
     rule = "B-DEP-SUPERSEDED"
     return [
         _requirement_finding(repo, pin, rule, f"{pin.raw} is superseded: {why}", RULES[rule].suggestion)
         for package, why in SUPERSEDED_PACKAGES.items()
         for pin in find_pins(repo, name=package)
-        if pin.path not in alone
+        if pin.path not in alone and not (package == WALLET_DIST and pin.path in both)
     ]
 
 
@@ -1120,7 +1180,12 @@ class _FileScan:
 
     def _by_name(self, name: str) -> _Obj:
         """In a file that imports the adapter, an object whose origin is unknown is most likely the adapter's."""
-        return _Obj(name, "name", adapted=bool(self.loads) or (self.handed and bool(self.copies.files)))
+        handed = self.handed or not (self.in_tests or self._can_make_a_client())
+        return _Obj(name, "name", adapted=bool(self.loads) or (handed and self.copies.there))
+
+    def _can_make_a_client(self) -> bool:
+        paths = {path for lines in self.bindings.values() for path in lines.values() if path}
+        return any(path == PACKAGE or path in SUBTENSOR_CTORS or path in _API_CTORS for path in paths)
 
     def _by_member(self, node: ast.Attribute) -> _Obj | None:
         """The client, known by nothing but a member that only bittensor 10's has: ``st.get_current_block()``."""
@@ -1131,6 +1196,8 @@ class _FileScan:
         makers = self.copies.own.methods.get(name, ())
         if makers and (_last_name(base) not in ("st", "sub") or any("subtensor" in maker for maker in makers)):
             return None
+        if name in self.copies.own.fields and self._call_of(node) is None:
+            return None  # a value that a class of the repository holds
         if name == "metagraph" and self._call_of(node) is None:
             return None  # `self.state.metagraph` is the metagraph, not a way to get one
         if isinstance(base, ast.Name) and (base.id in ("self", "cls") or base.id in self.bindings):
@@ -1146,7 +1213,7 @@ class _FileScan:
         return old and not any(self.sdk.r11(f"{PACKAGE}.{client}.{name}") for client in ("Subtensor", "Client"))
 
     def _may_be_own(self, node: ast.Attribute, found: _Obj) -> bool:
-        """In a file that does not import bittensor: whether the object can be one of the repository's own classes."""
+        """Whether an object known only by its name can be one of the repository's own classes."""
         own = self.copies.own
         if found.kind == "metagraph":
             return any("metagraph" in name for name in own.classes)
@@ -1299,6 +1366,8 @@ class _FileScan:
         if not self.loads:
             return {}
         first = min(alias.lineno for alias in self.loads)
+        if all(load.copies == ("",) for load in self.loads.values()) and self.copies.installed:
+            return {ADAPTER: first}  # the package brings its own
         needed = dict.fromkeys(adapter.REQUIRES[adapter.CORE], first)
         for name, line in sorted(self.taken.items(), key=lambda item: item[1]):
             wanted = [*adapter.REQUIRES_LATER.get(name.rpartition(".")[2], ())]
@@ -1315,7 +1384,32 @@ class _FileScan:
         parent = self.parents.get(node)
         return not (isinstance(parent, ast.Attribute) and parent.value is node)
 
+    def _has_a_way_out(self, node: ast.Import | ast.ImportFrom) -> bool:
+        """Whether the import is one of two, for 10 and for 11, and the other one works: ``try`` it, ``except
+        ImportError`` take the other."""
+        above = self.parents.get(node)
+        handler = above if isinstance(above, ast.ExceptHandler) else None
+        attempt = self.parents.get(above) if handler is not None else above
+        if not isinstance(attempt, (ast.Try, ast.TryStar)) or handler is None and node not in attempt.body:
+            return False
+        ways_out = [one for one in attempt.handlers if catches_import(one)]
+        if handler is not None:
+            return handler in ways_out and self._all_in_11(attempt.body)
+        return any(self._all_in_11(one.body) for one in ways_out)
+
+    def _all_in_11(self, body: list[ast.stmt]) -> bool:
+        wanted = [
+            f"{one.module}.{alias.name}" if isinstance(one, ast.ImportFrom) else alias.name
+            for one in body if isinstance(one, (ast.Import, ast.ImportFrom)) and not getattr(one, "level", 0)
+            for alias in one.names
+        ]
+        return any(map(_is_bittensor, wanted)) and not any(
+            _is_wallet(path) or _is_bittensor(path) and self.sdk.r11(path) is None for path in wanted
+        )
+
     def _check_import(self, node: ast.Import | ast.ImportFrom) -> None:
+        if self._has_a_way_out(node):
+            return
         for alias in node.names:
             if alias in self.loads:
                 self._check_load(alias, self.loads[alias])
@@ -1356,6 +1450,8 @@ class _FileScan:
         self, alias: ast.alias, path: str, asname: str | None, *, star: bool = False
     ) -> None:
         parts = path.split(".")
+        if _given(self.sdk, self.copies.own.given, parts):
+            return
         removed = self.sdk.removed_head(parts)
         if removed is not None:
             name, used = removed
@@ -1404,7 +1500,8 @@ class _FileScan:
             if not rest and "." in base:
                 return  # a name that was imported is checked at its import
         if not _is_adapter(base):
-            self._check_reference(node, call, base, rest)
+            if not _given(self.sdk, self.copies.own.given, [*base.split("."), *rest]):
+                self._check_reference(node, call, base, rest)
             return
         parts = [*base.split(".")[1:], *rest]
         if self._adapter_has(parts, node, called=call is not None):
@@ -1633,6 +1730,12 @@ class _FileScan:
             found = self._by_member(node)
         elif self.handed and self._may_be_own(node, found):
             return
+        if found is not None and found.confidence == "name":
+            own, space = self.copies.own, node.value
+            if own.asks_11 and (node.attr in own.methods or self._may_be_own(node, found)):
+                return  # a view of the repository's own, with bittensor 10's names
+            if isinstance(space, ast.Attribute) and f"{space.attr}.{node.attr}" in self.sdk.namespaced:
+                return  # client.epochs.blocks_since_last_update is 11's
         if found is not None and found.kind == "api":  # what it hands on is its client's
             known = node.attr not in _API_GROUPS and self.sdk.r10(f"{PACKAGE}.Subtensor.{node.attr}")
             found = replace(found, kind="subtensor") if known else None
@@ -1843,6 +1946,8 @@ class _FileScan:
             self._check_wallet_chain(node)
 
     def _check_wallet_import(self, node: ast.Import | ast.ImportFrom) -> None:
+        if self._has_a_way_out(node):
+            return
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if _is_wallet(alias.name):

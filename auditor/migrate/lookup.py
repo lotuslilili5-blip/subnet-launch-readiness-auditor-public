@@ -1,5 +1,7 @@
 """What a name of bittensor 10 is in bittensor 11, and how a name of 11 is called: ``migrate lookup NAME``.
 
+An error message, or a whole traceback, stands for the name that it is about.
+
 The answers come from the indexes of both official packages, and the advice from the scanner: it is
 given a line of code that uses the name, so a lookup says what a scan of such code would say.
 """
@@ -9,6 +11,7 @@ from __future__ import annotations
 import ast
 import difflib
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -44,7 +47,31 @@ _OBJECTS = {
 }
 _CALLED = frozenset({"class", "function", "method"})
 _UNSEEN = frozenset({"external", "dynamic"})  # the index has no list of what these have
+_WALLET = "bittensor_wallet"  # a package of its own beside bittensor 10, part of bittensor 11
 _NEAR = 5
+_LONGEST_ERROR = 100_000  # characters of a traceback
+_MESSAGE = re.compile(r"^\s*(?:[\w.]+(?:Error|Exception):\s|Traceback \()|\bhas no attribute '", re.M)
+_ABOUT = tuple(
+    re.compile(pattern)
+    for pattern in (
+        r"(?:type object )?'(?P<owner>\w+)'(?: object)? has no attribute '(?P<name>\w+)'",
+        r"\bmodule '(?P<owner>bittensor[\w.]*)' has no attribute '(?P<name>\w+)'",
+        r"\b(?P<owner>bittensor)\.(?P<name>\w+) was removed in v11",
+        r"No module named '(?P<name>[\w.]+)'",
+        r"cannot import name '(?P<name>\w+)' from (?:partially initialized module )?'(?P<owner>[\w.]+)'",
+        r"\b(?P<name>\w+)\.__init__\(\) (?:got|missing|takes)\b",
+        r"\b(?P<owner>[A-Z]\w+)\.(?P<name>\w+)\(\) (?:got|missing|takes)\b",
+    )
+)
+_INSIDE = {"SyncClient": "Subtensor", "AsyncClient": "AsyncSubtensor"}  # what the package calls them itself
+_CHAIN = {
+    "IncorrectWeightVersionKey": (
+        "Subtensor.set_weights",
+        "The chain refuses weights that were sent with a lower version key than the subnet asks for. Where the code names "
+        "none, bittensor 10.5.0 sends 10005000 and bittensor 11 sends 0. Pass the subnet's own version_key; "
+        "`--netuid` compares the code with the live setting.",
+    )
+}
 
 
 @dataclass(frozen=True)
@@ -59,6 +86,7 @@ class Answer:
     in_adapter: bool = False
     members: tuple[str, ...] = ()  # what a class, a module or a group of calls has in 11
     near: tuple[str, ...] = ()  # names that look like the one asked for
+    is_error: bool = False  # an error message was given, and it names nothing of bittensor
 
 
 @dataclass(frozen=True)
@@ -83,10 +111,12 @@ class Lookup:
 
 def look_up(sdk: Sdk, asked: str) -> Answer:
     """The answer for one name, written as in code: ``bt.Subtensor``, ``self.subtensor.get_current_block()``."""
-    parts = _parts(asked)
+    refused = next((said for error, said in _CHAIN.items() if error in asked[-_LONGEST_ERROR:]), None)
+    is_error = refused is None and _MESSAGE.search(asked[-_LONGEST_ERROR:]) is not None
+    parts = refused[0].split(".") if refused else _of_error(sdk, asked) if is_error else _parts(asked)
     name = _meant(sdk, parts) if parts else None
     if name is None:
-        return Answer(asked, None, near=_near(sdk, parts[-1]) if parts else ())
+        return Answer(asked, None, near=_near(sdk, parts[-1]) if parts else (), is_error=is_error)
     before, now = sdk.r10(name), sdk.r11(name)
     scanned = scan_source(sdk, "lookup.py", _example(sdk, name, before or now))
     last = max((finding.line for finding in scanned.findings), default=0)
@@ -99,7 +129,7 @@ def look_up(sdk: Sdk, asked: str) -> Answer:
         in_11=_described(name, now),
         advice=advice,
         target=_described(target, sdk.r11(target)) if target else None,
-        notes=tuple(note.message for note in scanned.notes),
+        notes=(*(refused[1:] if refused else ()), *(note.message for note in scanned.notes)),
         in_adapter=before is not None and adapter.resolve(name.split(".")[1:]) is not None,
         members=_members(sdk.v11, now),
     )
@@ -107,6 +137,8 @@ def look_up(sdk: Sdk, asked: str) -> Answer:
 
 def to_text(answer: Answer) -> str:
     if answer.name is None:
+        if answer.is_error:
+            return f"{answer.asked.strip()[-_LONGEST:]}\n- This error is not about a name of bittensor {V10} or {V11}.\n"
         lines = [answer.asked.strip()[:_LONGEST], f"- Neither bittensor {V10} nor {V11} has this name."]
         if answer.near:
             lines.append(f"- Names like it: {', '.join(answer.near)}")
@@ -158,6 +190,36 @@ def to_dict(answer: Answer) -> dict:
 # --------------------------------------------------------------------------
 # which name is meant
 # --------------------------------------------------------------------------
+
+
+def _of_error(sdk: Sdk, text: str) -> list[str]:
+    """The name that an error of Python is about; nothing when it is not one of bittensor's."""
+    lines = [line for line in text[-_LONGEST_ERROR:].splitlines() if line.strip(" ~^\t")]
+    if not lines:
+        return []
+    found = next((match for line in reversed(lines) for one in _ABOUT if (match := one.search(line))), None)
+    code = _parts(lines[-2]) if len(lines) > 1 else []  # the line that failed, where a traceback shows it
+    if found is None:
+        return (
+            code
+            if "'module' object is not callable" in lines[-1] and code[:1] and code[0] in _SDK_NAMES
+            else []
+        )
+    named = found.groupdict()
+    owner, name = named.get("owner") or "", named["name"]
+    if "No module named" in found[0]:
+        parts = name.split(".")
+        if parts[0] not in (PACKAGE, _WALLET):
+            return []
+        parts = code if code[: len(parts)] == parts else parts
+        return [PACKAGE, parts[-1] if parts[1:] else "wallet"] if parts[0] == _WALLET else parts
+    owner, name = _INSIDE.get(owner, owner), _INSIDE.get(name, name)
+    if owner.split(".")[0] in (PACKAGE, _WALLET):
+        return [PACKAGE, name] if owner.startswith(_WALLET) else [*owner.split("."), name]
+    holder = f"{PACKAGE}.{owner or name}"
+    if sdk.r10(holder) is None and sdk.r11(holder) is None:
+        return []
+    return [PACKAGE, *filter(None, (owner, name))]
 
 
 def _parts(text: str) -> list[str]:

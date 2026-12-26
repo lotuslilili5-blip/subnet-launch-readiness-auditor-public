@@ -93,6 +93,7 @@ async function check(read, where) {
 
 function repository(text) {
   check(({ rules, say, signal, chain }) => {
+    if (!text && !chain) throw new Problem("Write the subnet's number, such as 13, or its repository as owner/name.");
     if (!text && chain && !chain.named)
       throw new Problem(`The chain names no repository on GitHub for subnet ${chain.netuid}. Write it beside the number.`);
     return github(address(text || chain?.named || ""), rules, { say, signal });
@@ -101,12 +102,33 @@ function repository(text) {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (netuid.value.includes("/") && !field.value.trim()) [field.value, netuid.value] = [netuid.value, ""]; // an address in the first field
   const text = field.value.trim();
   const parts = Object.entries({ repo: text, netuid: netuid.value.trim() }).filter(([, value]) => value);
   const readable = (value) => encodeURIComponent(value).replaceAll("%2F", "/").replaceAll("%3A", ":");
   history.replaceState(null, "", `?${parts.map(([name, value]) => `${name}=${readable(value)}`).join("&")}`);
   repository(text);
 });
+/** What an error or a name is about. It has its own place on the page, and stops a check that still runs. */
+const [question, error, answer] = ["lookup", "error", "answer"].map((id) => document.getElementById(id));
+question.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  running?.abort();
+  const mine = (running = new AbortController());
+  status.hidden = true;
+  answer.replaceChildren(el("p", { textContent: "Looking it up" }));
+  try {
+    const [name, ...said] = await examine({ error: error.value }, mine.signal);
+    const lines = said.map((line) => el("li", { textContent: line.replace(/^- /, "") }));
+    answer.replaceChildren(el("p", {}, el("code", { textContent: name })), el("ul", {}, ...lines));
+  } catch (failure) {
+    if (mine.signal.aborted) return answer.replaceChildren();
+    answer.replaceChildren(el("p", { textContent: `This stopped with an error (${failure.message}).` }));
+  } finally {
+    if (running === mine) running = undefined;
+  }
+});
+question.addEventListener("focusin", start, { once: true });
 form.addEventListener("focusin", start, { once: true });
 form.addEventListener("pointerenter", start, { once: true });
 stop.addEventListener("click", () => {

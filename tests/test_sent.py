@@ -62,6 +62,53 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(sent(code.format("key=31")), number(31))
         self.assertEqual(sent(code.format("read()"))[0][0], UNKNOWN)
 
+    def test_a_default_counts_where_nothing_is_given(self) -> None:
+        code = "K = 8\n\n\ndef put(w, key=K):\n    subtensor.set_weights(netuid=1, version_key=key)\n\n\nput({})\n"
+        self.assertEqual(sent(code.format("w")), number(8))
+        self.assertEqual(sent(code.format("w, 9")), number(9))
+        for hidden in ("*all", "**all"):
+            self.assertEqual(sent(code.format(hidden))[0][0], UNKNOWN)
+        made = "class C:\n    def __init__(self, *, key: int = 6):\n        self.key = key\n\n    def go(self):\n"
+        made += "        self.subtensor.set_weights(netuid=1, version_key=self.key)\n\n\nC().go()\n"
+        self.assertEqual(sent(made), number(6))
+
+    def test_an_option_of_the_command_line(self) -> None:
+        code = "import argparse\np = argparse.ArgumentParser()\np.add_argument('--version-key', type=int{})\n"
+        code += "args = p.parse_args()\n" + CALL.format("args.version_key")
+        self.assertEqual(sent(code.format(", default=4")), number(4, "--version-key"))
+        self.assertEqual(sent(code.format(""))[0][0], UNKNOWN)
+        self.assertEqual(sent(code.format(", dest='other', default=4"))[0][0], UNKNOWN)
+        named = code.format(", dest='key', default=5").replace("args.version_key", "args.key")
+        self.assertEqual(sent(named), number(5, "--version-key"))
+
+    def test_a_field_of_a_settings_class(self) -> None:
+        """Whoever makes the object can give it another value."""
+        code = "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Policy:\n    key: int = 0\n\n\n"
+        self.assertEqual(sent(code + CALL.format("self.policy.key")), number(0, "Policy.key"))
+        plain = code.replace("@dataclass(frozen=True)\n", "")
+        self.assertEqual(sent(plain + CALL.format("self.policy.key")), number(0))
+
+    def test_a_small_function_that_checks_its_parts(self) -> None:
+        code = """def spec(version: str) -> int:
+    \"\"\"One number.\"\"\"
+    parts = [int(p) for p in version.split(".")[:3]]
+    parts += [0] * (3 - len(parts))
+    if any(not 0 <= p < 100 for p in parts):
+        raise ValueError(version)
+    major, minor, patch = parts
+    return 10000 * major + 100 * minor + patch
+
+
+K = spec("0.6{}")
+"""
+        self.assertEqual(sent(code.format(".67") + CALL.format("K")), number(667))
+        self.assertEqual(sent(code.format("") + CALL.format("K")), number(600))
+        other = code.format("").replace("raise ValueError(version)", "return 1")
+        self.assertEqual(sent(other + CALL.format("K"))[0][0], UNKNOWN)
+
+    def test_one_of_several_values_that_are_set_together(self) -> None:
+        self.assertEqual(sent("n, k, m = read(), 12, other()\n" + CALL.format("k")), number(12))
+
     def test_a_function_in_a_function(self) -> None:
         code = "def make(key):\n    def put():\n        subtensor.set_weights(netuid=1, version_key=key)\n    return put\n"
         self.assertEqual(sent(code + "\n\nmake(9)()\n"), number(9))
@@ -99,6 +146,22 @@ class LeftOutTests(unittest.TestCase):
     def test_a_function_of_the_subnet_s_own_is_not_the_package(self) -> None:
         self.assertEqual(sent("self.set_weights()\nstore.set_weights(1)\n"), [])
 
+    def test_a_class_of_the_subnet_s_own_is_not_the_package(self) -> None:
+        task = "class SetWeights:\n    def run(self):\n        self.subtensor.set_weights(netuid=1, version_key=30)\n"
+        for start in (
+            "from subnet.tasks import SetWeights\nSetWeights(netuid=1, wallet=w)\n",
+            "from subnet import tasks\ntasks.SetWeights(netuid=1, wallet=w)\n",
+        ):
+            files = {"subnet/__init__.py": "", "subnet/tasks.py": task, "main.py": start}
+            self.assertEqual(sent(files), number(30))
+        for start in (
+            "from bittensor import SetWeights\nSetWeights(netuid=1)\n",
+            "from bittensor.intents import SetWeights as Put\nPut(netuid=1)\n",
+            "import bittensor\nbittensor.SetWeights(netuid=1)\n",
+            "def f():\n    from bittensor.intents import weights\n    weights.SetWeights(netuid=1)\n",
+        ):
+            self.assertEqual(sent(start), [(LEFT_OUT, 0, (), 0)], start)
+
 
 class OtherTests(unittest.TestCase):
     def test_a_key_that_the_chain_is_asked_for(self) -> None:
@@ -107,6 +170,8 @@ class OtherTests(unittest.TestCase):
             "k = client.query(bt.storage.SubtensorModule.WeightsVersionKey, [1])\n" + CALL.format("k"),
             "def f():\n    k = subtensor.get_subnet_hyperparameters(1).weights_version\n    "
             + CALL.format("k"),
+            "def ask(st, *, floor=1):\n    raw = st.get_hyperparameter('WeightsVersionKey')\n    return max(floor, int(raw))"
+            "\n\n\ndef f(key=3):\n    key = ask(subtensor, floor=key)\n    " + CALL.format("key"),
         ):
             with self.subTest(code):
                 self.assertEqual(sent(code)[0][0], CHAIN)
@@ -114,6 +179,8 @@ class OtherTests(unittest.TestCase):
     def test_the_arguments_of_an_extrinsic(self) -> None:
         code = "K = 5\np = {'netuid': 1, 'dests': u, 'weights': v, 'version_key': K}\n"
         self.assertEqual(sent(code), number(5))
+        settings = "DEFAULTS = {'netuid': None, 'weights': {'a': 1}, 'version_key': 0}\n"
+        self.assertEqual(sent(settings), [])
 
     def test_the_mechanism(self) -> None:
         self.assertEqual(sent(CALL.format("5, mechid=1")), [(NUMBER, 5, (), 1)])

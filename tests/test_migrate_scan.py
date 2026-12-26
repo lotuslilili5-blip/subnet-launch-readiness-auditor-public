@@ -1585,6 +1585,126 @@ class WrittenFor11Tests(unittest.TestCase):
             self.assertIsNotNone(SDK.r11(f"bittensor.Subtensor.{path}"), path)
 
 
+class MovedAlreadyTests(unittest.TestCase):
+    """Repositories on bittensor 11 that keep bittensor 10's names for themselves: their code works as it is."""
+
+    PIN = {"requirements.txt": "bittensor>=11.3.16,<12\n"}
+
+    def test_a_name_that_the_repository_puts_into_the_package(self) -> None:
+        compat = (
+            "import bittensor as bt; from bittensor.wallet import Wallet\n"
+            "class Log: ...\n"
+            "class Synapse: ...\n"
+            "def install():\n"
+            "    bt.logging = Log()\n"
+            "    if not hasattr(bt, 'Synapse'):\n"
+            "        bt.Synapse = Synapse\n"
+            "    bt.Subtensor.add_args = staticmethod(print)\n"
+            "    Wallet.add_args = staticmethod(print)\n"
+        )
+        use = (
+            "import bittensor as bt\nfrom bittensor import Synapse\nbt.logging.info('x')\nbt.Subtensor.add_args(1); bt.Wallet.add_args(1)\n"
+            "class P(bt.Synapse): ...\nbt.Axon()\n"
+        )
+        result = scan({"pkg/compat.py": compat, "pkg/use.py": use})
+        self.assertEqual([(f.path, f.rule, f.line) for f in result.findings], [("pkg/use.py", "C-NEURON", 6)])
+        notes = [note for note in result.notes if note.kind == "own-name"]
+        self.assertEqual([(note.path, note.line) for note in notes], [("pkg/compat.py", line) for line in (5, 7, 8, 9)])
+        self.assertIn("bittensor.logging", notes[0].message)
+
+    def test_what_is_no_such_name(self) -> None:
+        use = "import bittensor as bt\nbt.logging.info('x')\n"
+        for path, code in (
+            ("tests/conftest.py", "import bittensor as bt\nbt.logging = None\n"),  # only while the tests run
+            ("a.py", "import bittensor as bt\nbt.logging.level = 3\n"),  # there is no bt.logging to set it on
+            ("a.py", "import other as bt\nbt.logging = 3\n"),
+        ):
+            with self.subTest(code):
+                result = scan({path: code, "use.py": use})
+                self.assertIn(("use.py", 2), [(f.path, f.line) for f in result.findings])
+
+    def test_what_a_namespace_of_11_has(self) -> None:
+        code = (
+            "import bittensor as bt\n"
+            "class C:\n"
+            "    def go(self, n):\n"
+            "        self.client.hyperparameters.weights_rate_limit(n)\n"
+            "        self.client.epochs.blocks_since_last_update(n, 1)\n"
+        )
+        self.assertEqual(pairs(scan({"a.py": code})), [])
+
+    def test_a_field_of_the_repository_s_own_class(self) -> None:
+        own = "class Hyper:\n    tempo: int\n    weights_rate_limit: int = 0\n"
+        use = "import bittensor as bt\ndef f(hp):\n    return hp.weights_rate_limit\n"
+        self.assertEqual(pairs(scan({"own.py": own, "a.py": use})), [])
+        self.assertEqual(pairs(scan({"a.py": use})), [("B-SUBTENSOR", 3)])
+        called = use.replace("rate_limit\n", "rate_limit(1)\n")
+        self.assertEqual(pairs(scan({"own.py": own, "a.py": called})), [("B-SUBTENSOR", 3)])
+
+    def test_a_view_that_has_the_old_names(self) -> None:
+        code = (
+            "import bittensor as bt\n"
+            "class View:\n"
+            "    @property\n"
+            "    def n(self): ...\n"
+            "def f(self):\n"
+            "    return self.metagraph.n\n"
+        )
+        self.assertEqual(pairs(scan({**self.PIN, "a.py": code})), [])
+        kept = code.replace("class View", "class MetagraphView").replace("def n(self): ...", "def m(self): ...")
+        self.assertEqual(pairs(scan({**self.PIN, "a.py": kept})), [])
+        # without a requirement on 11 it may as well be bittensor 10's
+        self.assertEqual(pairs(scan({"a.py": code})), [("B-METAGRAPH", 6)])
+
+    def test_both_packages_are_asked_for(self) -> None:
+        code = "import bittensor\nfrom bittensor_wallet import Keypair\n"
+        both = "bittensor>=11.3.16,<12\nbittensor-wallet>=4.1\n"
+        self.assertEqual(pairs(scan({"requirements.txt": both, "a.py": code})), [])
+        self.assertEqual(pairs(scan({**self.PIN, "a.py": code})), [("B-WALLET", 2)])
+        old = both.replace(">=11.3.16,<12", "==10.5.0")
+        self.assertIn(("B-WALLET", 2), pairs(scan({"requirements.txt": old, "a.py": code})))
+
+    def test_an_import_with_a_way_out(self) -> None:
+        new, old = "from bittensor.sp_core import Keypair", "from bittensor import Keypair"
+        wallet = "from bittensor_wallet import Keypair"
+        for first, second, expected in (
+            (new, old, []), (old, new, []), (wallet, new, []), (new, wallet, []),
+            (old, "Keypair = None", [("B-MOVED", 2)]),
+            (old, wallet, [("B-MOVED", 2), ("B-WALLET", 4)]),
+            ("from bittensor.sp_core import Nothing", old, [("B-MOVED", 4), ("B-UNKNOWN", 2)]),
+        ):
+            with self.subTest(first=first, second=second):
+                code = f"try:\n    {first}\nexcept ImportError:\n    {second}\n"
+                self.assertEqual(sorted(pairs(scan({"b.py": "import bittensor\n", "a.py": code}))), expected)
+        code = f"try:\n    {new}\nexcept KeyError:\n    {old}\n"
+        self.assertEqual(pairs(scan({"a.py": code})), [("B-MOVED", 4)])
+
+    def test_nothing_but_an_earlier_release_of_11(self) -> None:
+        lock = '[[package]]\nname = "bittensor"\nversion = "11.3.0"\n'
+        files = {"requirements.txt": "bittensor==11.3.7\n", "uv.lock": lock, "a.py": "import bittensor\n"}
+        result = scan(files)
+        self.assertEqual((pairs(result), result.exit_code), ([], 0))
+        notes = [(note.path, note.line) for note in result.notes if note.kind == "earlier-11"]
+        self.assertEqual(notes, [("requirements.txt", 1), ("uv.lock", 2)])
+        result = scan({**files, "b.py": "import bittensor as bt\nbt.logging.info('x')\n"})
+        self.assertEqual({f.rule for f in result.findings}, {"A-DEP-PIN", "B-DEP-LOCK", "A-LOG-CALL"})
+
+
+class AdaptedClientElsewhereTests(unittest.TestCase):
+    def test_a_file_that_takes_only_a_helper_from_the_package(self) -> None:
+        """Its client is made by the files that have the adapter by now."""
+        code = (
+            "def f(self):\n"
+            "    from bittensor.core.extrinsics.pallets import SubtensorModule\n"
+            "    return self.subtensor.get_current_block()\n"
+        )
+        files = {"main.py": "from bittensor_v10 import Subtensor\n", "a.py": code}
+        files["bittensor_v10.py"] = adapter.text(adapter.CORE)
+        self.assertEqual(pairs(scan(files)), [("B-MODULE", 2)])
+        files["a.py"] = code.replace("def f", "from bittensor import Subtensor\ndef f")
+        self.assertIn(("A-BLOCK", 4), pairs(scan(files)))
+
+
 class V11RefTests(unittest.TestCase):
     """Each finding names the 11.3 replacement it points at (the task list's target)."""
 

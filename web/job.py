@@ -25,8 +25,9 @@ from auditor.launch import board_of, repository_of, to_dict as board_to_dict
 from auditor.migrate.apply import ApplyResult, apply_repo
 from auditor.migrate.deps import LOCK_TOOLS
 from auditor.migrate.edits import Source, unified_diff
+from auditor.migrate.lookup import look_up, to_text
 from auditor.migrate.report import apply_to_dict
-from auditor.migrate.scan import Finding
+from auditor.migrate.scan import Finding, load_sdk
 from auditor.model import AuditError
 from auditor.report import to_dict
 
@@ -61,6 +62,11 @@ def subnet(netuid: int, send: Callable[[str, str], str]) -> str:
     except AuditError:
         named = ""
     return json.dumps({**found.to_dict(), "named": named})
+
+
+def explain(asked: str) -> str:
+    """What the name, or the error message, that somebody typed is about: its lines, as `migrate lookup` prints them."""
+    return json.dumps(to_text(look_up(load_sdk(), asked)).splitlines())
 
 
 def check(
