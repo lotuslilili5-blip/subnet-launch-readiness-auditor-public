@@ -1,0 +1,27 @@
+# The two files beside this one as a package, for a repository that would rather name them in one line
+# than hold a copy of them. `migrate apply --adapter --package` writes that line.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bittensor-v10-adapter"
+version = "10.5.0.post1"
+description = "The names of bittensor 10.5.0, answered by bittensor 11.3: import bittensor_v10 as bt"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "bittensor>=11.3.16,<11.4",
+    "numpy>=2.0.1,<3.0.0",
+    "aiohttp>=3.13.4,<4.0",
+    "fastapi>=0.110.1",
+    "uvicorn>=0.20.0",
+    "async-substrate-interface>=2.0.4,<3.0.0",
+    "msgpack-numpy-opentensor~=0.5",
+]
+
+[project.urls]
+Source = "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public"
+
+[tool.setuptools]
+py-modules = ["bittensor_v10", "bittensor_v10_net"]
