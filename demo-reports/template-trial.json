@@ -1,0 +1,235 @@
+{
+ "schema": "slra-template-trial/1",
+ "verdict": "THE SAME",
+ "checks": [
+  {
+   "name": "validators that the miner answered",
+   "status": "same",
+   "expected": [
+    "val10",
+    "val11"
+   ],
+   "v10": [
+    "val10",
+    "val11"
+   ],
+   "v11": [
+    "val10",
+    "val11"
+   ]
+  },
+  {
+   "name": "first scores of the validator",
+   "status": "same",
+   "expected": [
+    {
+     "miner10": 0.1,
+     "miner11": 0.1,
+     "silent": 0.0
+    },
+    {
+     "miner10": 0.19,
+     "miner11": 0.19,
+     "silent": 0.0
+    },
+    {
+     "miner10": 0.271,
+     "miner11": 0.271,
+     "silent": 0.0
+    }
+   ],
+   "v10": [
+    {
+     "miner10": 0.1,
+     "miner11": 0.1,
+     "silent": 0.0
+    },
+    {
+     "miner10": 0.19,
+     "miner11": 0.19,
+     "silent": 0.0
+    },
+    {
+     "miner10": 0.271,
+     "miner11": 0.271,
+     "silent": 0.0
+    }
+   ],
+   "v11": [
+    {
+     "miner10": 0.1,
+     "miner11": 0.1,
+     "silent": 0.0
+    },
+    {
+     "miner10": 0.19,
+     "miner11": 0.19,
+     "silent": 0.0
+    },
+    {
+     "miner10": 0.271,
+     "miner11": 0.271,
+     "silent": 0.0
+    }
+   ]
+  },
+  {
+   "name": "the validator says that it set its weights",
+   "status": "same",
+   "expected": true,
+   "v10": true,
+   "v11": true
+  },
+  {
+   "name": "weights of the validator on the chain",
+   "status": "same",
+   "expected": {
+    "miner10": 65535,
+    "miner11": 65535
+   },
+   "v10": {
+    "miner10": 65535,
+    "miner11": 65535
+   },
+   "v11": {
+    "miner10": 65535,
+    "miner11": 65535
+   }
+  },
+  {
+   "name": "address of the miner on the chain",
+   "status": "same",
+   "expected": {
+    "ip": 2130706434,
+    "ip_type": 4,
+    "protocol": 4,
+    "version": 10005000
+   },
+   "v10": {
+    "ip": 2130706434,
+    "ip_type": 4,
+    "protocol": 4,
+    "version": 10005000
+   },
+   "v11": {
+    "ip": 2130706434,
+    "ip_type": 4,
+    "protocol": 4,
+    "version": 10005000
+   }
+  },
+  {
+   "name": "neurons that still run at the end",
+   "status": "same",
+   "expected": 2,
+   "v10": 2,
+   "v11": 2
+  },
+  {
+   "name": "errors that the template wrote into its log",
+   "status": "same",
+   "expected": [],
+   "v10": [],
+   "v11": []
+  }
+ ],
+ "as_it_is": "AttributeError: module 'bittensor' has no attribute 'metagraph'. Did you mean: 'Metagraph'?",
+ "migration": {
+  "before": 262,
+  "after": 17,
+  "files": 21,
+  "changes": [
+   "docs/stream_tutorial/client.py: - import bittensor as bt",
+   "docs/stream_tutorial/client.py: + import bittensor_v10 as bt",
+   "docs/stream_tutorial/config.py: - import bittensor as bt",
+   "docs/stream_tutorial/config.py: + import bittensor_v10 as bt",
+   "docs/stream_tutorial/miner.py: - import bittensor as bt",
+   "docs/stream_tutorial/miner.py: + import bittensor_v10 as bt",
+   "docs/stream_tutorial/protocol.py: - import bittensor as bt",
+   "docs/stream_tutorial/protocol.py: + import bittensor_v10 as bt",
+   "neurons/miner.py: - import bittensor as bt",
+   "neurons/miner.py: + from template import bittensor_v10 as bt",
+   "neurons/validator.py: - import bittensor as bt",
+   "neurons/validator.py: + from template import bittensor_v10 as bt",
+   "template/api/dummy.py: - import bittensor as bt",
+   "template/api/dummy.py: + from template import bittensor_v10 as bt",
+   "template/api/get_query_axons.py: - import bittensor as bt",
+   "template/api/get_query_axons.py: + from template import bittensor_v10 as bt",
+   "template/base/miner.py: - import bittensor as bt",
+   "template/base/miner.py: + from template import bittensor_v10 as bt",
+   "template/base/neuron.py: - import bittensor as bt",
+   "template/base/neuron.py: + from template import bittensor_v10 as bt",
+   "template/base/utils/weight_utils.py: - import bittensor",
+   "template/base/utils/weight_utils.py: + from template import bittensor_v10 as bittensor",
+   "template/base/validator.py: - import bittensor as bt",
+   "template/base/validator.py: + from template import bittensor_v10 as bt",
+   "template/mock.py: - import bittensor as bt",
+   "template/mock.py: + from template import bittensor_v10 as bt",
+   "template/protocol.py: - import bittensor as bt",
+   "template/protocol.py: + from template import bittensor_v10 as bt",
+   "template/utils/config.py: - import bittensor as bt",
+   "template/utils/config.py: + from .. import bittensor_v10 as bt",
+   "template/utils/uids.py: - import bittensor as bt",
+   "template/utils/uids.py: + from template import bittensor_v10 as bt",
+   "template/validator/forward.py: - import bittensor as bt",
+   "template/validator/forward.py: + from template import bittensor_v10 as bt",
+   "template/validator/reward.py: - import bittensor as bt",
+   "template/validator/reward.py: + from template import bittensor_v10 as bt",
+   "tests/helpers.py: + from template.bittensor_v10 import Balance, NeuronInfo, AxonInfo, PrometheusInfo",
+   "tests/helpers.py: + from bittensor import __ss58_format__",
+   "tests/helpers.py: - from bittensor import (",
+   "tests/helpers.py: -     Balance,",
+   "tests/helpers.py: -     NeuronInfo,",
+   "tests/helpers.py: -     AxonInfo,",
+   "tests/helpers.py: -     PrometheusInfo,",
+   "tests/helpers.py: -     __ss58_format__,",
+   "tests/helpers.py: - )",
+   "tests/test_mock.py: - import bittensor as bt",
+   "tests/test_mock.py: + from template import bittensor_v10 as bt",
+   "tests/test_template_validator.py: - import bittensor as bt",
+   "tests/test_template_validator.py: + from template import bittensor_v10 as bt"
+  ],
+  "left": [
+   "docs/stream_tutorial/config.py:12 B-UNKNOWN",
+   "docs/stream_tutorial/config.py:13 B-UNKNOWN",
+   "template/api/dummy.py:23 B-UNKNOWN",
+   "template/api/dummy.py:26 B-UNKNOWN",
+   "template/base/neuron.py:83 B-UNKNOWN",
+   "tests/helpers.py:20 B-UNKNOWN",
+   "tests/helpers.py:21 B-UNKNOWN",
+   "tests/helpers.py:22 B-UNKNOWN",
+   "tests/helpers.py:23 B-UNKNOWN",
+   "tests/helpers.py:24 B-UNKNOWN",
+   "tests/helpers.py:25 B-UNKNOWN",
+   "tests/helpers.py:31 B-UNKNOWN",
+   "tests/helpers.py:34 B-UNKNOWN",
+   "tests/helpers.py:115 B-UNKNOWN",
+   "tests/helpers.py:123 B-UNKNOWN",
+   "tests/helpers.py:124 B-UNKNOWN",
+   "tests/test_mock.py:10 B-UNKNOWN"
+  ]
+ },
+ "logs": {},
+ "template": {
+  "repository": "RaoFoundation/bittensor-subnet-template",
+  "commit": "539b77c30d60dea236ab1c48a3bde7f495caf516"
+ },
+ "sdks": {
+  "v10": {
+   "bittensor": "10.5.0",
+   "python": "3.12.16"
+  },
+  "v11": {
+   "bittensor": "11.3.16",
+   "python": "3.12.16"
+  }
+ },
+ "chain": {
+  "image": "ghcr.io/raofoundation/subtensor-localnet@sha256:4615833058d65418e1cd36bab562669a6d59766c0fc35c7794e40e334d69caaf",
+  "runtime": 601
+ },
+ "adapter": {
+  "bittensor_v10.py": "e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6",
+  "bittensor_v10_net.py": "d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9"
+ }
+}

@@ -14,8 +14,7 @@ lock files, 2026-12-22).
 
 Moving is work, and it is a risk. Miners and validators belong to different
 people, and bittensor 11 signs requests in a format that a bittensor 10 neuron
-does not know, so a subnet would have to switch on one day. A list of what
-breaks, however long, solves neither.
+does not know, so a subnet would have to switch on one day.
 
 ## What it does
 
@@ -23,7 +22,7 @@ breaks, however long, solves neither.
 also patched paths) and requirements and adds an adapter to the repository: one or two plain Python files
 that carry bittensor 10's API over to 11.3.
 
-- **The code stays.** No rewrite, no new package to depend on, no lock-in.
+- **The code stays.** No rewrite, no new package to depend on.
 - **No flag day.** Requests and weights keep bittensor 10's format, so migrated
   and unmigrated neurons work together. The adapter runs on bittensor 10 too:
   change the imports first and the version later.
@@ -55,18 +54,20 @@ and a server for AI coding tools.
   settled 1,707 of 2,292 (74.5%); 1,705 of the 1,707 are logging calls. Neither
   added a finding or a file that no longer compiles.
 - **Their own tests.** Four public subnets' tests ran before and after: 5,586 pass on both,
-  12 fail after, all about bittensor 10 itself or its absence, as the tool had named.
+  12 fail after, all about bittensor 10 itself or its absence.
 - **Beside a migration by hand.** One team changed 90 files for the same step and
   restructured; the command changes 40 lines in 35 of them and adds the adapter.
 - **Anyone can check it.** A script makes the adapter again from the official
   bittensor 10.5.0 wheel and shows that nothing else is in it but a list of edits
   and our own part. CI repeats the chain proof every week with the newest 11.3.
+- **It runs.** The official template's own miner and validator, migrated with one
+  command, set the expected weights on a local chain, on bittensor 10 and 11.
 - **More than 1000 unit tests** run on every push, on Linux, macOS and Windows.
 
 ## Who it is for
 
-- Teams that run a bittensor 10 subnet, and new teams that start from the archived
-  bittensor 10 template.
+- Teams that run a bittensor 10 subnet, and new teams that start from the official
+  template.
 - Reviewers and validators who want evidence, not a promise, about a subnet's
   readiness and its migration.
 
@@ -80,18 +81,18 @@ and a server for AI coding tools.
 
 ## Sustainability
 
-- Each SDK release is checked against the adapter by CI; the index of its API and
-  the adapter are made by generators in the repository.
-- MIT licensed, Python standard library only: nothing to host, nothing to pay for.
+- Each SDK release is checked against the adapter by CI; its API index and the
+  adapter are generated.
+- MIT licensed, Python standard library only, nothing to host.
 - We will seek a subnet or ecosystem grant to keep it current.
 
 ## Status and honest limits
 
 - No outside team has used it yet. A "Migration report" issue template invites the
-  first ones.
+  first.
 - The adapter leaves out staking and other calls that hardly any published subnet
   makes. They raise an error that names bittensor 11's call.
 - Writes were compared on a local chain only, the main network was only read, and
-  nobody has operated a migrated subnet yet.
+  no team has operated a migrated subnet yet.
 - The adapter is a bridge of about 12,800 lines, most of them bittensor 10.5.0's
   own code.

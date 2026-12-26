@@ -1,0 +1,84 @@
+# The official subnet template, migrated with one command: its own miner and validator on bittensor 10 and
+# on 11.3, in one subnet of the official local chain. It runs the template's code, so that has a machine of
+# its own which GitHub throws away afterwards. That job has no permissions, no secret and an empty
+# environment; the only keys are worthless ones that it makes for the local chain. The job that reads this
+# repository runs none of the template's code.
+name: template-trial
+
+on:
+  push:
+    paths:
+      - ".github/workflows/template-trial.yml"
+      - "auditor/migrate/adapter/**"
+      - "examples/template-trial/*.py"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  tool:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tool
+          path: |
+            auditor
+            examples/chain-proof
+            examples/template-trial
+          retention-days: 1
+
+  trial:
+    needs: tool
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: tool
+          path: tool
+      - uses: actions/checkout@v7
+        with:
+          repository: RaoFoundation/bittensor-subnet-template
+          ref: 539b77c30d60dea236ab1c48a3bde7f495caf516
+          path: template
+          persist-credentials: false
+      - id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          update-environment: false
+      - name: Install both SDKs, each with the template's requirements
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          (cd tool && "$PYTHON" -c "from auditor.migrate.prove import requirements; print(*requirements('11.3.16', own_calls=True).values(), sep='\n')") > needs.txt
+          prepare() {
+            side=$1; shift
+            "$PYTHON" -m venv "$side"
+            "$side/bin/pip" install --quiet --extra-index-url https://download.pytorch.org/whl/cpu -r template/requirements.txt "$@"
+          }
+          prepare v10 bittensor==10.5.0 & one=$!
+          prepare v11 bittensor==11.3.16 -r needs.txt & two=$!
+          wait "$one"
+          wait "$two"
+      - name: Run the template on both and compare
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          # in a process space of its own, so that nothing in it can end a process of the machine
+          alone=(sudo unshare --pid --fork --mount-proc --kill-child setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups)
+          "${alone[@]}" env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "$PYTHON" tool/examples/template-trial/run.py template \
+            --docker --v10-python v10/bin/python --v11-python v11/bin/python --report report
+      - name: Show the report
+        if: always()
+        run: |
+          cat report/template-trial.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::template-trial.json"
+          cat report/template-trial.json
+          echo "::endgroup::"

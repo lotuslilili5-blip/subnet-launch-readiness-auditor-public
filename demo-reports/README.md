@@ -6,6 +6,7 @@
 | [real-subnets.md](real-subnets.md) / [.json](real-subnets.json) | Nine public subnet repositories at pinned commits, migrated in both ways, with the counts of each. `python3 examples/real-subnets/measure.py WORKDIR` fetches the same commits and reproduces them |
 | [real-rehearsals.md](real-rehearsals.md) | The own tests of public subnet repositories, on bittensor 10 and migrated on 11.3, with every failure ([data](real-rehearsals.json)) |
 | [v11-migration-rao-template-539b77c.md](v11-migration-rao-template-539b77c.md) | The archived subnet template, migrated in both ways: every command's own report |
+| [template-trial.md](template-trial.md) / [.json](template-trial.json) | The same template, migrated and started: its own miner and validator on a local chain, on bittensor 10 and on 11.3 ([how it works](../examples/template-trial/README.md), [the run](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/runs/51896760911)) |
 | [hand-made-migration.md](hand-made-migration.md) | A real team's own migration to bittensor 11, beside what the command changes from the same commit |
 | [real-audits.md](real-audits.md) | The launch readiness audit of three real subnet repositories, and how often it was wrong on 30 |
 | [rao-template-539b77c-audit.md](rao-template-539b77c-audit.md) / [.json](rao-template-539b77c-audit.json) | The launch readiness audit of the same template, described below |

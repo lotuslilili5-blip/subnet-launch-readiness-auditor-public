@@ -97,8 +97,9 @@ target with its signature.
 
 ## What this does and does not show
 
-- **Static only.** The template's code was parsed and compiled, never imported
-  or run, and no package was installed. That the adapter gives bittensor 10's
+- **Static only.** For this report the template's code was parsed and compiled, never
+  imported or run. The migrated template was started elsewhere:
+  [template-trial.md](template-trial.md). That the adapter gives bittensor 10's
   answers is shown elsewhere, on a real chain: [chain-proof.md](chain-proof.md).
 - **Nobody worked through the 163 tasks here.** This report shows how much the
   tool does by itself on a real, public bittensor 10 code base, and what it

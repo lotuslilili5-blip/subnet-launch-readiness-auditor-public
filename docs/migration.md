@@ -514,6 +514,7 @@ that neither release has, it offers similar ones.
   `--scaffold` result under bittensor 11.3.
 - **The adapter** against bittensor 10.5.0: [`demo-reports/chain-proof.md`](../demo-reports/chain-proof.md), on every change and every week in
   [CI](../.github/workflows/chain-proof.yml).
+- **The official subnet template**, migrated and started, miner and validator, on a local chain: [`demo-reports/template-trial.md`](../demo-reports/template-trial.md).
 - **The generated server and client** under bittensor 11.3.16 and 11.3.17, with two protocols, FastAPI, httpx and test wallets over the loopback interface: all 15
   cases behaved as expected. A valid request was answered; unsigned, altered, replayed, wrongly addressed, unregistered and permit-less requests were refused.
   Publishing the address on a chain was not exercised.
