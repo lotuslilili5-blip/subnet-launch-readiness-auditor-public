@@ -44,11 +44,26 @@ class VersionKeyTests(unittest.TestCase):
         )
         self.assertIn("10005000", result.notes[0].message)
         self.assertIn("WeightsVersionKey", result.notes[0].message)
+        self.assertIn("reports success", result.notes[0].message)  # commit-reveal: the loss is silent
         self.assertEqual(result.exit_code, 0)
 
     def test_code_that_reads_the_key_elsewhere_is_still_shown_once_per_call(self) -> None:
         result = scan({"a.py": "import bittensor\nfor n in nets:\n    c.execute(bittensor.SetWeights(n, u, w), k)\n", **PIN})
         self.assertEqual(notes(result), [("set-weights-version-key", "a.py", 3)])
+
+
+class SellEverywhereTests(unittest.TestCase):
+    def test_unstake_all_sells_on_every_subnet(self) -> None:
+        code = (
+            "import bittensor as bt\n"
+            "c.execute(bt.UnstakeAll(hotkey_ss58=hk), wallet)\n"
+            "c.execute(bt.RemoveStake(hotkey_ss58=hk, netuid=1, amount_alpha='all'), wallet)\n"
+        )
+        result = scan({"a.py": code, **PIN})
+        self.assertEqual(notes(result), [("sells-everywhere", "a.py", 2)])
+        self.assertIn("every subnet", result.notes[0].message)
+        self.assertIn("RemoveStake", result.notes[0].message)
+        self.assertEqual(result.exit_code, 0)
 
 
 class ZeroOwnerTests(unittest.TestCase):

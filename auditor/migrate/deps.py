@@ -103,6 +103,38 @@ def find_pins(repo: Repo, name: str = _NAME) -> tuple[DependencyPin, ...]:
 
 
 
+_FROM_GIT = re.compile(r"""(?:\bgit\+[a-z]+://|\bgit\s*=\s*["'])(?P<url>[^"'\s,;]+)""")
+_GIT_NAMES = (
+    re.compile(r"[#&]egg=([A-Za-z0-9._-]+)"),
+    re.compile(r"""^\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(?:@|=\s*\{)"""),
+)
+
+
+@dataclass(frozen=True)
+class GitPackage:
+    path: str
+    line: int
+    name: str
+
+
+def find_git_packages(repo: Repo) -> tuple[GitPackage, ...]:
+    """The packages other than bittensor that are installed from a git address, so not from PyPI."""
+    found = []
+    for rel in repo.files:
+        if pin_file_kind(rel) in (None, "setup.py"):
+            continue
+        for number, line in enumerate((repo.text(rel) or "").lstrip("\ufeff").splitlines(), start=1):
+            git = _FROM_GIT.search(line)
+            if git is None or line.lstrip().startswith("#"):
+                continue
+            named = next((match[1] for match in (pattern.search(line) for pattern in _GIT_NAMES) if match), None)
+            last = re.split(r"[@#?]", git["url"].rstrip("/").rpartition("/")[2])[0].removesuffix(".git")
+            name = named or last
+            if re.fullmatch(r"[A-Za-z0-9._-]+", name) and _normalize(name) != _NAME:
+                found.append(GitPackage(rel.as_posix(), number, name))
+    return tuple(found)
+
+
 class Services:
     """Whose dependency files are whose: a file belongs with the nearest ones in the folders above it.
 

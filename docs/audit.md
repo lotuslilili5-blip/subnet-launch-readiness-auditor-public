@@ -49,9 +49,10 @@ URL): no report is produced, so CI can never take it for a hard fail.
 **The score** is `points / 90 x 100`: Docs 25, Structure 25, Tests/CI 20 and
 Security 20. Each category averages its checks (pass 1, warn 0.5, fail 0),
 multiplies by its weight and rounds to two decimals. The activity hint is not
-scored. A hard fail takes precedence over the score. The default threshold is 70;
-the example gate, the fixtures and the public demo use 80. Compare runs at the
-same threshold and revision.
+scored. A hard fail takes precedence over the score. The default threshold is 80
+everywhere: on the command line, in the GitHub Action, the commit hook, the web page and the
+server for AI coding tools (it was 70 in some of them until version 0.8). Compare runs at the same
+threshold and revision.
 
 **In the JSON**, check `percent`, `exit_code`, `hard_fail` and
 `hard_fail_reasons`.
@@ -93,7 +94,8 @@ reads and cannot certify that there are no secrets. Key material found only in t
 code (`tests/`, `test_*.py`, Rust code after `#[cfg(test)]`), fixtures (`fixtures/`,
 `testdata/`) or documentation (`docs/`, `.md`/`.rst`) is a warning to review by hand,
 because published test vectors and example configs live there. The published
-development keys (`//Alice` and the like) are only counted there. Key material
+development keys (`//Alice` and the like) and test phrases are only counted there; in code that
+runs they are a warning, because they leak nothing but anyone can sign with them. Other key material
 anywhere else is a hard fail, and the report lists both kinds, without the value.
 
 **Documentation.** A command counts by what it does. One that only configures,
@@ -112,6 +114,13 @@ codecs in a protocol module, requests signed with the hotkey (`bittensor.http_au
 or a function that signs and builds headers with a signature and the hotkey),
 commitments on the chain, a service's routes, or an API schema. Header names, comments,
 a health page or a client of somebody else's service do not count.
+
+**The official template's example.** Its `Dummy` protocol, a number that the miner doubles, and the reward
+for the right double are not a subnet. While they are all there is, the protocol check is a hard fail and
+the reward check fails.
+
+**Reward logic.** A function that nothing in the repository uses, tests aside, is a warning. The name and the
+use are what is seen: whether the scores are right is not.
 
 **Mechanism and anti-gaming.** "Writing your own incentive mechanism" explains no
 mechanism, and "rate limit" or "duplicate" in a log is no control. Anti-gaming is judged
@@ -148,7 +157,8 @@ A program is found in three ways:
 **What a pass needs.** From the entry (a `main`, a `__main__` guard, a served app, a command's
 function), reachable code has to use a wallet, the metagraph, an axon or dendrite, the
 protocol or the rewards. An empty `main`, an unused helper with a promising name or a dead branch
-(`if False:`) never passes.
+(`if False:`) never passes. A program that at its start imports a file of a package in this repository, which
+is not there and which no requirement brings, is a warning: a clone alone cannot start it.
 
 **What is a warning, not a hard fail.** The report says what was seen and what to look at, when
 
@@ -182,7 +192,7 @@ python3 -m auditor examples/fixtures/complete --threshold 80
 python3 -m auditor examples/fixtures/below --threshold 80 --json
 # 75.00/100, exit 1, hard_fail=false (no tests, no CI)
 python3 -m auditor examples/fixtures/missing-validator --threshold 80 --json
-# 87.82/100, exit 2, hard_fail=true (validator entrypoint missing,
+# 85.51/100, exit 2, hard_fail=true (validator entrypoint missing,
 # even though the score is above the threshold)
 ```
 

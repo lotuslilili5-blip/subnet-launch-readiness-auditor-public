@@ -207,7 +207,7 @@ class LineTests(SarifCase):
         self.assertEqual(outcome.code, 2)
         *lines, last = outcome.out.splitlines()
         self.assertTrue(any(" validator_entrypoint " in line for line in lines), lines)
-        self.assertEqual(last, "Static gate: HARD FAIL (exit 2), 87.82/100")
+        self.assertEqual(last, "Static gate: HARD FAIL (exit 2), 85.51/100")
 
     def test_lines_and_json_exclude_each_other(self):
         for argv in (["migrate", "scan", FIXTURES], [FIXTURES / "complete"]):

@@ -51,7 +51,7 @@ class AuditorTests(unittest.TestCase):
             self.assertEqual(tuple(c.id for c in r.checks), CHECK_IDS)
             self.assertEqual(len(r.checks), 20)
             self.assertFalse(r.hard_fail, r.hard_fail_reasons)
-            self.assertGreaterEqual(r.percent, 70, to_markdown(r))
+            self.assertGreaterEqual(r.percent, 80, to_markdown(r))
             self.assertEqual(r.exit_code, 0)
     def test_bad_repo_hard_fail_exit2(self):
         with tempfile.TemporaryDirectory() as d:
@@ -411,7 +411,7 @@ python scripts/neuron.py miner --netuid 1 --wallet W
                   "from neurons.miner import main as other\n"
                   "def main():\n    metagraph = other\n    print(metagraph)\n")
             r = run_audit(d)  # must not raise
-            self.assertIn(r.check("miner_entrypoint").status, ("pass", "fail"))
+            self.assertEqual(r.check("miner_entrypoint").status, "warn")  # its file is not there
     def test_cli_py_via_pyproject_and_explicit_entrypoint(self):
         cli = ("import argparse\n"
                "def run_miner(wallet):\n    print('miner', wallet)\n"

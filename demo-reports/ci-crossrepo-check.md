@@ -24,7 +24,7 @@ The action ran with the Python that `actions/setup-python` set up for it
 checked in the CI job `action-self-test`, not in this run.
 
 What this does not show: other runners than `ubuntu-latest`, a repository of
-another account, or the gate passing (the template scores 79.37, below 80).
+another account, or the gate passing (the template scored 79.37 at that commit, below 80).
 
 ## The workflow
 

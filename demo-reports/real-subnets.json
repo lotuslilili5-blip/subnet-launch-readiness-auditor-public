@@ -1,11 +1,11 @@
 {
   "schema": "slra-real-subnets/2",
   "meta": {
-    "date": "2026-12-25",
+    "date": "2026-12-26",
     "python": "3.13.18",
     "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "cpus": 4,
-    "auditor_tree": "9d4b7043eb365184bf78798a5b5231319fb1ae5a",
+    "auditor_tree": "aefde5cb26a6ae9a553763d781cd7794b676e6a1",
     "commands": {
       "adapter": [
         "python3 -m auditor migrate apply adapter --adapter --write --force --json",
@@ -26,15 +26,15 @@
       "repo": "https://github.com/RaoFoundation/bittensor-subnet-template",
       "commit": "539b77c30d60dea236ab1c48a3bde7f495caf516",
       "note": "The subnet template many subnets start from. Also measured by other v11 tools.",
-      "findings": 262,
+      "findings": 263,
       "by_tier": {
-        "A": 119,
+        "A": 120,
         "B": 117,
         "C": 26,
         "U": 0
       },
       "files_scanned": 35,
-      "files_with_findings": 21,
+      "files_with_findings": 22,
       "rewritten": 115,
       "rewritten_by_rule": {
         "A-LOG-CALL": 101,
@@ -45,10 +45,10 @@
       "introduced": 0,
       "broken": 0,
       "verify_exit": 1,
-      "tasks": 163,
-      "task_files": 22,
+      "tasks": 164,
+      "task_files": 23,
       "tasks_by_phase": {
-        "chain": 62,
+        "chain": 63,
         "client": 5,
         "config": 7,
         "dependencies": 1,
@@ -60,10 +60,10 @@
       },
       "seconds": {
         "scan": 0.5,
-        "apply": 1.1,
+        "apply": 0.7,
         "verify": 0.7,
-        "tasks": 0.9,
-        "total": 3.2
+        "tasks": 0.8,
+        "total": 2.7
       },
       "adapter": {
         "findings": 17,
@@ -74,7 +74,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 17,
-        "seconds": 2.6
+        "seconds": 2.3
       },
       "error": null
     },
@@ -115,11 +115,11 @@
         "tests": 31
       },
       "seconds": {
-        "scan": 1.3,
-        "apply": 3.7,
-        "verify": 3.7,
-        "tasks": 4.0,
-        "total": 12.7
+        "scan": 1.2,
+        "apply": 3.6,
+        "verify": 3.0,
+        "tasks": 3.7,
+        "total": 11.5
       },
       "adapter": {
         "findings": 3,
@@ -130,7 +130,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 3,
-        "seconds": 11.4
+        "seconds": 9.8
       },
       "error": null
     },
@@ -139,15 +139,15 @@
       "repo": "https://github.com/backend-developers-ltd/ComputeHorde",
       "commit": "be61dabafe5875014fd3a0f59aec9242629a6497",
       "note": "Subnet 12 (ComputeHorde).",
-      "findings": 103,
+      "findings": 104,
       "by_tier": {
-        "A": 3,
+        "A": 4,
         "B": 99,
         "C": 1,
         "U": 0
       },
       "files_scanned": 687,
-      "files_with_findings": 41,
+      "files_with_findings": 42,
       "rewritten": 2,
       "rewritten_by_rule": {
         "A-BLOCK": 2
@@ -157,20 +157,20 @@
       "introduced": 0,
       "broken": 0,
       "verify_exit": 1,
-      "tasks": 101,
-      "task_files": 40,
+      "tasks": 102,
+      "task_files": 41,
       "tasks_by_phase": {
-        "chain": 55,
+        "chain": 56,
         "dependencies": 11,
         "server": 1,
         "tests": 34
       },
       "seconds": {
-        "scan": 3.4,
-        "apply": 2.9,
-        "verify": 4.6,
-        "tasks": 4.6,
-        "total": 15.5
+        "scan": 2.3,
+        "apply": 2.6,
+        "verify": 4.5,
+        "tasks": 4.7,
+        "total": 14.1
       },
       "adapter": {
         "findings": 32,
@@ -181,7 +181,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 32,
-        "seconds": 14.8
+        "seconds": 14.6
       },
       "error": null
     },
@@ -213,10 +213,10 @@
         "dependencies": 3
       },
       "seconds": {
-        "scan": 1.0,
+        "scan": 0.7,
         "apply": 0.7,
-        "verify": 0.9,
-        "tasks": 1.0,
+        "verify": 1.1,
+        "tasks": 1.1,
         "total": 3.6
       },
       "adapter": {
@@ -228,7 +228,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 1,
-        "seconds": 4.3
+        "seconds": 3.5
       },
       "error": null
     },
@@ -261,10 +261,10 @@
       },
       "seconds": {
         "scan": 0.4,
-        "apply": 0.4,
+        "apply": 0.3,
         "verify": 0.4,
-        "tasks": 0.5,
-        "total": 1.7
+        "tasks": 0.4,
+        "total": 1.5
       },
       "adapter": {
         "findings": 0,
@@ -275,7 +275,7 @@
         "broken": 0,
         "verify_exit": 0,
         "tasks": 0,
-        "seconds": 1.9
+        "seconds": 1.5
       },
       "error": null
     },
@@ -309,11 +309,11 @@
         "tests": 24
       },
       "seconds": {
-        "scan": 2.1,
-        "apply": 2.2,
-        "verify": 5.3,
-        "tasks": 4.4,
-        "total": 14.0
+        "scan": 2.2,
+        "apply": 2.4,
+        "verify": 4.4,
+        "tasks": 4.6,
+        "total": 13.6
       },
       "adapter": {
         "findings": 4,
@@ -324,7 +324,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 4,
-        "seconds": 15.5
+        "seconds": 12.9
       },
       "error": null
     },
@@ -353,11 +353,11 @@
       "task_files": 0,
       "tasks_by_phase": {},
       "seconds": {
-        "scan": 9.4,
-        "apply": 5.7,
-        "verify": 10.1,
-        "tasks": 8.9,
-        "total": 34.1
+        "scan": 4.4,
+        "apply": 4.7,
+        "verify": 8.7,
+        "tasks": 8.8,
+        "total": 26.6
       },
       "adapter": {
         "findings": 0,
@@ -368,7 +368,7 @@
         "broken": 0,
         "verify_exit": 0,
         "tasks": 0,
-        "seconds": 32.6
+        "seconds": 23.2
       },
       "error": null
     },
@@ -400,10 +400,10 @@
         "dependencies": 1
       },
       "seconds": {
-        "scan": 1.4,
+        "scan": 1.1,
         "apply": 1.1,
-        "verify": 1.7,
-        "tasks": 1.7,
+        "verify": 1.8,
+        "tasks": 1.9,
         "total": 5.9
       },
       "adapter": {
@@ -415,7 +415,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 2,
-        "seconds": 7.0
+        "seconds": 5.4
       },
       "error": null
     },
@@ -424,10 +424,10 @@
       "repo": "https://github.com/bitmind-ai/bitmind-subnet",
       "commit": "5fd96727b8f41d8376348f6dd8a11cd5069bce45",
       "note": "Subnet 34 (BitMind). Also measured by other v11 tools.",
-      "findings": 1018,
+      "findings": 1017,
       "by_tier": {
         "A": 909,
-        "B": 98,
+        "B": 97,
         "C": 11,
         "U": 0
       },
@@ -443,45 +443,45 @@
       "introduced": 0,
       "broken": 0,
       "verify_exit": 1,
-      "tasks": 112,
+      "tasks": 111,
       "task_files": 22,
       "tasks_by_phase": {
         "chain": 79,
         "config": 9,
-        "dependencies": 3,
+        "dependencies": 2,
         "logging": 19,
         "server": 2
       },
       "seconds": {
-        "scan": 1.8,
-        "apply": 4.7,
-        "verify": 3.0,
-        "tasks": 2.9,
-        "total": 12.4
+        "scan": 1.5,
+        "apply": 3.5,
+        "verify": 2.9,
+        "tasks": 3.0,
+        "total": 10.9
       },
       "adapter": {
-        "findings": 2,
+        "findings": 1,
         "files": 56,
         "lines": 69,
         "copies": 3,
         "introduced": 0,
         "broken": 0,
         "verify_exit": 1,
-        "tasks": 2,
-        "seconds": 10.9
+        "tasks": 1,
+        "seconds": 10.4
       },
       "error": null
     }
   ],
   "totals": {
-    "findings": 2292,
+    "findings": 2293,
     "rewritten": 1707,
     "scaffold_files": 6,
     "introduced": 0,
     "broken": 0,
-    "tasks": 640,
-    "seconds": 103.1,
-    "automatic_share": 0.745,
+    "tasks": 641,
+    "seconds": 90.4,
+    "automatic_share": 0.744,
     "rewritten_by_rule": {
       "A-BLOCK": 2,
       "A-LOG-CALL": 1555,
@@ -489,16 +489,16 @@
     },
     "logging_rewrites": 1705,
     "adapter": {
-      "findings": 61,
+      "findings": 60,
       "files": 185,
       "lines": 241,
       "copies": 16,
       "introduced": 0,
       "broken": 0,
-      "tasks": 61,
-      "seconds": 101.0,
-      "gone": 2231,
-      "gone_share": 0.973
+      "tasks": 60,
+      "seconds": 83.6,
+      "gone": 2233,
+      "gone_share": 0.974
     }
   }
 }

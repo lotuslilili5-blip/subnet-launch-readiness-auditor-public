@@ -15,6 +15,7 @@ from auditor.gaming import check_anti_gaming
 from auditor.gitignore import check_gitignore_wallet
 from auditor.links import check_links
 from auditor.mechanism import check_mechanism_docs
+from auditor.missing import missing_imports
 from auditor.model import PASS, WARN, FAIL, Check, evidence, make_check, miss
 from auditor.netuid import check_deployment_netuid
 from auditor.protocol import check_protocol
@@ -148,6 +149,9 @@ def check_validator_entrypoint(
     return _entry_check(repo, "validator", entrypoint, role_entrypoint)
 
 
+DEVELOPMENT = "development"  # where a key everybody knows stands in code that runs
+
+
 def check_no_hardcoded_keys(repo: Repo) -> Check:
     search = scan_secrets(repo)
     message = f"{search.scanned} text files scanned, {len(search.unread)} skipped in inventory"
@@ -164,6 +168,8 @@ def check_no_hardcoded_keys(repo: Repo) -> Check:
             where = where or "a binary file"
         if where and item.published:
             published += 1  # //Alice in a test is how such a test is written
+        elif item.published:
+            review.append((item, DEVELOPMENT))
         else:
             (review if where else blocking).append((item, where))
     if published:
@@ -185,15 +191,28 @@ def check_no_hardcoded_keys(repo: Repo) -> Check:
         for item, _where in blocking
     ] + [
         evidence(item.path, item.line,
+                 "public development key in code that runs (redacted): anyone can sign with it"
+                 if where == DEVELOPMENT else
                  f"possible {kind_label(item.kind)} in {where} (redacted; review manually)"
                  if item.kind != "key-file" else
                  f"possible {kind_label(item.kind)}, binary and not read (review manually)")
         for item, where in review
     ]
     items = items[:20]
+    known = sum(where == DEVELOPMENT for _item, where in review)
     paths = "test, fixture or documentation paths"
     if any(where == "a binary file" for _item, where in review):
         paths = f"binary files or in {paths}"
+    if known:
+        review = [(item, where) for item, where in review if where != DEVELOPMENT]
+    advice = (
+        f"{known} public development key(s) in code that runs: no secret leaks, but anyone can sign with such a "
+        "key, so read the live one from a wallet or a setting."
+    ) if known else ""
+    if not blocking and not review:
+        return make_check(
+            "no_hardcoded_keys", "No hardcoded keys", "security", WARN, f"{advice} Not a hard fail.", [*items, coverage],
+        )
     if not blocking:
         return make_check(
             "no_hardcoded_keys",
@@ -201,7 +220,7 @@ def check_no_hardcoded_keys(repo: Repo) -> Check:
             "security",
             WARN,
             f"Possible key material in {len(review)} place(s), all in {paths}. "
-            "Values are redacted; review manually. Not a hard fail.",
+            f"Values are redacted; review manually. Not a hard fail.{' ' if advice else ''}{advice}",
             [*items, coverage],
         )
     extra = f"; {len(review)} more in {paths} (review manually)" if review else ""
@@ -211,7 +230,7 @@ def check_no_hardcoded_keys(repo: Repo) -> Check:
         "security",
         FAIL,
         f"Hardcoded key material detected in {len(blocking)} place(s) outside test, "
-        f"fixture and documentation paths{extra}. Values are redacted.",
+        f"fixture and documentation paths{extra}. Values are redacted.{' ' if advice else ''}{advice}",
         [*items, coverage],
         hard_fail=True,
     )
@@ -307,6 +326,14 @@ def _entry_check(
     check_id = f"{role}_entrypoint"
     title = f"{role.capitalize()} entrypoint"
     status = PASS if result.ok else (WARN if result.unsupported else FAIL)
+    if result.ok and (missing := missing_imports(repo, Path(result.evidence[0].path))):
+        names = ", ".join(sorted({one.module for one in missing})[:3])
+        summary = (
+            f"{result.summary} But it needs {names}, which this repository does not hold and its requirements "
+            "do not name: a clone alone cannot start it."
+        )
+        shown = [evidence(posix(one.path), one.line, f"imports the missing {one.module}") for one in missing[:5]]
+        return make_check(check_id, title, "structure", WARN, summary, [*result.evidence, *shown])
     return make_check(
         check_id,
         title,

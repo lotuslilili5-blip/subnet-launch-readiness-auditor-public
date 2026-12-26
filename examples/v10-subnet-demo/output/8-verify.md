@@ -20,7 +20,7 @@ Files `migrate apply --scaffold` generated. Each server route must read the raw 
 
 ## Also check
 
-No finding, and not counted: this code runs under 11.3, but a value may differ from what 10.x gave, a package it imports may no longer be installed, or a test may replace a name that the code no longer uses.
+No finding, and not counted: this code runs under 11.3, but a value may differ from what 10.x gave, a package it needs may no longer be installed or was not read, or a test may replace a name that the code no longer uses.
 
 - `neurons/validator.py:58`
-  No version_key, so 11.3 sends 0; bittensor 10.5.0 sent 10005000 by default. A subnet that sets WeightsVersionKey refuses weights with a lower key. Pass the key your subnet asks for: version_key=subtensor.query(bittensor.storage.SubtensorModule.WeightsVersionKey, [netuid]).
+  No version_key, so 11.3 sends 0; bittensor 10.5.0 sent 10005000 by default. A subnet that sets WeightsVersionKey refuses weights with a lower key; where weights are committed first, the commit still reports success and they are dropped when they are revealed. Pass the key your subnet asks for: version_key=subtensor.query(bittensor.storage.SubtensorModule.WeightsVersionKey, [netuid]).

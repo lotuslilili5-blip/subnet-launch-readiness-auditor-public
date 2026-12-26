@@ -8,7 +8,7 @@ from auditor.checks import run_checks
 from auditor.entrypoint import NO_PROGRAM
 from auditor.files import Repo, existing_folder, load_repo
 from auditor.migrate.adapted import own_code
-from auditor.model import CATEGORIES, SCORED_MAX, AuditError, CategoryScore, Report
+from auditor.model import CATEGORIES, PASS_MARK, SCORED_MAX, AuditError, CategoryScore, Report
 
 def _resolve_entry(root: Path, value: str | Path, flag: str,
                    allow_func: bool = False) -> tuple[Path, str | None]:
@@ -42,7 +42,7 @@ def _collector_paused() -> Iterator[None]:
             gc.enable()
 
 
-def run_audit(path: str | Path, threshold: float = 70.0, *, archived: bool = False,
+def run_audit(path: str | Path, threshold: float = PASS_MARK, *, archived: bool = False,
               entrypoint: str | Path | None = None,
               miner_entrypoint: str | Path | None = None,
               validator_entrypoint: str | Path | None = None) -> Report:

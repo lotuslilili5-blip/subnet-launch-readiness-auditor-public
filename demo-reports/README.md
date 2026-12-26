@@ -23,11 +23,11 @@ An example subnet, migrated to the end in both ways, is in
 | Auditor | this repository, at the commit that the [README's judge section](../README.md#judge-quick-reproduction-pinned) names |
 | Target | `RaoFoundation/bittensor-subnet-template` @ `539b77c30d60dea236ab1c48a3bde7f495caf516` (last commit adds the deprecation and archive notice) |
 | Threshold | 80, with `--archived` |
-| Score | **79.37/100** (71.43/90): Docs 21.43, Structure 25.00, Tests/CI 15.00, Security 10.00; 14 pass / 4 warn / 2 fail |
-| Exit code | **1** (below threshold) |
-| `hard_fail` | **false** (no hard-fail reasons) |
+| Score | **70.11/100** (63.10/90): @@ |
+| Exit code | **2** (a hard fail) |
+| `hard_fail` | **true**: the protocol is still the template's example, a number that the miner doubles |
 
-The report was made on 2026-12-24. Python 3.11.18 and 3.13.18 give the same one.
+The report was made on 2026-12-26. Python 3.11.18 and 3.13.18 give the same one.
 
 ### Re-run
 
@@ -40,9 +40,9 @@ git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
 python3 -m auditor ../target --threshold 80 --archived; echo "exit=$?"
-# 79.37/100, exit=1
+# 70.11/100, exit=2
 python3 -m auditor ../target --threshold 80 --archived --json
-# "percent": 79.37, "exit_code": 1, "hard_fail": false
+# "percent": 70.11, "exit_code": 2, "hard_fail": true
 ```
 
 The only line that changes from day to day is the unscored Activity hint

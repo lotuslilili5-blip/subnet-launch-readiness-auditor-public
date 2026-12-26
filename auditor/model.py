@@ -9,6 +9,9 @@ PASS = "pass"
 WARN = "warn"
 FAIL = "fail"
 
+# The score that passes when nobody names another.
+PASS_MARK = 80.0
+
 # Per-check credit. Activity is reported but not added to the score.
 POINTS = {PASS: 1.0, WARN: 0.5, FAIL: 0.0}
 

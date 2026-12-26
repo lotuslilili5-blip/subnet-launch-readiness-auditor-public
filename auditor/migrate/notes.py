@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ..files import Repo
+from ..imports import catches_import, type_checking
 from .deps import find_pins, overlap
 from .rules import ZERO_ACCOUNT
 
@@ -20,22 +21,31 @@ V10_VERSION_KEY = 10005000
 
 VERSION_KEY = "set-weights-version-key"
 ZERO_OWNER = "zero-owner"
+SELLS_ALL = "sells-everywhere"
 UNDECLARED = "undeclared-package"
 REPLACED = "replaced-name"
 STAND_IN = "stand-in"
 SDK_ASKED = "installed-sdk"
 RUN_TIME = "name-at-run-time"
 OLD_COMPANION = "old-companion"
+UNREAD = "unread-package"
+SUPERSEDED = "superseded-package"
 
 VERSION_KEY_MESSAGE = (
     f"No version_key, so 11.3 sends 0; bittensor 10.5.0 sent {V10_VERSION_KEY} by default. A subnet "
-    "that sets WeightsVersionKey refuses weights with a lower key. Pass the key your subnet asks "
+    "that sets WeightsVersionKey refuses weights with a lower key; where weights are committed first, the "
+    "commit still reports success and they are dropped when they are revealed. Pass the key your subnet asks "
     "for: version_key=subtensor.query(bittensor.storage.SubtensorModule.WeightsVersionKey, [netuid])."
 )
 ZERO_OWNER_MESSAGE = (
     "For a hotkey nobody owns, 11.3 returns the all-zero account "
     f"{ZERO_ACCOUNT}, where bittensor 10 returned None. Compare with that address: a check for "
     "None, or for an empty value, no longer catches it."
+)
+SELLS_ALL_MESSAGE = (
+    "This sells the hotkey's stake on every subnet, with no price limit. bittensor 10's unstake_all emptied one "
+    "subnet, with a limit of 0.5 %: that is bittensor.RemoveStake(hotkey_ss58=..., netuid=..., "
+    "amount_alpha=\"all\", rate_tolerance=0.005). Nothing to do if every subnet is meant."
 )
 REPLACED_MESSAGE = (
     "This replaces {name} in the installed package. On bittensor 11, code that takes {name} from the "
@@ -53,6 +63,14 @@ SDK_ASKED_MESSAGE = (
 OLD_COMPANION_MESSAGE = (
     "The adapter uses {name}, and was tried with the versions that bittensor 10.5.0 asks for ({wanted}). This asks "
     "for {spec}, so it may fail in the adapter: raise it if you can, and run your tests."
+)
+UNREAD_MESSAGE = (
+    "{name} is installed from git, and its code was not read here. If it uses bittensor 10, it does not run on 11 "
+    "either: scan that repository too."
+)
+SUPERSEDED_MESSAGE = (
+    "{package} is superseded by bittensor 11, but {names} may still use it: installed from git, not read here. Keep "
+    "this requirement until you have looked."
 )
 STAND_IN_MESSAGE = (
     "This puts a stand-in for bittensor into sys.modules. While it is there, the adapter gives out its names. Only "
@@ -149,8 +167,6 @@ RANGES = {
     "xxhash": ">=2.0.0",
 }
 
-_IMPORT_FAILURES = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
-
 
 @dataclass(frozen=True)
 class Note:
@@ -182,19 +198,6 @@ def needed_imports(tree: ast.Module) -> dict[str, int]:
         else:
             pending += ast.iter_child_nodes(node)
     return found
-
-
-def catches_import(handler: ast.ExceptHandler) -> bool:
-    if handler.type is None:
-        return True
-    kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
-    return any(isinstance(kind, ast.Name) and kind.id in _IMPORT_FAILURES for kind in kinds)
-
-
-def type_checking(test: ast.AST) -> bool:
-    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
-    )
 
 
 def stands_in(node: ast.AST) -> bool:

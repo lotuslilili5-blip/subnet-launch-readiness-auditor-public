@@ -1,22 +1,26 @@
-# Subnet Launch Readiness: 79.37/100
+# Subnet Launch Readiness: 70.11/100
 
 ## ⚠ Maintenance risk: high (archived repository)
 
 Repository is archived on its host (caller-supplied via --archived; an offline audit cannot detect archive status). The score below reflects static structure only and does not include maintenance risk: an archived template may be unmaintained and its dependencies stale.
 
-- Static gate: below threshold 80.00 (exit 1) — 79.37/100
+- Static gate: HARD FAIL (exit 2) — 70.11/100
 - Runtime not verified: target code was not executed, and SDK compatibility, network interaction, and live miner/validator behaviour were not checked. A passing static gate only means the scored evidence was found in this snapshot.
 - Target: `../target`
-- Points: 71.43/90.00 scored points; 79.37/100 = 71.43/90.00 x 100 (Docs 25 + Structure 25 + Tests/CI 20 + Security 20; activity unscored)
-- Pass/Warn/Fail (including Activity): 14/4/2
+- Points: 63.10/90.00 scored points; 70.11/100 = 63.10/90.00 x 100 (Docs 25 + Structure 25 + Tests/CI 20 + Security 20; activity unscored)
+- Pass/Warn/Fail (including Activity): 12/4/4
 - 19 scored checks. PASS = 1, WARN = 0.5, FAIL = 0. Hard failures override the threshold. Archive status is separate.
+
+## HARD FAIL
+
+- Protocol: Only the official template's example protocol was found: a number that the miner doubles. Replace it with the subnet's own before a launch.
 
 ## Category subscores
 
 | Category | Score | Max |
 |---|---|---|
 | Docs | 21.43 | 25 |
-| Structure | 25.00 | 25 |
+| Structure | 16.67 | 25 |
 | Tests/CI | 15.00 | 20 |
 | Security | 10.00 | 20 |
 | Activity | hint only | 10 |
@@ -62,13 +66,13 @@ Entrypoint evidence found for validator at neurons/validator.py (neurons).
 - `neurons/validator.py:64` validator entrypoint __main__ guard (neurons)
 - `template/base/validator.py:62` used imported module references axon, dendrite, metagraph, reward, wallet
 
-### [PASS] Protocol (`protocol`, structure)
-Protocol found: a Synapse class.
-- `template/protocol.py:43` class Dummy subclasses Synapse
+### [FAIL] Protocol (`protocol`, structure)
+Only the official template's example protocol was found: a number that the miner doubles. Replace it with the subnet's own before a launch.
+- `template/protocol.py:43` the template's example protocol
 
-### [PASS] Reward logic (`reward_logic`, structure)
-Reward or scoring function found.
-- `template/validator/reward.py:24` function reward
+### [FAIL] Reward logic (`reward_logic`, structure)
+Only the official template's example reward was found: it pays for a doubled number. Replace it with the subnet's own scoring before a launch.
+- `template/validator/reward.py:35` the template's example reward
 
 ### [PASS] Tests (`tests`, tests_ci)
 Found 6 test(s) with assertion/validation evidence.
@@ -103,7 +107,7 @@ No matches in scanned text.
 - `.gitignore:1` no wallet or hotkey pattern
 
 ### [WARN] Activity hint (`activity_hint`, activity)
-Git HEAD is 167 days old (304 commit(s)). Unscored local hint; no network lookup.
-- `.` git HEAD age 167 days
+Git HEAD is 169 days old (shallow clone; commit count is not meaningful). Unscored local hint; no network lookup.
+- `.` git HEAD age 169 days (shallow clone)
 
 > Static readiness only; a high score is not a launch guarantee.

@@ -4,15 +4,15 @@
 
 | Findings before | Findings after | Files changed | Files added |
 |---:|---:|---:|---:|
-| 262 | 18 | 21 | 4 |
+| 263 | 17 | 21 | 4 |
 
 ## Adapter
 
 `bittensor_v10.py` becomes part of this repository. It keeps bittensor 10's names, arguments and results, on bittensor 10 and on 11.3, so the code that uses them stays as it is.
 
-- `docs/stream_tutorial/bittensor_v10.py`: new, 10,123 lines, SHA-256 `7b60556032f9167a9b36e0e054ca182c5170dc92ea531e053a1d5fd3fcc1d4a3`
+- `docs/stream_tutorial/bittensor_v10.py`: new, 11,010 lines, SHA-256 `e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6`
 - `docs/stream_tutorial/bittensor_v10_net.py`: new, 1,812 lines, SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`
-- `template/bittensor_v10.py`: new, 10,123 lines, SHA-256 `7b60556032f9167a9b36e0e054ca182c5170dc92ea531e053a1d5fd3fcc1d4a3`
+- `template/bittensor_v10.py`: new, 11,010 lines, SHA-256 `e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6`
 - `template/bittensor_v10_net.py`: new, 1,812 lines, SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`
 
 An image or a package that lists its files one by one has to list these too.
@@ -157,12 +157,16 @@ Find the 11.3 replacement for this name, unless a later 11.3 release added it.
 - `tests/helpers.py:24` `from bittensor.mock.wallet_mock import get_mock_keypair as _get_mock_keypair` → `11.3 has no mock chain or mock wallet. Test against a local node, bittensor.Subtensor("local"), or put a unittest.mock.MagicMock() with the answers you need in the client's place (not spec=bittensor.Subtensor: only an instance has the groups such as .neurons).` (test file)
 - … and 7 more (see --json)
 
-### C-MOCK — MockSubtensor (1)
+## Also check
 
-11.3 has no mock chain: test against a local node instead.
+No finding, and not counted: this code runs under 11.3, but a value may differ from what 10.x gave, a package it needs may no longer be installed or was not read, or a test may replace a name that the code no longer uses.
 
-- `template/mock.py:10` `class MockSubtensor(bt.MockSubtensor):`
-  bittensor.MockSubtensor is not in 11.3; the SDK says: "removed — test against a local node instead".
+- `docs/stream_tutorial/client.py:40`
+  Installing bittensor 10 also installed aiohttp; installing 11.3 does not, and no dependency file here declares it. Add it to your requirements, unless another package you install brings it.
+- `docs/stream_tutorial/client.py:40`
+  Installing bittensor 10 also installed fastapi; installing 11.3 does not, and no dependency file here declares it. Add it to your requirements, unless another package you install brings it.
+- `docs/stream_tutorial/client.py:40`
+  Installing bittensor 10 also installed uvicorn; installing 11.3 does not, and no dependency file here declares it. Add it to your requirements, unless another package you install brings it.
 
 ## Diff
 

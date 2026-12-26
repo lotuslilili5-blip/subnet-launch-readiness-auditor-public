@@ -33,7 +33,7 @@ trace() becomes logger.debug() and success() becomes logger.info(). Use a standa
 - `neurons/miner.py:59` `bt.logging.trace(f"Metagraph synced at block {block}")` → `logger.debug(f"Metagraph synced at block {block}")`
   bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no trace() level; it becomes debug().
 
-### A-BLOCK — subtensor.get_current_block() on a blocking client (1)
+### A-BLOCK — subtensor.get_current_block(): a property now (1)
 
 Read the property instead: subtensor.block.
 

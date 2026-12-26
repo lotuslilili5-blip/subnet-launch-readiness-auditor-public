@@ -1,17 +1,19 @@
 {
   "target": "../target",
-  "percent": 79.37,
-  "points": 71.43,
+  "percent": 70.11,
+  "points": 63.1,
   "points_max": 90.0,
   "score_explanation": "percent = points / points_max * 100, where points_max is the scored maximum (Docs 25 + Structure 25 + Tests/CI 20 + Security 20 = 90); 19 scored checks. PASS = 1, WARN = 0.5, FAIL = 0. Each category averages its checks before weighting and rounding to two decimals. Activity is unscored. A hard fail overrides the threshold. Archive status does not change points or the gate.",
   "threshold": 80.0,
-  "hard_fail": false,
-  "hard_fail_reasons": [],
-  "exit_code": 1,
+  "hard_fail": true,
+  "hard_fail_reasons": [
+    "Protocol: Only the official template's example protocol was found: a number that the miner doubles. Replace it with the subnet's own before a launch."
+  ],
+  "exit_code": 2,
   "counts": {
-    "pass": 14,
+    "pass": 12,
     "warn": 4,
-    "fail": 2
+    "fail": 4
   },
   "archived": true,
   "archive_status": "archived",
@@ -31,7 +33,7 @@
     {
       "id": "structure",
       "title": "Structure",
-      "score": 25.0,
+      "score": 16.67,
       "max": 25,
       "scored": true,
       "hint": null
@@ -58,7 +60,7 @@
       "score": null,
       "max": 10,
       "scored": false,
-      "hint": "Git HEAD is 167 days old (304 commit(s)). Unscored local hint; no network lookup."
+      "hint": "Git HEAD is 169 days old (shallow clone; commit count is not meaningful). Unscored local hint; no network lookup."
     }
   ],
   "checks": [
@@ -234,16 +236,16 @@
       "id": "protocol",
       "name": "Protocol",
       "category": "structure",
-      "status": "pass",
-      "points": 1.0,
+      "status": "fail",
+      "points": 0.0,
       "scored": true,
-      "hard_fail": false,
-      "summary": "Protocol found: a Synapse class.",
+      "hard_fail": true,
+      "summary": "Only the official template's example protocol was found: a number that the miner doubles. Replace it with the subnet's own before a launch.",
       "evidence": [
         {
           "path": "template/protocol.py",
           "line": 43,
-          "message": "class Dummy subclasses Synapse"
+          "message": "the template's example protocol"
         }
       ]
     },
@@ -251,16 +253,16 @@
       "id": "reward_logic",
       "name": "Reward logic",
       "category": "structure",
-      "status": "pass",
-      "points": 1.0,
+      "status": "fail",
+      "points": 0.0,
       "scored": true,
       "hard_fail": false,
-      "summary": "Reward or scoring function found.",
+      "summary": "Only the official template's example reward was found: it pays for a doubled number. Replace it with the subnet's own scoring before a launch.",
       "evidence": [
         {
           "path": "template/validator/reward.py",
-          "line": 24,
-          "message": "function reward"
+          "line": 35,
+          "message": "the template's example reward"
         }
       ]
     },
@@ -408,12 +410,12 @@
       "points": 0.5,
       "scored": false,
       "hard_fail": false,
-      "summary": "Git HEAD is 167 days old (304 commit(s)). Unscored local hint; no network lookup.",
+      "summary": "Git HEAD is 169 days old (shallow clone; commit count is not meaningful). Unscored local hint; no network lookup.",
       "evidence": [
         {
           "path": ".",
           "line": 0,
-          "message": "git HEAD age 167 days"
+          "message": "git HEAD age 169 days (shallow clone)"
         }
       ]
     }

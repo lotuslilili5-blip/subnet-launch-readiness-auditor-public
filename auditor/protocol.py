@@ -17,8 +17,9 @@ from auditor.documents import mention
 from auditor.files import Repo, beside, posix, vendored
 from auditor.imports import FUNCTIONS, call_name
 from auditor.launchers import role_of_path
-from auditor.model import PASS, WARN, Check, evidence, make_check, miss
+from auditor.model import FAIL, PASS, WARN, Check, evidence, make_check, miss
 from auditor.signs import mainly_native
+from auditor.template import SUMMARY, example_synapse
 from auditor.testsuite import is_test_path
 from auditor.weights import stub_function
 
@@ -71,22 +72,34 @@ _MENTION = re.compile(
 
 
 def check_protocol(repo: Repo) -> Check:
-    found = []
+    found, left = [], []
     for rel in repo.py_files():
         if is_test_path(rel) or vendored(rel):
             continue
         text = repo.text(rel)
         if text and (_names_one(text) or _protocol_module(rel)):
-            found += [(rel, *hit) for hit in _hits(rel, text, repo.nodes(rel))]
+            nodes = repo.nodes(rel)
+            examples = [node for node in nodes if example_synapse(node)] if "dummy_input" in text else []
+            left += [(rel, node.lineno) for node in examples]
+            within = {line for node in examples for line in range(node.lineno, node.end_lineno + 1)}
+            found += [(rel, *hit) for hit in _hits(rel, text, nodes) if hit[1] not in within]
     for rel in repo.files:
         if hit := _schema(repo, rel):
             found.append((rel, *hit))
-    if found:
+    if found and not (left and all(beside(rel) for rel, *_hit in found)):
         rel, kind, line, message = min(found, key=_order)
         summary = f"Protocol found: {_KINDS[kind]}."
         return make_check(
             "protocol", "Protocol", "structure", PASS, summary, [evidence(posix(rel), line, message)]
         )
+    if left:
+        rel, line = left[0]
+        summary = (
+            f"{SUMMARY} protocol was found: a number that the miner doubles. "
+            "Replace it with the subnet's own before a launch."
+        )
+        shown = [evidence(posix(rel), line, "the template's example protocol")]
+        return make_check("protocol", "Protocol", "structure", FAIL, summary, shown, hard_fail=True)
     if native := mainly_native(repo):
         summary = (
             f"No protocol found in the Python code. The repository has {native.count} {native.language} source "

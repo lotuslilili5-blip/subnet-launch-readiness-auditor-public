@@ -1,20 +1,21 @@
 # Subnet Launch Readiness Auditor: pitch
 
-Move a bittensor 10 subnet to bittensor 11 with one command, keep the code, and
-check on a chain that it still gets the same answers.
+Move a bittensor 10 subnet to bittensor 11 and keep the code: one command settles
+most of it, lists the rest, and a check on a chain shows the same answers.
 
 ## Problem and why now
 
 bittensor 11 is a breaking release. The Axon, the Dendrite, the Synapse and
 `bt.logging` are gone and the chain client is another one, so code written for
-bittensor 10 no longer runs. Most subnets have not moved: of the 30 public
+bittensor 10 does not run on it. A pin to 10 still works, but 10.5.0 of June was
+the [last of its line](https://pypi.org/project/bittensor/#history), 11 has had 16 stable releases since July, and
+the chain has begun to refuse calls that only 10.5.0 still makes. Most subnets have not moved: of the 30 public
 repositories that top subnets name on the chain, 26 declare a bittensor version,
 and 22 of those still shut out version 11 (our count of their requirement and
 lock files, 2026-12-22).
 
-Moving is work, and it is a risk. Miners and validators belong to different
-people, and bittensor 11 signs requests in a format that a bittensor 10 neuron
-does not know, so a subnet would have to switch on one day.
+Miners and validators belong to different people, and bittensor 11 signs requests in
+a format that a bittensor 10 neuron does not know: a subnet would have to switch on one day.
 
 ## What it does
 
@@ -22,20 +23,17 @@ does not know, so a subnet would have to switch on one day.
 also patched paths) and requirements and adds an adapter to the repository: one or two plain Python files
 that carry bittensor 10's API over to 11.3.
 
-- **The code stays.** No rewrite, no new package to depend on.
+- **The code stays.** No rewrite, no new package.
 - **No flag day.** Requests and weights keep bittensor 10's format, so migrated
   and unmigrated neurons work together. The adapter runs on bittensor 10 too:
   change the imports first and the version later.
 - **`migrate prove`** asks a chain the same questions through both SDKs, for the
   team's own subnet, and compares every answer. It reads only and needs no wallet.
-- **`migrate rehearse`** runs the repository's own tests on both versions and names each
-  one that passed before and not after.
+- **`migrate rehearse`** runs the repository's own tests on both versions and names what broke.
 
-Teams that want bittensor 11's own API get it step by step: `scan` lists what
-breaks by file and line, `apply --scaffold` makes the safe rewrites and generates a
-server that checks every signature and a client that signs, `tasks` turns the rest
-into a list for a person or an AI coding tool (`ai` can work through it), and
-`verify` accepts only changes that add no problem.
+Teams that want bittensor 11's own API get it step by step: `apply --scaffold` makes the
+safe rewrites and generates a signing client and a server that checks every signature, `tasks`
+lists the rest for a person or an AI coding tool, and `verify` accepts only changes that add no problem.
 
 The same tool audits launch readiness: 20 static checks and a score with file and
 line for each piece of evidence, tried on 30 public subnet repositories. All of it also runs as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/), a GitHub Action
@@ -49,9 +47,9 @@ and a server for AI coding tools.
   but for 11 known cases, explained in the report. On the main network 1,242
   questions about one subnet gave the same answers, but for 5 known cases.
 - **Real code.** On nine public subnet repositories at pinned commits the adapter
-  settled 2,231 of 2,292 (97.3%) findings and changed 241 lines: imports,
+  settled 2,233 of 2,293 (97.4%) findings, 528 of 588 without logging calls, and changed 241 lines: imports,
   requirements and the paths that tests patch. The way to bittensor 11's own API
-  settled 1,707 of 2,292 (74.5%); 1,705 of the 1,707 are logging calls. Neither
+  settled 1,707 of 2,293 (74.4%); 1,705 of the 1,707 are logging calls. Neither
   added a finding or a file that no longer compiles.
 - **Their own tests.** Four public subnets' tests ran before and after: 5,586 pass on both,
   12 fail after, all about bittensor 10 itself or its absence.
@@ -66,16 +64,14 @@ and a server for AI coding tools.
 
 ## Who it is for
 
-- Teams that run a bittensor 10 subnet, and new teams that start from the official
-  template.
-- Reviewers and validators who want evidence, not a promise, about a subnet's
-  readiness and its migration.
+- Teams that run a bittensor 10 subnet, and teams that start from the official template.
+- Reviewers and validators who want evidence about a subnet's readiness.
 
 ## Go-to-market
 
-- **Channels**: the Bittensor developer community, and subnet teams' repositories,
+- **Channels**: Bittensor developers, and subnet teams' repositories,
   where we open a report or a pull request once the maintainers agree.
-- **Funnel**: a scan in one line, a dry run on the team's own code, `prove` on its
+- **Funnel**: a one-line scan, a dry run on the team's code, `prove` on its
   own subnet, then one small pull request.
 - **Metrics**: repositories scanned, migration pull requests merged, Action installs.
 
@@ -83,8 +79,8 @@ and a server for AI coding tools.
 
 - Each SDK release is checked against the adapter by CI; its API index and the
   adapter are generated.
-- MIT licensed, Python standard library only, nothing to host.
-- We will seek a subnet or ecosystem grant to keep it current.
+- MIT licensed, standard library only, nothing to host.
+- We will seek an ecosystem grant to keep it current.
 
 ## Status and honest limits
 

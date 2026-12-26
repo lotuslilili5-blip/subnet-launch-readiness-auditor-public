@@ -5,7 +5,7 @@ from pathlib import Path
 from auditor import __version__
 from auditor.audit import run_audit
 from auditor.invocation import INSTALLED, started_as
-from auditor.model import AuditError
+from auditor.model import PASS_MARK, AuditError
 from auditor.remote import cloned_repo, is_url
 from auditor.report import to_json, to_lines, to_markdown
 from auditor.sarif import audit_to_sarif, in_repository
@@ -44,7 +44,8 @@ def main(argv: list[str] | None = None) -> int:
     form.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     form.add_argument("--lines", action="store_true",
                       help="one line for each place of a check that did not pass, as linters print them")
-    p.add_argument("--threshold", type=float, default=70.0, help="minimum percent (default 70)")
+    p.add_argument("--threshold", type=float, default=PASS_MARK,
+                   help=f"minimum percent (default {PASS_MARK:g})")
     p.add_argument("--archived", action="store_true",
                    help="caller-supplied metadata: repository is archived on its host; "
                         "adds a maintenance-risk banner (offline audit cannot detect this)")

@@ -16,8 +16,9 @@ from auditor.documents import mention
 from auditor.files import Repo, beside, posix, vendored
 from auditor.imports import FUNCTIONS, call_name
 from auditor.launchers import role_of_path
-from auditor.model import PASS, WARN, Check, evidence, make_check, miss
+from auditor.model import FAIL, PASS, WARN, Check, evidence, make_check, miss
 from auditor.signs import mainly_native
+from auditor.template import SUMMARY, example_reward
 from auditor.testsuite import is_test_path
 from auditor.weights import stub_function
 
@@ -52,7 +53,8 @@ _MENTION = re.compile(r"(?i)\b(?:reward functions?|incentives?|scoring)\b")
 
 
 def check_reward_logic(repo: Repo) -> Check:
-    found: list[tuple[int, Path, int, str]] = []
+    found: list[tuple[int, Path, int, str, bool]] = []
+    example: tuple[Path, int] | None = None
     unsure: list[tuple[Path, int, str]] = []
     for rel in repo.py_files():
         if is_test_path(rel) or vendored(rel):
@@ -62,17 +64,33 @@ def check_reward_logic(repo: Repo) -> Check:
         if not text or not (module or _WORDS.search(text)):
             continue
         tree = repo.tree(rel)
-        for owner, node in _functions(tree.body if tree else []):
+        functions = list(_functions(tree.body if tree else []))
+        if (
+            line := next(filter(None, (example_reward(node) for _owner, node in functions)), None)
+        ) is not None:
+            example = example or (rel, line)
+            continue
+        for owner, node in functions:
             clear = None if stub_function(node) else _clear(rel, owner, node)
             if clear is not None:
-                found.append((clear, rel, node.lineno, node.name))
+                found.append((clear, rel, node.lineno, node.name, bool(node.decorator_list)))
             elif not _ASKING.match(node.name) and (module or re.search(rf"(?i){_NOUN}", node.name)):
                 unsure.append((rel, node.lineno, node.name))
-    if found:
-        _points, rel, line, name = min(
-            found, key=lambda item: (beside(item[1]), -item[0], len(item[1].parts), posix(item[1]), item[2])
+    if example and all("base" in rel.parts for _points, rel, *_rest in found):  # the template's own frame
+        summary = (
+            f"{SUMMARY} reward was found: it pays for a doubled number. "
+            "Replace it with the subnet's own scoring before a launch."
         )
-        return _verdict(PASS, "Reward or scoring function found.", rel, line, f"function {name}")
+        return _verdict(FAIL, summary, *example, "the template's example reward")
+    if found:
+        found.sort(key=lambda item: (beside(item[1]), -item[0], len(item[1].parts), posix(item[1]), item[2]))
+        used = _used_names(repo, {name for *_place, name, _decorated in found})
+        chosen = next((one for one in found if one[4] or one[3] in used), None)
+        _points, rel, line, name, _decorated = chosen or found[0]
+        if chosen:
+            return _verdict(PASS, "Reward or scoring function found.", rel, line, f"function {name}")
+        summary = "A scoring function was found, but nothing in the repository uses it; tests do not count."
+        return _verdict(WARN, summary, rel, line, f"unused function {name}")
     if native := mainly_native(repo):
         summary = (
             f"No scoring function found in the Python code. The repository has {native.count} {native.language} source "
@@ -89,6 +107,23 @@ def check_reward_logic(repo: Repo) -> Check:
         summary = "Reward logic is described in docs but no scoring function was found."
         return make_check("reward_logic", "Reward logic", "structure", WARN, summary, [said])
     return miss("reward_logic", "Reward logic", "structure", "No reward or scoring function found.")
+
+
+def _used_names(repo: Repo, names: set[str]) -> set[str]:
+    """Those of the names that code outside tests uses, whatever they are bound to."""
+    used: set[str] = set()
+    for rel in repo.py_files():
+        text = repo.text(rel)
+        if not text or is_test_path(rel) or not any(name in text for name in names - used):
+            continue
+        for node in repo.nodes(rel):
+            if isinstance(node, ast.Name):
+                used.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                used.add(node.attr)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                used.add(node.value)
+    return names & used
 
 
 def _verdict(status: str, summary: str, rel: Path, line: int, message: str) -> Check:

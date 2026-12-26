@@ -29,11 +29,11 @@ is not changed. Exit 1 means that work is left.
 
 ## What the scan finds
 
-262 findings in 21 of 35 Python files:
+263 findings in 22 of 35 Python files:
 
 | Tier | Meaning | Findings |
 |---|---|---:|
-| A | automatic rewrite | 119 |
+| A | automatic rewrite | 120 |
 | B | exact 11.3 target, by hand | 117 |
 | C | structural: scaffold and tasks | 26 |
 | U | uncertain | 0 |
@@ -42,7 +42,7 @@ The template declares no bittensor requirement, so there is no pin to change.
 
 ## Keep the code
 
-`apply --adapter --write` settles 245 of the 262 findings. It changes the
+`apply --adapter --write` settles 246 of the 263 findings. It changes the
 bittensor import in 21 files and no other line, and adds the adapter's two files
 in two places: in `template/`, and in `docs/stream_tutorial/`, whose scripts run
 from their own folder. `verify` finds nothing introduced and nothing broken.
@@ -65,7 +65,7 @@ that they find the adapter are weaker, and it names one file that it left alone.
 `apply --write --scaffold`:
 
 - It rewrote 115 findings in 12 files, all of them `bt.logging` calls.
-- It left 4 `get_current_block()` calls alone, because the object they run on is
+- It left 5 `get_current_block()` calls alone, because the object they run on is
   known only by its name. They come back as tasks.
 - It generated the bittensor 11 replacement for the `Dummy` Synapse in
   `template/protocol.py`:
@@ -78,14 +78,14 @@ that they find the adapter are weaker, and it names one file that it left alone.
   streaming Synapse in the docs tutorial, was not scaffolded; a task explains how
   to serve it.
 
-163 tasks in 22 files are left for a person or an AI coding tool, by phase:
+164 tasks in 23 files are left for a person or an AI coding tool, by phase:
 
 | Phase | Tasks |
 |---|---:|
 | Generated request and response models | 1 |
 | Serve requests with the generated server | 11 |
 | Send requests with the generated client | 5 |
-| Chain client, metagraph and wallet | 62 |
+| Chain client, metagraph and wallet | 63 |
 | Command-line configuration | 7 |
 | Logging | 32 |
 | Retire the bittensor 10 protocol | 13 |
@@ -101,7 +101,7 @@ target with its signature.
   imported or run. The migrated template was started elsewhere:
   [template-trial.md](template-trial.md). That the adapter gives bittensor 10's
   answers is shown elsewhere, on a real chain: [chain-proof.md](chain-proof.md).
-- **Nobody worked through the 163 tasks here.** This report shows how much the
+- **Nobody worked through the 164 tasks here.** This report shows how much the
   tool does by itself on a real, public bittensor 10 code base, and what it
   hands over. The [example subnet](../examples/v10-subnet-demo/README.md) goes
   the second way to its end, AI step included.

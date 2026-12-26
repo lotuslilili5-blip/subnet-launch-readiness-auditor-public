@@ -160,7 +160,7 @@ class _Adopter:
         """
         folders = there | _folders(homes.values())
         files = {posixpath.join(folder, name) for folder in folders for name in adapter.FILES}
-        copies = Copies(files, map(posix, self.repo.py_files()), self.there.mentions)
+        copies = Copies(files, map(posix, self.repo.py_files()), self.there.mentions, own=self.there.own)
         swaps: dict[str, Swap] = {}
         for path, home in homes.items():
             called = home.module if home.absolute else self.planner.full_name(path, folders)

@@ -1,6 +1,7 @@
 # Subnet Launch Readiness Auditor
 
-**Move a bittensor 10 subnet to bittensor 11 with one command, and keep your code.**
+**Move a bittensor 10 subnet to bittensor 11, and keep your code.** One command changes the imports and
+adds an adapter. On nine public subnets that settled 97.4% of what breaks, and it lists the rest by file and line.
 
 ```bash
 pipx install git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
@@ -11,7 +12,9 @@ Nothing to install: [try it in the browser](https://lotuslilili5-blip.github.io/
 public subnet repository, or [watch the demo](https://youtu.be/4z9DBwQQQ78), which takes less than two minutes.
 
 bittensor 11 has no Axon, no Dendrite, no Synapse and no `bt.logging`, and its
-`Subtensor` is another one, so code written for bittensor 10 no longer runs.
+`Subtensor` is another one, so code written for bittensor 10 does not run on it. A pin to 10 still
+works, but [10.5.0 of June 2026](https://pypi.org/project/bittensor/10.5.0/) is the last release of that line, and
+the chain moves on: `announce_coldkey_swap`, which 10.5.0 still offers, is always refused by its current runtime.
 The second command changes import lines and requirements, and in tests the paths
 they patch (`patch("bittensor.logging.info")`): nothing else in your files. It adds
 the *adapter* to your repository, one file or two, which carries bittensor 10's API
@@ -40,12 +43,13 @@ Measured on nine public subnet repositories at pinned commits
 
 | Nine repositories | Keep the code: `--adapter` | To the API of 11: `--scaffold` |
 |---|---:|---:|
-| Places that bittensor 11 breaks (`migrate scan`) | 2,292 | 2,292 |
-| Settled by the command | 2,231 of 2,292 (97.3%) | 1,707 of 2,292 (74.5%) |
-| Left as tasks for a person or an AI coding tool | 61 | 640 |
+| Places that bittensor 11 breaks (`migrate scan`) | 2,293 | 2,293 |
+| Settled by the command | 2,233 of 2,293 (97.4%) | 1,707 of 2,293 (74.4%) |
+| The same without `bt.logging` calls | 528 of 588 (90%) | 2 of 588 |
+| Left as tasks for a person or an AI coding tool | 60 | 641 |
 | New findings / changed files that no longer compile | 0 / 0 | 0 / 0 |
 
-**What is left, and what it costs.** 32 of the 61 places are in one repository; another had nothing to
+**What is left, and what it costs.** 32 of the 60 places are in one repository; another had nothing to
 move. In the official template 17 are left, all of names that bittensor 10.5.0 had already
 dropped. With the adapter, 241 lines in 185 files changed: imports, requirements and, in
 tests, the paths that they patch. It also adds one or two files that you now carry, about 12,800 lines
@@ -255,9 +259,9 @@ python3 -m auditor examples/fixtures/complete --threshold 80 --json; echo "exit=
 python3 -m auditor examples/fixtures/below --threshold 80 --json; echo "exit=$?"
 # 75.00, exit=1, hard_fail=false
 python3 -m auditor examples/fixtures/missing-validator --threshold 80 --json; echo "exit=$?"
-# 87.82, exit=2, hard_fail=true (validator entrypoint missing)
+# 85.51, exit=2, hard_fail=true (validator entrypoint missing)
 python3 -m auditor ../target --threshold 80 --archived --json; echo "exit=$?"
-# 79.37, exit=1, hard_fail=false (archived banner; score unchanged by the flag)
+# 70.11, exit=2, hard_fail=true (its protocol is only an example; the archived flag adds a banner, not points)
 ```
 
 With a few more minutes, these two install the official SDKs from PyPI into

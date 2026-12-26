@@ -57,7 +57,7 @@ RULES: dict[str, Rule] = {
             "bittensor.logging", "removed:logging",
         ),
         Rule(
-            "A-BLOCK", "A", "subtensor.get_current_block() on a blocking client",
+            "A-BLOCK", "A", "subtensor.get_current_block(): a property now",
             "Read the property instead: subtensor.block.",
             "bittensor.core.subtensor.Subtensor.get_current_block", "bittensor.Subtensor.block",
         ),
@@ -298,6 +298,12 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
         "11.3 has no one-call wrapper: build bittensor.calls.Commitments.set_commitment"
         "(netuid, info) and send it with subtensor.submit_call(call, wallet).",
     ),
+    "set_reveal_commitment": MethodMap(
+        None, "bittensor.SetChannelCommitment", _V10_SUBTENSOR + "set_reveal_commitment",
+        "The nearest intent is bittensor.SetChannelCommitment(netuid=..., data=..., reveal_round=...). It takes the "
+        "drand round itself instead of blocks_until_reveal, the coldkey signs it, and it writes a channel of its "
+        "own: who reads bittensor 10's commitment does not find it there.",
+    ),
     "query_subtensor": MethodMap(
         None, "bittensor.Subtensor.query", _V10_SUBTENSOR + "query_subtensor",
         "Pass a (pallet, item) pair: subtensor.query((\"SubtensorModule\", name), params, "
@@ -392,8 +398,8 @@ SUBTENSOR_METHODS: dict[str, MethodMap] = {
         None, "bittensor.Subtensor.query", _V10_SUBTENSOR + "subnet_exists",
         "10.x read the NetworksAdded storage item; in 11.3 that is "
         "bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). "
-        "subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron "
-        "count without looking at NetworksAdded.",
+        "subtensor.subnets.subnet(netuid) returns an object for every number: there it is the "
+        "state that tells, None for a subnet that does not exist.",
     ),
     "blocks_since_last_update": MethodMap(
         "{obj}.epochs.blocks_since_last_update({args})",

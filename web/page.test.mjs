@@ -240,6 +240,17 @@ test("no other address can be reached from the page, and it fits a phone", async
   assert.equal(await other(), "reached", "it is the page that blocks it");
 });
 
+test("a phone shows why each place breaks without scrolling sideways", async () => {
+  const { page } = await visit("?repo=a/subnet", { viewport: { width: 390, height: 844 } });
+  await heading(page, "a/subnet");
+  await page.locator(".every summary").first().click();
+  const row = page.locator("details[open] tbody tr").first();
+  const why = await row.locator("td").last().boundingBox();
+  const whole = await row.boundingBox();
+  assert.ok(why.x >= 0 && why.x + why.width <= 390 && why.width > 200, JSON.stringify(why));
+  assert.ok(why.y + why.height > whole.y + whole.height - 20, "no blank space below the reason");
+});
+
 test("without JavaScript the page says what to run instead", async () => {
   const { page } = await visit("", { javaScriptEnabled: false });
   assert.ok(await page.locator("noscript pre").isVisible());
@@ -252,7 +263,7 @@ test("a launch check that fails names the check, and a short file is a short str
   await heading(page, "missing-validator");
   assert.equal(
     await page.locator(".launch > p").innerText(),
-    "Apart from bittensor 11, 20 checks on documentation, tests, keys, scoring and start-up give 87.82 of 100. " +
+    "Apart from bittensor 11, 20 checks on documentation, tests, keys, scoring and start-up give 85.51 of 100. " +
       "That does not pass: Validator entrypoint failed, and no score makes up for that.",
   );
   const { height } = await page.locator(".strips .sheet").boundingBox();

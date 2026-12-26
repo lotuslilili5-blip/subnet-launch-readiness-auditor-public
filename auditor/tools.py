@@ -33,7 +33,7 @@ from auditor.migrate.scan import load_sdk, scan_repo, scan_source
 from auditor.migrate.sdkindex import SdkIndexError
 from auditor.migrate.tasks import PHASES, build_tasks
 from auditor.migrate.verify import verify_repo
-from auditor.model import AuditError
+from auditor.model import PASS_MARK, AuditError
 from auditor.remote import cloned_repo, is_url
 from auditor.report import to_markdown as audit_to_markdown
 
@@ -266,7 +266,7 @@ def list_migration_tasks(
 
 def audit_launch_readiness(
     path: str,
-    threshold: float = 70.0,
+    threshold: float = PASS_MARK,
     archived: bool = False,
     entrypoint: str | None = None,
     miner_entrypoint: str | None = None,
@@ -560,7 +560,7 @@ TOOLS = {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 100,
-                    "description": "The score that passes (default 70).",
+                    "description": f"The score that passes (default {PASS_MARK:g}).",
                 },
                 archived={"type": "boolean", "description": "The repository is archived on its host."},
                 entrypoint=_text(

@@ -787,6 +787,20 @@ class KeyCoverageTests(VerdictCase):
                 check = self.assertVerdict("no_hardcoded_keys", "fail", "neurons/helpers.py")
                 self.assertTrue(check.hard_fail)
 
+    def test_a_development_key_in_a_script_is_a_warning_and_no_leak(self):
+        """Everybody knows it: nothing leaks, but a live subnet must not sign with it."""
+        self.put(
+            "local.py", 'from chain import Keypair\n\nhotkey = Keypair.create_from_uri("//' + 'Alice")\n'
+        )
+        check = self.assertVerdict("no_hardcoded_keys", "warn", "local.py", 3)
+        self.assertFalse(check.hard_fail)
+        self.assertIn("development key", check.summary)
+        self.assertNotIn("Alice", str(check))
+        self.put("real.py", 'secret_seed = "0x' + "a1b2" * 16 + '"\n')
+        check = self.assertVerdict("no_hardcoded_keys", "fail", "real.py", 1)
+        self.assertTrue(check.hard_fail)
+        self.assertIn("in 1 place(s)", check.summary)
+
     def test_published_test_keys_are_no_leak_in_tests_and_documents(self):
         phrases = (
             " ".join(["abandon"] * 11 + ["about"]),
@@ -805,7 +819,7 @@ class KeyCoverageTests(VerdictCase):
                     (self.root / name).unlink()
             with self.subTest(body=body):
                 self.put("ops/run.py", body)
-                self.assertTrue(self.assertVerdict("no_hardcoded_keys", "fail", "ops/run.py").hard_fail)
+                self.assertFalse(self.assertVerdict("no_hardcoded_keys", "warn", "ops/run.py").hard_fail)
                 (self.root / "ops/run.py").unlink()
 
     def test_one_word_repeated_is_no_phrase(self):
@@ -1161,6 +1175,128 @@ class ProtocolTests(VerdictCase):
         self.assertFalse(check.hard_fail)
 
 
+class TemplateTests(VerdictCase):
+    """The official template's example is no subnet: it doubles a number and rewards the right double."""
+
+    PROTOCOL = """import typing
+import bittensor as bt
+
+
+class {name}(bt.Synapse):
+    {field}_input: int
+    {field}_output: typing.Optional[int] = None
+
+    def deserialize(self) -> int:
+        return self.{field}_output
+"""
+    REWARD = """def reward(query: int, response: int) -> float:
+    return 1.0 if response == query * 2 else 0
+
+
+def get_rewards(self, query, responses):
+    return [reward(query, response) for response in responses]
+"""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "reward.py").unlink()
+        self.put("protocol.py", self.PROTOCOL.format(name="Dummy", field="dummy"))
+        self.put("template/validator/reward.py", self.REWARD)
+        self.put(
+            "neurons/round.py", "from template.validator.reward import get_rewards\n\nprint(get_rewards)\n"
+        )
+
+    def test_the_untouched_example_stops_the_launch(self):
+        check = self.assertVerdict("protocol", "fail", "protocol.py", 5)
+        self.assertTrue(check.hard_fail)
+        self.assertIn("official template's example", check.summary)
+        check = self.assertVerdict("reward_logic", "fail", "template/validator/reward.py", 2)
+        self.assertIn("official template's example", check.summary)
+        self.assertEqual(run_audit(self.root).exit_code, 2)
+
+    def test_a_tutorial_in_the_documents_is_no_protocol_of_the_subnet(self):
+        self.put("docs/stream/protocol.py", self.PROTOCOL.format(name="Stream", field="text"))
+        self.assertTrue(self.assertVerdict("protocol", "fail", "protocol.py", 5).hard_fail)
+
+    def test_an_own_protocol_beside_a_leftover(self):
+        self.put("app/protocol.py", self.PROTOCOL.format(name="Forecast", field="price"))
+        self.assertVerdict("protocol", "pass", "app/protocol.py", 5)
+        self.add_own_reward()
+        self.assertVerdict("reward_logic", "pass", "app/scoring.py", 1)
+
+    def test_the_name_dummy_alone_proves_nothing(self):
+        self.put("protocol.py", self.PROTOCOL.format(name="Dummy", field="price"))
+        self.assertVerdict("protocol", "pass", "protocol.py", 5)
+
+    def test_own_scores_in_the_file_of_the_template(self):
+        self.put("template/validator/reward.py", self.REWARD.replace("query * 2", "query"))
+        self.assertVerdict("reward_logic", "pass", "template/validator/reward.py", 1)
+
+    def add_own_reward(self):
+        self.put(
+            "app/scoring.py", "def score_miner(values, uid):\n    total = sum(values)\n    return total\n"
+        )
+        self.put("app/run.py", "from app.scoring import score_miner\n\nprint(score_miner([], 1))\n")
+
+
+class MissingImportTests(VerdictCase):
+    """A program that imports a file of its own repository that is not there cannot start."""
+
+    def program(self, imports):
+        path = self.root / "neurons/validator.py"
+        self.original = getattr(self, "original", None) or path.read_text(encoding="utf-8")
+        path.write_text(f"{imports}\n{self.original}", encoding="utf-8")
+        self.put("app/__init__.py", "")
+        self.put("app/scoring.py", "def total(values):\n    return sum(values)\n")
+        alone = "def go():\n    pass\n\n\nif __name__ == '__main__':\n    from app.trial import run\n"
+        self.put("app/runner.py", alone)
+
+    def test_two_folders_of_one_name(self):
+        self.put("tools/app/__init__.py", "")
+        self.put("tools/app/rubrics.py", "QUESTIONS = []\n")
+        self.program("from app.rubrics import QUESTIONS")
+        self.assertVerdict("validator_entrypoint", "pass")
+
+    def test_a_missing_file_of_an_own_package(self):
+        self.program("from app.rubrics import QUESTIONS")
+        check = self.assertVerdict("validator_entrypoint", "warn", "neurons/validator.py")
+        self.assertFalse(check.hard_fail)
+        self.assertIn("app.rubrics", check.summary)
+        self.assertIn(("neurons/validator.py", 1), [(one.path, one.line) for one in check.evidence])
+
+    def test_a_missing_file_behind_an_own_module(self):
+        self.program("from app.scoring import total")
+        self.put("app/scoring.py", "from .weights import W\n\n\ndef total(values):\n    return W\n")
+        check = self.assertVerdict("validator_entrypoint", "warn")
+        self.assertIn(("app/scoring.py", 1), [(one.path, one.line) for one in check.evidence])
+
+    def test_imports_that_can_work(self):
+        for imports in (
+            "from app.scoring import total",
+            "from app import scoring",
+            "import app.scoring",
+            "import json, numpy.linalg",
+            "try:\n    from app.local import KEY\nexcept ImportError:\n    KEY = None",
+            "def late():\n    from app.local import KEY\n    return KEY",
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.types import Kind",
+            "from app.service_pb2 import Request",  # made when it is built
+            "from app._version import version",
+            "from app.runner import go",
+        ):
+            with self.subTest(imports=imports):
+                self.program(imports)
+                self.assertVerdict("validator_entrypoint", "pass")
+
+    def test_an_installed_package_with_the_name_of_a_folder(self):
+        self.put("alembic/env.py", "print(1)\n")
+        self.program("from alembic.config import Config")
+        self.assertVerdict("validator_entrypoint", "pass")  # the folder is no package
+        self.put("alembic/__init__.py", "")
+        self.assertVerdict("validator_entrypoint", "warn")
+        self.put("requirements.txt", "bittensor==11.3.16\nalembic==1.13.0\n")
+        self.assertVerdict("validator_entrypoint", "pass")
+
+
 class RewardTests(VerdictCase):
     """The function that scores the miners, not one that only has the word in its name."""
 
@@ -1175,6 +1311,27 @@ class RewardTests(VerdictCase):
 
     def add(self, name, *functions):
         self.put(name, "\n\n".join(f"def {function}:\n{self.BODY}" for function in functions))
+        names = [function.split("(")[0] for function in functions]
+        self.put("app/uses/" + name.replace("/", "_"), "\n".join(f"print(part.{one}([]))" for one in names))
+
+    def test_a_function_that_nothing_uses_is_no_scoring(self):
+        self.put("app/rewards.py", f"def compute_rewards(values):\n{self.BODY}")
+        check = self.assertVerdict("reward_logic", "warn", "app/rewards.py", 1)
+        self.assertIn("nothing in the repository uses", check.summary)
+        self.put("tests/test_rewards.py", "from app.rewards import compute_rewards\n\ncompute_rewards([])\n")
+        self.assertVerdict("reward_logic", "warn", "app/rewards.py", 1)
+        self.put("app/round.py", "from app.rewards import compute_rewards\n\nprint(compute_rewards([]))\n")
+        check = self.assertVerdict("reward_logic", "pass", "app/rewards.py", 1)
+        self.assertNotIn("uses", check.summary)
+
+    def test_a_function_in_use_comes_before_a_clearer_one_that_is_not(self):
+        self.put("app/scoring/rewards.py", f"def compute_miner_rewards(values):\n{self.BODY}")
+        self.add("app/part.py", "update_scores(values)")
+        self.assertVerdict("reward_logic", "pass", "app/part.py", 1)
+
+    def test_a_handler_is_used_by_its_framework(self):
+        self.put("app/rewards.py", f"@celery.task\ndef compute_rewards(values):\n{self.BODY}")
+        self.assertVerdict("reward_logic", "pass", "app/rewards.py", 2)
 
     def test_the_scoring_module_comes_first(self):
         self.add("app/cache/content.py", "refresh_rewarded(values)")
@@ -1219,6 +1376,7 @@ class RewardTests(VerdictCase):
             "app/types.py",
             "class BenchmarkScore:\n    def compute_total(self, a, b):\n        return 0.4 * a + 0.6 * b\n",
         )
+        self.put("app/round.py", "print(best.compute_total(1, 2))\n")
         self.assertVerdict("reward_logic", "pass", "app/types.py", 2)
 
     def test_the_code_of_the_template_comes_after_the_own(self):

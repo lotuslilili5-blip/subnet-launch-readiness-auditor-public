@@ -73,7 +73,10 @@ made from the PyPI wheels:
 `verify` list it apart from the findings, and it never changes the exit code:
 
 - `SetWeights` without a `version_key`: bittensor 10.5.0 sent `10005000`, 11.3 sends 0. A
-  subnet that sets `WeightsVersionKey` refuses weights with a lower key.
+  subnet that sets `WeightsVersionKey` refuses weights with a lower key. Where weights are
+  committed first, the commit still succeeds: they are dropped when they are revealed.
+- `UnstakeAll` and `UnstakeAllAlpha`: they empty every subnet, with no price limit, where
+  bittensor 10's `unstake_all` emptied one.
 - The owner of a hotkey that nobody owns: 11.3 gives the all-zero account where 10
   gave `None`.
 - An import of a package that only installing bittensor 10 brought along (`numpy`,
@@ -86,14 +89,23 @@ made from the PyPI wheels:
 **Where the mappings come from.** The sources of 10.5.0 and 11.3.16, checked against
 the official migration guide (`docs/migration.mdx` in RaoFoundation/subtensor at
 commit `a6f6ac7f`, 2026-12-21). Where the two disagree, findings follow the source.
-Two rows of the guide would change behaviour if followed as written:
+Four rows of the guide change what a program does if followed as written:
 
-- `subnet_exists(netuid)`: the guide's `subnets.subnet(netuid)` reads tempo, burn and
-  neuron count without checking that the subnet exists. The scan points at the
+- `subnet_exists(netuid)`: the guide's `subnets.subnet(netuid)` returns an object for a
+  subnet that does not exist too; only its `state` is `None` then. The scan points at the
   `NetworksAdded` storage item that bittensor 10 read.
 - `unstake_all(wallet, netuid, hotkey_ss58)`: bittensor 10 emptied one subnet with a price
   limit; the guide's `bt.UnstakeAll` empties every subnet with none. The scan points
   at `bt.RemoveStake(..., amount_alpha="all")`.
+- `max_weight_limit(netuid)`: bittensor 10 gave a fraction, 11 gives the raw number from 0 to 65535.
+- `get_children(hotkey, netuid)`: bittensor 10 gave each share as a fraction in a tuple of
+  success, children and error; 11 gives the list alone, with the raw 64-bit number.
+
+**Two more differences for a move by hand**, which the scan does not see. What
+`bittensor.timelock.encrypt` returns is an envelope: the chain's own form of a commitment is its
+`encrypted` bytes with its `reveal_round` beside them. And bittensor 11 rounds weights in another
+way: of 3,000 random lists, 544 differ by one unit of 65,535 somewhere. The adapter keeps bittensor 10's
+form of both.
 
 A finding that says "The migration guide maps it to" repeats the guide's target, which
 exists in 11.3.16, without comparing its arguments or result with bittensor 10's.
@@ -104,9 +116,13 @@ exists in 11.3.16, without comparing its arguments or result with bittensor 10's
   mean that the subnet runs.
 - Objects are followed within one file, through assignments, annotations and what the file's own
   functions return. A finding on an object
-  known only by its variable name (`subtensor`, `metagraph`) is marked
-  `"confidence": "name"` in JSON and "matched by name" in Markdown. What a file does with
-  a client that it is handed is not checked when the file itself does not import bittensor.
+  known only by its variable name (`subtensor`, `metagraph`), or by a method that only bittensor 10's
+  client has (`st.get_current_block()`), is marked `"confidence": "name"` in JSON and "matched by name"
+  in Markdown, also in a file that is handed its client and does not import bittensor itself. Where a
+  class of the repository defines a method of that name, the call is taken for that class's and left out;
+  so are such calls in tests.
+- Packages installed from git are named under "Also check": their code is not read. While there is one,
+  a requirement on bittensor-wallet or bittensor-cli is no finding, because that package may need it.
 - Files that the running Python cannot parse, files over 1 MB and notebooks that mention bittensor
   are listed under "Files not analysed". A vendored copy of the SDK (a `bittensor/` package inside the
   repository) is skipped and listed.

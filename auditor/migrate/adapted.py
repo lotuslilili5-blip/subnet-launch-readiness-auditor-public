@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import ast
 import posixpath
+import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..files import Repo, posix
@@ -20,6 +21,12 @@ from . import adapter
 ADAPTER = adapter.CORE.removesuffix(".py")
 _MARKER = adapter.MARKER.rpartition("/")[0] + "/"  # of any version
 _PUT_BACK = "`migrate apply --adapter --write` puts it"
+_TEST_DIRS = frozenset({"tests", "test", "testing"})
+_SDK_IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+bittensor\b", re.MULTILINE)
+_DEFINED = re.compile(
+    r"^(?:[ \t]*class[ \t]+(\w+)|[ \t]+(?:async[ \t]+)?def[ \t]+(\w+)|[ \t]+(\w+)[ \t]*=[ \t]*(?:static|class)method\()",
+    re.MULTILINE,
+)
 
 
 @dataclass(frozen=True)
@@ -28,6 +35,29 @@ class AdapterUse:
     importers: tuple[str, ...]  # the files that import it
     loggers: tuple[str, ...]  # those of them that log through its `logging`
     problems: tuple[Evidence, ...]  # why it does not work as it is
+
+
+@dataclass(frozen=True)
+class Own:
+    """What the repository's own classes are called and define: an object of unknown origin may be one of theirs."""
+
+    uses_sdk: bool = False  # whether any file, tests aside, imports bittensor or the adapter
+    methods: dict[str, frozenset[str]] = field(default_factory=dict)  # method -> the classes that define it
+    classes: frozenset[str] = frozenset()
+
+    @classmethod
+    def of(cls, texts: Iterable[str]) -> Own:
+        uses, methods, classes = False, {}, set()
+        for text in texts:
+            uses = uses or _SDK_IMPORT.search(text) is not None
+            current = ""
+            for match in _DEFINED.finditer(text):
+                if match[1]:
+                    current = match[1].lower()
+                    classes.add(current)
+                else:
+                    methods.setdefault(match[2] or match[3], set()).add(current)
+        return cls(uses, {name: frozenset(found) for name, found in methods.items()}, frozenset(classes))
 
 
 @dataclass(frozen=True)
@@ -43,18 +73,21 @@ class Copies:
     """The adapter's files among a repository's Python files."""
 
     def __init__(
-        self, files: Iterable[str], python: Iterable[str], mentions: Iterable[str] = (), *, known: bool = True
+        self, files: Iterable[str], python: Iterable[str], mentions: Iterable[str] = (), *, known: bool = True,
+        own: Own = Own(),
     ) -> None:
         self.files = tuple(sorted(files))
         self.python = frozenset(python).union(self.files)
         self.mentions = frozenset(mentions)  # files that speak of it, and may pass it on
         self.known = known
+        self.own = own
 
     @classmethod
     def of(cls, repo: Repo) -> Copies:
         texts = {posix(rel): repo.text(rel) or "" for rel in repo.py_files()}
         files = [path for path, text in texts.items() if _is_marked(text)]
-        return cls(files, texts, (path for path, text in texts.items() if ADAPTER in text))
+        own = Own.of(text for path, text in texts.items() if path not in files and not in_tests(path))
+        return cls(files, texts, (path for path, text in texts.items() if ADAPTER in text), own=own)
 
     def load(self, rel: str, node: ast.Import | ast.ImportFrom, alias: ast.alias) -> Load | None:
         """What ``alias``, imported by the file ``rel``, takes from the adapter; None when that is nothing."""
@@ -150,6 +183,15 @@ class Copies:
                 )
             found.append(evidence(path, 1, message))
         return found
+
+
+def in_tests(rel: str) -> bool:
+    """Whether a file is a test or helps one."""
+    parts = rel.split("/")
+    name = parts[-1]
+    if any(part.lower() in _TEST_DIRS for part in parts[:-1]):
+        return True
+    return name == "conftest.py" or (name.startswith("test_") and name.endswith(".py")) or name.endswith("_test.py")
 
 
 def _is_marked(text: str) -> bool:

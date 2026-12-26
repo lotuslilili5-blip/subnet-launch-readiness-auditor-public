@@ -26,7 +26,20 @@ from ..model import Evidence, evidence
 from ..secrets import safe_snippet
 from . import adapter
 from .adapted import ADAPTER, UNKNOWN, AdapterUse, Copies, Load
-from .deps import V10, V11, DependencyPin, LockedVersion, Services, admits, find_installs, find_locks, find_pins
+from .adapted import in_tests as _in_tests
+from .deps import (
+    V10,
+    V11,
+    DependencyPin,
+    GitPackage,
+    LockedVersion,
+    Services,
+    admits,
+    find_git_packages,
+    find_installs,
+    find_locks,
+    find_pins,
+)
 from .images import names, uncopied
 from .notes import (
     REPLACED,
@@ -38,8 +51,14 @@ from .notes import (
     SDK_ASKED_MESSAGE,
     STAND_IN,
     STAND_IN_MESSAGE,
+    SUPERSEDED,
+    SUPERSEDED_MESSAGE,
+    UNREAD,
+    UNREAD_MESSAGE,
     VERSION_KEY,
     VERSION_KEY_MESSAGE,
+    SELLS_ALL,
+    SELLS_ALL_MESSAGE,
     ZERO_OWNER,
     ZERO_OWNER_MESSAGE,
     Note,
@@ -80,10 +99,18 @@ from .sdkindex import Param, SdkIndex, Symbol, class_of, unpacked
 PACKAGE = "bittensor"
 
 _LINE_BREAK = re.compile(r"\r\n|\r|\n")  # the line breaks Python's tokenizer counts
-_TEST_DIRS = frozenset({"tests", "test", "testing"})
 _OLD_PACKAGES = frozenset({"core", "utils"})
 _ASYNC_CTORS = frozenset(path for path in SUBTENSOR_CTORS if "async" in path.lower())
 _OBJECT_NAMES = frozenset({"subtensor", "metagraph"})
+_AWAITERS = frozenset({"create_task", "ensure_future", "gather", "run", "shield", "wait_for"})
+# members of bittensor 10's client that 11's has not, whose names other objects are likely to have too;
+# any other with two underscores or more tells the client by itself
+_COMMON_MEMBERS = frozenset({"get_block_hash", "get_block_info", "get_transfer_fee"})
+_TELLING_MEMBERS = frozenset(
+    {"burned_register", "commit_reveal_enabled", "commit_weights", "get_commitment", "get_delegates", "get_stake",
+     "max_weight_limit", "metagraph", "neurons_lite", "query_module", "query_runtime_api", "query_subtensor",
+     "reveal_weights", "serve_axon", "set_weights", "subnet_exists", "weights_rate_limit"}
+)
 # what the namespaces of 11.3's client share with those of SubtensorApi, bittensor 10's grouped client
 GROUPED = frozenset(
     {"chain.is_fast_blocks", "chain.tx_rate_limit", "neurons.neurons", "subnets.commit_reveal_enabled",
@@ -113,6 +140,7 @@ _VERSION_KEY_POSITION = {
     "bittensor.intents.weights.CommitWeights": 4,
     "bittensor._subtensor.set_weights": -1,
 }
+_SELL_ALL = frozenset({"bittensor.intents.staking.UnstakeAll", "bittensor.intents.staking.UnstakeAllAlpha"})
 # a test that asks one of these first tells a property from a method by itself
 _TYPE_TESTS = frozenset({"callable", "hasattr", "isinstance", "iscoroutine", "isawaitable", "iscoroutinefunction"})
 # what Python gives every module, class or dataclass itself: no SDK can lack it
@@ -289,7 +317,20 @@ def scan_loaded(
     ]
     findings.extend(_dependency_findings(repo, pins, code_findings=bool(findings)))
     if uses_sdk:
-        findings.extend(_superseded_findings(repo, alone))
+        superseded = _superseded_findings(repo, alone)
+        git = [one for one in find_git_packages(repo) if not _in_tests(one.path)]
+        seen: dict[str, GitPackage] = {}
+        for one in git:
+            seen.setdefault(one.name.lower(), one)
+        notes.extend(Note(UNREAD, one.path, one.line, UNREAD_MESSAGE.format(name=one.name)) for one in seen.values())
+        if git:  # one of them may need the package, so no advice to delete it
+            readers = " or ".join([one.name for one in seen.values()][:3]) + (" or another" if len(seen) > 3 else "")
+            notes.extend(
+                Note(SUPERSEDED, one.path, one.line, SUPERSEDED_MESSAGE.format(
+                    package=re.search(r"(?i)bittensor[-_.](?:wallet|cli)|$", one.code)[0], names=readers)) for one in superseded
+            )
+        else:
+            findings.extend(superseded)
         findings.extend(_lock_findings(repo, vendored))
         findings.extend(_install_findings(repo))
     if copies.files:
@@ -736,10 +777,13 @@ class _FileScan:
         self.module = _Scope(None)
         self.imports_bittensor = False
         self.imports_wallet = False
+        # a file that does not import bittensor may be handed its client by one that does
+        self.handed = False
 
     def run(self) -> list[Finding]:
         self._index()
-        if self.imports_bittensor:
+        self.handed = self.copies.own.uses_sdk and not self.imports_bittensor and not self.in_tests
+        if self.imports_bittensor or self.handed:
             self._collect_aliases()
             for _ in range(2):  # a second round sees attributes assigned later in the file
                 self._collect_objects()
@@ -748,6 +792,8 @@ class _FileScan:
                 self._check_dynamic(node)
             if self.imports_wallet:
                 self._check_wallet(node)
+            if self.handed and isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+                self._check_member(node)
             if not self.imports_bittensor:
                 continue
             if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -1074,7 +1120,37 @@ class _FileScan:
 
     def _by_name(self, name: str) -> _Obj:
         """In a file that imports the adapter, an object whose origin is unknown is most likely the adapter's."""
-        return _Obj(name, "name", adapted=bool(self.loads))
+        return _Obj(name, "name", adapted=bool(self.loads) or (self.handed and bool(self.copies.files)))
+
+    def _by_member(self, node: ast.Attribute) -> _Obj | None:
+        """The client, known by nothing but a member that only bittensor 10's has: ``st.get_current_block()``."""
+        name, base = node.attr, node.value
+        telling = name in _TELLING_MEMBERS or (name.count("_") > 1 and name not in _COMMON_MEMBERS)
+        if self.in_tests or not telling or not self._only_in_10(name):
+            return None
+        makers = self.copies.own.methods.get(name, ())
+        if makers and (_last_name(base) not in ("st", "sub") or any("subtensor" in maker for maker in makers)):
+            return None
+        if name == "metagraph" and self._call_of(node) is None:
+            return None  # `self.state.metagraph` is the metagraph, not a way to get one
+        if isinstance(base, ast.Name) and (base.id in ("self", "cls") or base.id in self.bindings):
+            return None
+        if isinstance(base, ast.Call) and isinstance(base.func, ast.Name) and base.func.id == "super":
+            return None
+        if self._chain(node) is not None or _NOT_THE_CLIENT.search(_last_name(base)):
+            return None
+        return self._by_name("subtensor")
+
+    def _only_in_10(self, name: str) -> bool:
+        old = any(self.sdk.r10(f"{PACKAGE}.{client}.{name}") for client in ("Subtensor", "AsyncSubtensor"))
+        return old and not any(self.sdk.r11(f"{PACKAGE}.{client}.{name}") for client in ("Subtensor", "Client"))
+
+    def _may_be_own(self, node: ast.Attribute, found: _Obj) -> bool:
+        """In a file that does not import bittensor: whether the object can be one of the repository's own classes."""
+        own = self.copies.own
+        if found.kind == "metagraph":
+            return any("metagraph" in name for name in own.classes)
+        return any("subtensor" in name for name in own.methods.get(node.attr, ()))
 
     def _built(self, path: str | None) -> _Obj | None:
         """The object that a call of ``path`` gives, or that an annotation with it describes."""
@@ -1528,6 +1604,8 @@ class _FileScan:
         position = _VERSION_KEY_POSITION.get(symbol.qualname)
         if position is not None and not _passes(call, position, "version_key"):
             self.notes.append(Note(VERSION_KEY, self.rel, call.lineno, VERSION_KEY_MESSAGE))
+        if symbol.qualname in _SELL_ALL:
+            self.notes.append(Note(SELLS_ALL, self.rel, call.lineno, SELLS_ALL_MESSAGE))
         if symbol.kind not in _SIGNATURE_KINDS or symbol.params is None:
             return
         self._signature(call, symbol.params, path, _signature_problem(symbol.params, call))
@@ -1551,6 +1629,10 @@ class _FileScan:
             return
         self._note_namespace(node)
         found = self._object(node.value, self.scopes.get(node, self.module))
+        if found is None:
+            found = self._by_member(node)
+        elif self.handed and self._may_be_own(node, found):
+            return
         if found is not None and found.kind == "api":  # what it hands on is its client's
             known = node.attr not in _API_GROUPS and self.sdk.r10(f"{PACKAGE}.Subtensor.{node.attr}")
             found = replace(found, kind="subtensor") if known else None
@@ -1577,7 +1659,7 @@ class _FileScan:
         if client.confidence == "name" and mapped is None and self.sdk.r10(f"{v10_class}.{member}") is None:
             return  # an object we know only by its name, and a member 10.x did not have either
         call = self._call_of(node)
-        awaited = client.is_async or (call is not None and isinstance(self.parents.get(call), ast.Await))
+        awaited = client.is_async or (call is not None and self._awaited(call))
         owner = self._source(node.value) + (".v11" if client.adapted else "")
         if member == "get_current_block" and call is not None and not call.args and not call.keywords:
             if awaited:
@@ -1606,6 +1688,13 @@ class _FileScan:
             v11_ref=mapped.v11_ref,
         )
 
+    def _awaited(self, call: ast.Call) -> bool:
+        """Whether a call gives something to await: it is awaited, or handed to asyncio for that."""
+        above = self.parents.get(call)
+        if isinstance(above, ast.Call) and isinstance(above.func, ast.Attribute):
+            return call in above.args and above.func.attr in _AWAITERS and _last_name(above.func.value) == "asyncio"
+        return isinstance(above, ast.Await)
+
     def _changed_member(self, node: ast.Attribute, client: _Obj, current: Symbol) -> bool:
         """A member 11.3 still has under the same name, reported where the call is
         written for its 10.x meaning. Whether it was reported."""
@@ -1613,7 +1702,7 @@ class _FileScan:
         call = self._call_of(node)
         if mapped is None or call is None or not _called_as_in_10(current, call):
             return False
-        awaited = client.is_async or isinstance(self.parents.get(call), ast.Await)
+        awaited = client.is_async or self._awaited(call)
         suggestion, why = self._method_suggestion(mapped, call, self._source(node.value), awaited)
         self._emit(
             "B-SUBTENSOR", call,
@@ -1672,7 +1761,7 @@ class _FileScan:
         doubtful = client.confidence == "name" and (
             isinstance(function, ast.AsyncFunctionDef) or self.sdk.r10(f"bittensor.Subtensor.{node.attr}") is None
         )
-        if doubtful or isinstance(self.parents.get(call), ast.Await) or _asks_kind(function, node.attr):
+        if doubtful or self._awaited(call) or _asks_kind(function, node.attr):
             return
         there, ref = ("", _in_sdk(path)) if client.adapted else (" in 11.3", path)
         self._emit(
@@ -2025,6 +2114,14 @@ def _settings_free(node: ast.AST) -> bool:
     return isinstance(node, ast.Name) and node.id.lower() not in _CONFIG_NAMES
 
 
+# the namespace of 11's client, bittensor 10's grouped client and what stands in for a client in a test
+_NOT_THE_CLIENT = re.compile(r"^subnets$|_api$|mock|fake|stub", re.IGNORECASE)
+
+
+def _last_name(node: ast.AST) -> str:
+    return node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else ""
+
+
 def _decorator_name(node: ast.AST) -> str | None:
     if isinstance(node, ast.Call):
         node = node.func
@@ -2078,14 +2175,6 @@ def _wallet_import_message(path: str) -> str:
 
 def _wallet_use_message(path: str, note: str) -> str:
     return f"{path} comes from bittensor-wallet, which bittensor 11.3 replaces. {note}".strip()
-
-
-def _in_tests(rel: str) -> bool:
-    parts = rel.split("/")
-    name = parts[-1]
-    if any(part.lower() in _TEST_DIRS for part in parts[:-1]):
-        return True
-    return name == "conftest.py" or (name.startswith("test_") and name.endswith(".py")) or name.endswith("_test.py")
 
 
 def _simple_log_call(call: ast.Call) -> bool:

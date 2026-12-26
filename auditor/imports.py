@@ -10,6 +10,7 @@ from auditor.files import Repo, module_files
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _MAX_DEPTH = 5
+_IMPORT_FAILURES = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
 
 
 def call_name(node: ast.AST) -> str:
@@ -20,6 +21,19 @@ def call_name(node: ast.AST) -> str:
     if isinstance(node, ast.Call):
         return call_name(node.func)
     return ""
+
+
+def catches_import(handler: ast.ExceptHandler) -> bool:
+    if handler.type is None:
+        return True
+    kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return any(isinstance(kind, ast.Name) and kind.id in _IMPORT_FAILURES for kind in kinds)
+
+
+def type_checking(test: ast.AST) -> bool:
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
 
 
 Bindings = dict[str, list[tuple[Path, frozenset[str] | None]]]

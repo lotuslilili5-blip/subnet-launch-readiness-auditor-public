@@ -17,7 +17,7 @@ from auditor.secrets import safe_snippet
 
 from . import adapter
 from .adapted import ADAPTER, AdapterUse
-from .notes import UNDECLARED, Note
+from .notes import UNDECLARED, UNREAD, Note
 from .prove import (
     DIFFERENT,
     GONE,
@@ -227,8 +227,8 @@ def _note_lines(notes: tuple[Note, ...], *, places: int = 5) -> list[str]:
         "## Also check",
         "",
         "No finding, and not counted: this code runs under 11.3, but a value may differ from what 10.x "
-        "gave, a package it imports may no longer be installed, or a test may replace a name that the code "
-        "no longer uses.",
+        "gave, a package it needs may no longer be installed or was not read, or a test may replace a name that "
+        "the code no longer uses.",
         "",
     ]
     where: dict[str, list[str]] = {}
@@ -866,9 +866,11 @@ def _verdict_reason(result: VerifyResult) -> str:
             parts.append(f"{_plural(len(result.missing), 'expected scaffold file')} missing")
         return "; ".join(parts) + "."
     left = "no bittensor 10 usage left" + (" outside the adapter" if result.scan.adapter is not None else "")
+    unread = sum(note.kind == UNREAD for note in result.scan.notes)
+    more = f" Not read: {_plural(unread, 'package')} installed from git (see Also check)." if unread else ""
     if result.baseline is None:
-        return f"{left} and every file that mentions bittensor compiles."
-    return f"{left}, and the migration introduced no finding and broke no file."
+        return f"{left} and every file that mentions bittensor compiles.{more}"
+    return f"{left}, and the migration introduced no finding and broke no file.{more}"
 
 
 def _logging_lines(result: VerifyResult) -> list[str]:

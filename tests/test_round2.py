@@ -77,6 +77,7 @@ class ReviewTests(unittest.TestCase):
         self.put("scoring.py", helper)
         self.assertEqual(run_audit(self.root).check("reward_logic").status, "warn")
         self.put("scoring.py", helper + "def challenge_scores(xs): return sum(xs)\n")
+        self.put("round.py", "from scoring import challenge_scores\nprint(challenge_scores([]))\n")
         check = run_audit(self.root).check("reward_logic")
         self.assertEqual(check.status, "pass")
         self.assertEqual(check.evidence[0].line, 2)
@@ -149,7 +150,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_scores_and_thresholds_are_distinct_from_maintenance(self):
         for fixture, score, code in (("complete", 97.22, 0), ("below", 75.0, 1),
-                                     ("missing-validator", 87.82, 2)):
+                                     ("missing-validator", 85.51, 2)):
             with self.subTest(fixture=fixture):
                 target = FIXTURES / fixture
                 plain = run_audit(target, 80)

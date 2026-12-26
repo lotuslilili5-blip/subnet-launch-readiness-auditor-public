@@ -201,4 +201,12 @@ footer { margin-top: 4rem; padding-block: 1.5rem 3rem; background: var(--wash); 
   .field input { border-right: 2px solid var(--ink); }
   .places li { grid-template-columns: 1fr; }
   .checks > li { grid-template-columns: 1fr; }
+  /* each place as a block: line and code, then what happens to it and why */
+  table { min-width: 0; }
+  table, tbody { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tbody tr { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); padding-block: 0.6rem; border-top: 1px solid var(--rule); }
+  tbody td { padding: 0.1rem 0; border: 0; }
+  tbody td:nth-child(n + 3) { grid-column: 2; }
+  tbody td:nth-child(3) { font-weight: 650; }
 }

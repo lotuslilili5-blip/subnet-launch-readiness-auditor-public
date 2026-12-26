@@ -48,16 +48,7 @@ class _Found:
 
 def check_deps_versioned(repo: Repo) -> Check:
     check = ("deps_versioned", "Dependencies versioned", "structure")
-    manifests = [
-        rel for rel in repo.files if _is_manifest(rel) and not vendored(rel) and not is_test_path(rel)
-    ]
-    declared, unclear, own = {}, [], set()
-    for rel in sorted(manifests, key=_order):
-        text = (repo.text(rel) or "").lstrip("\ufeff")
-        found = _read(repo, rel, text)
-        unclear.extend(found.unclear)
-        declared.update({(one.path, one.line, one.name): one for one in found.requirements})
-        own |= found.own
+    manifests, declared, unclear, own = _declared(repo)
     requirements = [one for one in declared.values() if one.name not in own]
     if not requirements:
         if unclear:
@@ -99,6 +90,26 @@ def check_deps_versioned(repo: Repo) -> Check:
     )
 
 
+def _declared(repo: Repo) -> tuple[list[Path], dict[tuple[str, int, str], Requirement], list, set[str]]:
+    """The manifests, what they declare, the places that cannot be read, and the repository's own names."""
+    manifests = [
+        rel for rel in repo.files if _is_manifest(rel) and not vendored(rel) and not is_test_path(rel)
+    ]
+    declared, unclear, own = {}, [], set()
+    for rel in sorted(manifests, key=_order):
+        text = (repo.text(rel) or "").lstrip("\ufeff")
+        found = _read(repo, rel, text)
+        unclear.extend(found.unclear)
+        declared.update({(one.path, one.line, one.name): one for one in found.requirements})
+        own |= found.own
+    return manifests, declared, unclear, own
+
+
+def declared_names(repo: Repo) -> frozenset[str]:
+    """The packages that the repository asks for, by their normalized names."""
+    return repo.once("declared names", lambda repo: frozenset(key[2] for key in _declared(repo)[1]))
+
+
 def _is_manifest(rel: Path) -> bool:
     if rel.name.lower() in _MANIFESTS:
         return True
@@ -112,7 +123,7 @@ def _order(rel: Path) -> tuple[bool, int, bool, str]:
     return beside(rel), len(rel.parts), not main, posix(rel)
 
 
-def _normalized(name: str) -> str:
+def normalized(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
@@ -138,13 +149,13 @@ def _packages(repo: Repo, rel: Path) -> frozenset[str]:
         if text is None:
             text = (repo.large(rel) or b"").decode("utf-8", errors="replace")
         if rel.name != "Pipfile.lock":
-            return frozenset(map(_normalized, re.findall(r'(?m)^name\s*=\s*"([^"\n]+)"', text)))
+            return frozenset(map(normalized, re.findall(r'(?m)^name\s*=\s*"([^"\n]+)"', text)))
         try:
             data = json.loads(text or "{}")
         except (ValueError, RecursionError):
             return frozenset()
         groups = [data.get(group) for group in ("default", "develop")] if isinstance(data, dict) else []
-        return frozenset(_normalized(name) for group in groups if isinstance(group, dict) for name in group)
+        return frozenset(normalized(name) for group in groups if isinstance(group, dict) for name in group)
 
     return repo.once(("lock file", rel), read)
 
@@ -168,7 +179,7 @@ def _requirement(text: str, path: str, line: int) -> Requirement | None:
     match = _NAMED.fullmatch(body)
     if match is None or match["name"].lower() == "python":
         return None
-    name, rest = _normalized(match["name"]), match["rest"].strip()
+    name, rest = normalized(match["name"]), match["rest"].strip()
     if rest.startswith("@"):
         return _from_address(name, rest[1:].strip(), path, line)
     if rest.startswith("(") and rest.endswith(")"):
@@ -184,7 +195,7 @@ def _from_address(name: str, address: str, path: str, line: int) -> Requirement 
     if not name:
         egg = re.search(r"[#&]egg=([\w.-]+)", address)
         last = re.split(r"[@#?]", address.rstrip("/").rsplit("/", 1)[-1])[0]
-        name = _normalized(egg[1] if egg else last.removesuffix(".git"))
+        name = normalized(egg[1] if egg else last.removesuffix(".git"))
     revision = _REVISION.match(address)
     branch = revision is not None and _BRANCH.fullmatch(revision[1]) is not None
     versioned = bool(_ONE_FILE.search(address)) or (revision is not None and not branch)
@@ -234,8 +245,8 @@ def _from_toml(rel: Path, text: str) -> _Found:
         return found
     places = _Places(text)
     project, poetry = _table(data, "project"), _table(data, "tool", "poetry")
-    found.own = {_normalized(one["name"]) for one in (project, poetry) if isinstance(one.get("name"), str)}
-    sources = {_normalized(name): entry for name, entry in _table(data, "tool", "uv", "sources").items()}
+    found.own = {normalized(one["name"]) for one in (project, poetry) if isinstance(one.get("name"), str)}
+    sources = {normalized(name): entry for name, entry in _table(data, "tool", "uv", "sources").items()}
     groups = [project.get("dependencies"), *_table(project, "optional-dependencies").values()]
     for given in (one for group in groups if isinstance(group, list) for one in group):
         requirement = _requirement(given, path, places.quoted(given)) if isinstance(given, str) else None
@@ -249,7 +260,7 @@ def _from_toml(rel: Path, text: str) -> _Found:
     for name, value in (item for table in tables for item in table.items() if item[0].lower() != "python"):
         version = value.get("version", "") if isinstance(value, dict) else value
         versioned = isinstance(version, str) and bool(re.search(r"\d", version))
-        requirement = _from_table(Requirement(_normalized(name), path, places.key(name), versioned), value)
+        requirement = _from_table(Requirement(normalized(name), path, places.key(name), versioned), value)
         if requirement is not None:
             found.requirements.append(requirement)
     if not found.requirements and re.search(r"(?m)^dependencies\s*=", text):

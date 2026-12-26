@@ -1,12 +1,12 @@
 # Bittensor 11 migration scan: before
 
-bittensor 10.5.0 → 11.3.16 · 262 findings in 21 files (35 Python files scanned) · 45% of A–C findings are automatic rewrites
+bittensor 10.5.0 → 11.3.16 · 263 findings in 22 files (35 Python files scanned) · 46% of A–C findings are automatic rewrites
 
 > Mappings come from the bittensor 10.5.0 and 11.3.16 sources and were checked against the official migration guide (docs/migration.mdx in RaoFoundation/subtensor at commit a6f6ac7f, 2026-12-21); where the two disagree, findings follow the source. A finding that says "The migration guide maps it to" repeats the guide's target, which 11.3.16 has, without comparing its arguments or result with 10.x.
 
 | Tier | Meaning | Findings | Files |
 |---|---|---:|---:|
-| A | automatic rewrite | 119 | 12 |
+| A | automatic rewrite | 120 | 13 |
 | B | task with an exact v11 target | 117 | 16 |
 | C | structural: scaffold and tasks | 26 | 11 |
 | U | uncertain: dynamic access | 0 | 0 |
@@ -66,7 +66,7 @@ trace() becomes logger.debug() and success() becomes logger.info(). Use a standa
 - `template/base/validator.py:164` `bt.logging.success("Validator killed by keyboard interrupt.")` → `logger.info("Validator killed by keyboard interrupt.")`
   bittensor.logging is not in 11.3; the SDK says: "use the standard `logging` module; the SDK logs under the 'bittensor' logger namespace". The standard library has no success() level; it becomes info().
 
-### A-BLOCK — subtensor.get_current_block() on a blocking client (4)
+### A-BLOCK — subtensor.get_current_block(): a property now (5)
 
 Read the property instead: subtensor.block.
 
@@ -75,6 +75,7 @@ Read the property instead: subtensor.block.
 - `docs/stream_tutorial/miner.py:181` `current_block = self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
 - `docs/stream_tutorial/miner.py:188` `current_block = self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
 - `docs/stream_tutorial/miner.py:195` `self.last_epoch_block = self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
+- `template/utils/misc.py:112` `return self.subtensor.get_current_block()` → `self.subtensor.block` (matched by name)
 
 ### B-LOG-ARGS — bittensor logging call with prefix, suffix or extra arguments (23)
 
@@ -135,11 +136,11 @@ Use the 11.3 call named in the finding; reads moved to namespaces such as subten
   Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.
 - `template/base/neuron.py:137` `if not self.subtensor.is_hotkey_registered(` → `self.subtensor.neurons.uid(netuid=self.config.netuid, … hotkey_ss58=self.wallet.hotkey.ss58_address,) is not None`
   Subtensor.is_hotkey_registered is not in bittensor 11.3. With a netuid this is neurons.uid(hotkey, netuid) is not None; without one use bool(subtensor.neurons.netuids_for_hotkey(hotkey)).
-- `template/base/utils/weight_utils.py:160` `metagraph = subtensor.metagraph(netuid)` → `subtensor.subnets.metagraph(netuid)` (matched by name)
+- `template/base/utils/weight_utils.py:160` `metagraph = subtensor.metagraph(netuid)` → `subtensor.subnets.metagraph(netuid)`
   Subtensor.metagraph is not in bittensor 11.3. Returns an 11.3 Metagraph snapshot (hotkeys, coldkeys, neurons); `lite` and `mechid` are gone and S, I, uids, axons become per-neuron fields.
-- `template/base/utils/weight_utils.py:169` `min_allowed_weights = subtensor.min_allowed_weights(netuid=netuid)` → `subtensor.hyperparameters.min_allowed_weights(netuid=netuid)` (matched by name)
+- `template/base/utils/weight_utils.py:169` `min_allowed_weights = subtensor.min_allowed_weights(netuid=netuid)` → `subtensor.hyperparameters.min_allowed_weights(netuid=netuid)`
   Subtensor.min_allowed_weights is not in bittensor 11.3. Same value; block is keyword-only.
-- `template/base/utils/weight_utils.py:170` `max_weight_limit = subtensor.max_weight_limit(netuid=netuid)` → `subtensor.hyperparameters.max_weight_limit(netuid=netuid) / 65535` (matched by name)
+- `template/base/utils/weight_utils.py:170` `max_weight_limit = subtensor.max_weight_limit(netuid=netuid)` → `subtensor.hyperparameters.max_weight_limit(netuid=netuid) / 65535`
   Subtensor.max_weight_limit is not in bittensor 11.3. 11.3 returns the raw u16 limit (0 to 65535); dividing by 65535 gives the fraction 10.x returned. block is keyword-only.
 - `template/base/validator.py:95` `self.subtensor.serve_axon(` → `use bittensor.ServeAxon` (matched by name)
   Subtensor.serve_axon is not in bittensor 11.3. subtensor.execute(bittensor.ServeAxon(netuid=netuid, ip=ip, port=port), wallet) with the axon's external ip and port: there is no Axon argument, and a TLS certificate goes through bittensor.ServeAxonTls. execute() returns an ExtrinsicResult where 10.x returned an ExtrinsicResponse, and wait_for_inclusion, wait_for_finalization and period move to execute().
@@ -148,7 +149,7 @@ Use the 11.3 call named in the finding; reads moved to namespaces such as subten
 - `tests/test_mock.py:13` `neurons = subtensor.neurons(netuid=netuid)` → `subtensor.neurons.all(netuid=netuid, lite=False)` (matched by name, test file)
   Subtensor.neurons changed in bittensor 11.3: it is a namespace of neuron reads, not a method. subtensor.neurons.all(netuid, lite=False) lists the neurons as Neuron records (uid, hotkey, coldkey, active, validator_permit, last_update, total_stake), with the weights and bonds only in .raw; lite=True, the default, leaves them out.
 - `tests/test_mock.py:15` `assert subtensor.subnet_exists(netuid)` → `use bittensor.Subtensor.query` (matched by name, test file)
-  Subtensor.subnet_exists is not in bittensor 11.3. 10.x read the NetworksAdded storage item; in 11.3 that is bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). subtensor.subnets.subnet(netuid) does not check: it reads tempo, burn and neuron count without looking at NetworksAdded.
+  Subtensor.subnet_exists is not in bittensor 11.3. 10.x read the NetworksAdded storage item; in 11.3 that is bool(subtensor.query(bittensor.storage.SubtensorModule.NetworksAdded, [netuid])). subtensor.subnets.subnet(netuid) returns an object for every number: there it is the state that tells, None for a subnet that does not exist.
 - `tests/test_mock.py:18` `assert subtensor.chain_endpoint == "mock_endpoint"` → `subtensor.endpoint` (matched by name, test file)
   Subtensor.chain_endpoint is not in bittensor 11.3. The URL the client connects to is now endpoint; network still names the network.
 - `tests/test_mock.py:23` `assert subtensor.is_hotkey_registered(` → `subtensor.neurons.uid(netuid=netuid, hotkey_ss58=wallet.hotkey.ss58_address) is not None` (matched by name, test file)

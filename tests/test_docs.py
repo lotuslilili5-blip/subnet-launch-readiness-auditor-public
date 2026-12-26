@@ -89,7 +89,8 @@ class DocsTests(unittest.TestCase):
         scores = [round(float(score)) for _name, _subnet, score in audits]
         self.assertIn(f"score {min(scores)} to {max(scores)}", self.readme)
         template = json.loads(_text(ROOT / "demo-reports" / "rao-template-539b77c-audit.json"))
-        self.assertIn(f"# {template['percent']:.2f}, exit={template['exit_code']}, hard_fail=false", self.readme)
+        gate = f"exit={template['exit_code']}, hard_fail={str(template['hard_fail']).lower()}"
+        self.assertIn(f"# {template['percent']:.2f}, {gate}", self.readme)
         self.assertIn(f"**{template['percent']:.2f}/100**", _text(ROOT / "demo-reports" / "README.md"))
 
     def test_action_usage_is_pinned(self):

@@ -10,6 +10,7 @@ import unittest
 import warnings
 from pathlib import Path
 
+from auditor.migrate import adapter
 from auditor.migrate.report import to_dict
 from auditor.migrate.rules import RULES
 from auditor.migrate.scan import GROUPED, ScanResult, load_sdk, scan_repo, scan_source
@@ -29,6 +30,89 @@ def scan(files: dict[str, str | bytes]) -> ScanResult:
 
 def pairs(result: ScanResult) -> list[tuple[str, int]]:
     return [(finding.rule, finding.line) for finding in result.findings]
+
+
+class HandedClientTests(unittest.TestCase):
+    """The client under another name, or in a file that does not import bittensor itself."""
+
+    MAIN = {"main.py": "import bittensor as bt\n"}
+
+    def found(self, code: str, **more: str) -> list[tuple[str, int, str]]:
+        result = scan({**self.MAIN, **{f"{name}.py": text for name, text in more.items()}, "pkg/a.py": code})
+        return [(f.rule, f.line, f.confidence) for f in result.findings if f.path == "pkg/a.py"]
+
+    def test_a_client_known_by_its_method(self) -> None:
+        code = (
+            "import bittensor as bt\n"
+            "async def f(chain, make):\n"
+            "    st = await make()\n"
+            "    await st.get_current_block()\n"
+            "    await st.metagraph(1, mechid=0)\n"
+            "    await chain.call(lambda c: c.get_all_revealed_commitments(1))\n"
+            "    make().set_reveal_commitment(1)\n"
+        )
+        self.assertEqual(self.found(code), [("B-SUBTENSOR", line, "name") for line in (4, 5, 6, 7)])
+
+    def test_awaited_through_asyncio(self) -> None:
+        code = (
+            "import asyncio\n"
+            "async def f(st):\n"
+            "    await asyncio.wait_for(st.get_current_block(), timeout=5)\n"
+            "    await asyncio.gather(st.get_current_block(), st.tempo(1))\n"
+            "    await asyncio.to_thread(print, st.get_current_block())\n"
+        )
+        self.assertEqual(self.found(code), [(rule, line, "name") for rule, line in (
+            ("B-SUBTENSOR", 3), ("B-SUBTENSOR", 4), ("A-BLOCK", 5))])
+
+    def test_a_static_method_of_the_repository(self) -> None:
+        own = "class Chain:\n    @staticmethod\n    def set_weights(view, wallet):\n        pass\n"
+        self.assertEqual(self.found("def f(chain):\n    chain.set_weights(1, 2)\n", own=own), [])
+
+    def test_a_file_that_is_handed_the_client(self) -> None:
+        code = (
+            "import asyncio\n"
+            "def f(validator, subtensor):\n"
+            "    validator.subtensor.set_weights(netuid=1)\n"
+            "    asyncio.to_thread(subtensor.get_current_block)\n"
+            "    subtensor.neurons.all(1)\n"
+        )
+        self.assertEqual(self.found(code), [("B-SUBTENSOR", 3, "name"), ("B-SUBTENSOR", 4, "name")])
+
+    def test_only_where_the_repository_uses_bittensor(self) -> None:
+        self.assertEqual(scan({"a.py": "def f(subtensor):\n    subtensor.get_current_block()\n"}).findings, ())
+
+    def test_what_may_be_the_repository_s_own(self) -> None:
+        code = "def f(chain, subtensor, metagraph):\n    chain.get_current_block()\n    subtensor.tempo(1)\n"
+        own = "class Chain:\n    async def get_current_block(\n        self,\n    ):\n        return 1\n"
+        self.assertEqual(self.found(code, own=own), [("B-SUBTENSOR", 3, "name")])
+        own += "class SubtensorPool:\n    def tempo(self, netuid):\n        return 1\n"
+        self.assertEqual(self.found(code, own=own), [])
+        double = "class FakeChain:\n    def get_current_block(self):\n        return 1\n"
+        self.assertEqual(self.found(code, **{"tests/conftest": double})[0], ("A-BLOCK", 2, "name"))
+
+    def test_other_objects_are_left_alone(self) -> None:
+        code = (
+            "import helpers\n"
+            "def f(self, node, web3, mock_chain, subtensor):\n"
+            "    self.get_current_block()\n"
+            "    helpers.get_current_block()\n"
+            "    node.get_block_hash(1)\n"
+            "    web3.get_balance('x')\n"
+            "    mock_chain.get_current_block()\n"
+            "    return node.state.metagraph\n"
+            "    subtensor.subnets.metagraph(1)\n"
+        )
+        self.assertEqual(self.found(code), [])
+
+    def test_tests_that_only_stand_in_for_it(self) -> None:
+        result = scan({**self.MAIN, "tests/test_a.py": "def f(st):\n    st.get_current_block()\n"})
+        self.assertEqual(result.findings, ())
+
+    def test_with_the_adapter_it_is_the_adapter_s_client(self) -> None:
+        core = "bittensor_v10.py"
+        files = {"main.py": "import bittensor_v10 as bt\n", core: adapter.text(core),
+                 "a.py": "def f(st, subtensor):\n    st.get_current_block()\n    subtensor.tempo(1)\n"}
+        self.assertEqual(scan(files).findings, ())
 
 
 class LoggingTests(unittest.TestCase):
@@ -803,6 +887,35 @@ class GuideCheckTests(unittest.TestCase):
             self.assertIn("pip uninstall -y bittensor-cli bittensor-wallet", finding.suggestion)
             self.assertEqual(finding.path, "requirements.txt")
 
+    def test_a_package_from_git_may_still_need_the_wallet_package(self) -> None:
+        """Its code was not read, so nobody can say that the requirement is no longer needed."""
+        files = {
+            "requirements.txt": (
+                "bittensor==10.5.0\nbittensor-wallet>=4.0.0\n"
+                "git+https://user:pw@github.com/x/some-shared.git@main\n"
+                "other @ git+https://github.com/x/other.git@v1#subdirectory=py\n"
+                "-e git+ssh://git@github.com/x/y.git#egg=third\n"
+            ),
+            "worker/pyproject.toml": (
+                "[tool.poetry.dependencies]\nfourth = { git = 'https://github.com/x/fourth', rev = '1' }\n"
+            ),
+            "tests/requirements.txt": "git+https://github.com/x/for-tests.git\n",
+            "a.py": "import bittensor as bt\nbt.Subtensor('x')\n",
+        }
+        result = scan(files)
+        self.assertEqual(pairs(result), [("A-DEP-PIN", 1)])
+        unread = [(n.path, n.line, n.message.split()[0]) for n in result.notes if n.kind == "unread-package"]
+        self.assertEqual(
+            unread,
+            [("requirements.txt", 3, "some-shared"), ("requirements.txt", 4, "other"), ("requirements.txt", 5, "third"),
+             ("worker/pyproject.toml", 2, "fourth")],
+        )
+        kept = [n for n in result.notes if n.kind == "superseded-package"]
+        self.assertEqual([(n.path, n.line) for n in kept], [("requirements.txt", 2)])
+        self.assertIn("some-shared", kept[0].message)
+        self.assertNotIn("pw@", str(result.notes))
+        self.assertEqual(scan({"requirements.txt": files["requirements.txt"].split("\n", 1)[1]}).notes, ())
+
     def test_lock_files_behind_the_pin(self) -> None:
         stale = '[[package]]\nname = "bittensor"\nversion = "10.5.0"\n'
         result = scan(
@@ -1118,7 +1231,7 @@ class GuideCheckTests(unittest.TestCase):
         for line, text in (
             (3, "tao_per_alpha"),
             (4, "bittensor.storage.SubtensorModule.NetworksAdded"),
-            (4, "subtensor.subnets.subnet(netuid) does not check"),
+            (4, "subtensor.subnets.subnet(netuid) returns an object for every number"),
             (5, "dividing by 65535 gives the fraction 10.x returned"),
             (8, "no block_hash argument"),
             (9, "raw u64"),

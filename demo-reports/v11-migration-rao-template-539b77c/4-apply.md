@@ -4,7 +4,7 @@
 
 | Findings before | Rewritten | Not rewritten | Left for tasks | Files changed |
 |---:|---:|---:|---:|---:|
-| 262 | 115 | 4 | 143 | 12 |
+| 263 | 115 | 5 | 143 | 12 |
 
 ## Rewritten
 
@@ -155,12 +155,13 @@
 
 ## Not rewritten
 
-### the object is known only by its name; check that it is a blocking Subtensor, then read .block (4)
+### the object is known only by its name; check that it is a blocking Subtensor, then read .block (5)
 
 - `docs/stream_tutorial/miner.py:170` A-BLOCK `self.last_epoch_block = self.subtensor.get_current_block()`
 - `docs/stream_tutorial/miner.py:181` A-BLOCK `current_block = self.subtensor.get_current_block()`
 - `docs/stream_tutorial/miner.py:188` A-BLOCK `current_block = self.subtensor.get_current_block()`
 - `docs/stream_tutorial/miner.py:195` A-BLOCK `self.last_epoch_block = self.subtensor.get_current_block()`
+- `template/utils/misc.py:112` A-BLOCK `return self.subtensor.get_current_block()`
 
 ## Follow-up
 
