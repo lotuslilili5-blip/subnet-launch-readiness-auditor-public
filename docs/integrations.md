@@ -82,7 +82,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@65359a3aaafae84937033c829a320cd421d1810c
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@cd62d7f294834d5c0165dcb658f629e61df51d48
         with:
           command: migrate-scan   # or audit, migrate-tasks
           fail: "false"           # report without failing the job
@@ -132,7 +132,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: scan
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@65359a3aaafae84937033c829a320cd421d1810c
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@cd62d7f294834d5c0165dcb658f629e61df51d48
         with:
           command: migrate-scan
           fail: "false"
@@ -151,7 +151,7 @@ For [pre-commit](https://pre-commit.com), in `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
-    rev: 65359a3aaafae84937033c829a320cd421d1810c
+    rev: cd62d7f294834d5c0165dcb658f629e61df51d48
     hooks:
       - id: bittensor-11        # after the migration: no call that bittensor 11 does not have
       - id: launch-readiness    # the launch audit, at 80 of 100
