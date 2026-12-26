@@ -49,6 +49,7 @@ ABOUT = {
         "changes": ["neurons/miner.py: - import bittensor as bt", "neurons/miner.py: + import other as bt"],
         "left": ["template/mock.py:10 C-MOCK"],
     },
+    "shadow": {**trial.SHADOW, "transactions of the working validator before that": 3},
     "logs": {},
 }
 
@@ -81,6 +82,42 @@ class JudgeTests(unittest.TestCase):
 
     def test_what_was_never_found_counts(self) -> None:
         self.assertEqual({check["status"] for check in trial.judge({})}, {"not compared"})
+
+
+class ShadowTests(unittest.TestCase):
+    """The migrated validator that may send nothing, through `migrate shadow`."""
+
+    def test_a_shadow_that_does_the_same_and_sends_nothing(self) -> None:
+        checks = trial.judge_shadow(ABOUT["shadow"])
+        self.assertEqual({check["status"] for check in checks}, {"same"})
+        text = trial.to_markdown(trial.to_dict(trial.judge(GOOD), ABOUT))
+        self.assertIn("## The migrated validator as a shadow", text)
+
+    def test_every_other_answer_fails_the_trial(self) -> None:
+        wrong = dict.fromkeys(ABOUT["shadow"]) | {"requests stopped, at least one": False}
+        wrong |= {"transactions of the hotkey, by the chain, while the shadow ran": 1}
+        wrong |= {"transactions of the working validator before that": 0}
+        for name, value in wrong.items():
+            with self.subTest(name):
+                about = {**ABOUT, "shadow": {**ABOUT["shadow"], name: value}}
+                report = trial.to_dict(trial.judge(GOOD), about)
+                self.assertEqual((report["verdict"], trial.exit_code(report)), ("NOT THE SAME", 1))
+        self.assertEqual(trial.exit_code(trial.to_dict(trial.judge(GOOD), {**ABOUT, "shadow": {}})), 1)
+
+    def test_what_the_chain_and_the_command_said(self) -> None:
+        def ran(command, **more):
+            report = Path(command[command.index("--output") + 1])
+            said = {"verdict": "COMPARED", "requests_refused": 4, "weights": [{"agreement": 0.99999}]}
+            report.write_text(json.dumps(said))
+            self.assertEqual(command[-3:], ["neurons/validator.py", "--netuid", "4"])
+
+        counts = iter((3, 5))
+        with tempfile.TemporaryDirectory() as made:
+            with mock.patch.object(trial, "transactions", lambda *_: next(counts)):
+                with mock.patch.object(trial.subprocess, "run", ran):
+                    found = trial.shadow("py", Path(made), ["--netuid", "4"], "5F", "ws://x", Path(made))
+        self.assertEqual(found["part of the weight that is the same"], 1.0)
+        self.assertEqual(found["transactions of the hotkey, by the chain, while the shadow ran"], 2)
 
 
 class LogTests(unittest.TestCase):
@@ -199,7 +236,9 @@ class WholeTrialTests(unittest.TestCase):
             (Path(made) / "neurons").mkdir()
             for kind in ("miner", "validator"):
                 (Path(made) / "neurons" / f"{kind}.py").write_text(fake)
-            with mock.patch.multiple(trial, Child=reader, migrate=lambda *_: ABOUT["migration"]):
+            parts = {"Child": reader, "migrate": lambda *_: ABOUT["migration"]}
+            parts |= {"transactions": lambda *_: 3, "shadow": lambda *_: dict(trial.SHADOW)}
+            with mock.patch.multiple(trial, **parts):
                 with contextlib.redirect_stderr(io.StringIO()):
                     return trial.trial(pythons, Path(made), Path(made), "ws://x")
 

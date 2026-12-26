@@ -9,6 +9,10 @@ subnet of the official local chain, with a third miner that never answers. Each 
 come to the scores, and to leave the weights on the chain, that `EXPECTED` says. Two sides that
 fail alike do not count as the same.
 
+Then the working validator of bittensor 10 is stopped, and `migrate shadow` runs the migrated one on 11.3 with
+the same hotkey. Not one transaction of that key may be on the chain more than before, and the weights that
+the shadow asked for have to be those that the working validator left there.
+
 The template as it is does not start on 10.5.0: it uses names such as `bt.metagraph`, which
 bittensor 9 still had. The trial shows that too.
 
@@ -23,6 +27,7 @@ import contextlib
 import difflib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -59,6 +64,13 @@ EXPECTED = {
     "neurons that still run at the end": 2,
     "errors that the template wrote into its log": [],
 }
+# What `migrate shadow` has to say about a validator that does the same as the one that works.
+SHADOW = {
+    "verdict": "COMPARED",
+    "part of the weight that is the same": 1.0,
+    "requests stopped, at least one": True,
+    "transactions of the hotkey, by the chain, while the shadow ran": 0,
+}
 SCORES = r"Updated moving avg scores: \[([^\]]*)\]"
 # An axon writes 100 for an answer that nothing refused, and 400 or more for a refusal or an error.
 ANSWER = re.compile(r"axon +\| --> \|[^\n]*\| (\S+) \| \S+ +\| (?:100|200) \|")
@@ -80,6 +92,19 @@ def judge(found: dict[str, dict[str, object]]) -> list[dict]:
         status = SAME if one == two == right else LOST if one is None or two is None else DIFFERENT
         checks.append({"name": name, "status": status, "expected": right, "v10": one, "v11": two})
     return checks
+
+
+def judge_shadow(found: dict[str, object]) -> list[dict]:
+    checks = [
+        {"name": name, "status": SAME if found.get(name) == right else DIFFERENT, "expected": right}
+        | {"found": found.get(name)}
+        for name, right in SHADOW.items()
+    ]
+    # Without this the count of transactions could be one that never moves.
+    sent = found.get("transactions of the working validator before that")
+    good = isinstance(sent, int) and sent > 0
+    name = "transactions of the working validator before that, at least one"
+    return [*checks, {"name": name, "status": SAME if good else DIFFERENT, "expected": True, "found": sent}]
 
 
 def answered(log: str, keys: dict[str, str]) -> list[str]:
@@ -181,9 +206,45 @@ def has(neuron: subnet.Neuron, words: str, times: int, seconds: float) -> bool:
         time.sleep(0.3)
 
 
+def transactions(network: str, key: str) -> int:
+    """How many transactions of this key the chain has taken or waits to take."""
+    return int(proof.rpc(network, "system_accountNextIndex", key))
+
+
+def shadow(python: str, folder: Path, given: list[str], key: str, network: str, work: Path) -> dict:
+    """The migrated validator through `migrate shadow`, and what the chain saw of it."""
+    before = transactions(network, key)
+    report = work / "shadow.json"
+    command = [sys.executable, "-m", "auditor", "migrate", "shadow", "--python", python, "--minutes", "1.5"]
+    paths = os.pathsep.join([str(folder), str(ROOT)])
+    environment = {**os.environ, "PYTHONPATH": paths, "PYTHONUNBUFFERED": "1", "PYTHONUTF8": "1"}
+    environment |= {"NO_PROXY": subnet.LOCAL, "no_proxy": subnet.LOCAL, "BT_NO_PARSE_CLI_ARGS": "false"}
+    with (work / "shadow.log").open("wb") as log:
+        subprocess.run(
+            [*command, "--json", "--output", report, "--", "neurons/validator.py", *given],
+            cwd=folder,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            timeout=400,
+        )
+    said = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
+    (one,) = said.get("weights") or [{}]
+    agreement = one.get("agreement")
+    return {
+        "verdict": said.get("verdict"),
+        "part of the weight that is the same": None if agreement is None else round(agreement, 4),
+        "requests stopped, at least one": said.get("requests_refused", 0) > 0,
+        "transactions of the hotkey, by the chain, while the shadow ran": transactions(network, key) - before,
+        "report": said,
+    }
+
+
 def trial(pythons: dict[str, str], template: Path, wallets: Path, network: str) -> tuple[dict, dict]:
     """What was found on each side, and what the report says besides."""
     neurons: dict[str, subnet.Neuron] = {}
+    beside: dict[str, object] = {}
     found: dict[str, dict[str, object]] = {name: dict.fromkeys(SIDES) for name in EXPECTED}
     with tempfile.TemporaryDirectory(prefix="slra-template-") as made:
         work = Path(made)
@@ -236,20 +297,38 @@ def trial(pythons: dict[str, str], template: Path, wallets: Path, network: str) 
                         "errors that the template wrote into its log": troubles("\n".join(logs)),
                     }.items():
                         found[name][side] = value
+                # Only the shadow is left that could send anything with this key.
+                neurons[VALIDATORS["v10"]].stop()
+                hotkey = chain["keys"][VALIDATORS["v10"]]
+                sent = transactions(network, hotkey)
+                given = options(
+                    "validator",
+                    VALIDATORS["v10"],
+                    free_port(),
+                    network,
+                    wallets.resolve(),
+                    work / "logs/shadow",
+                )
+                beside = shadow(pythons["v11"], folders["v11"], given, hotkey, network, work)
+                beside["transactions of the working validator before that"] = sent
+                proof.say(f"the shadow: {beside['verdict']}")
         finally:
             for neuron in neurons.values():
                 neuron.stop()
         ends = {name: neuron.text()[-6000:] for name, neuron in neurons.items()}
+        if (work / "shadow.log").exists():
+            ends["shadow"] = (work / "shadow.log").read_text(encoding="utf-8", errors="replace")[-12000:]
     if moved["v10"] != moved["v11"]:
         raise SystemExit("the same command changed the two copies in different ways")
-    return found, {"as_it_is": as_it_is, "migration": moved["v11"], "logs": ends}
+    return found, {"as_it_is": as_it_is, "migration": moved["v11"], "shadow": beside, "logs": ends}
 
 
 # ---- The report
 
 
 def to_dict(checks: list[dict], about: dict) -> dict:
-    good = bool(checks) and all(check["status"] == SAME for check in checks)
+    about = {**about, "shadow_checks": judge_shadow(about["shadow"])}
+    good = bool(checks) and all(check["status"] == SAME for check in [*checks, *about["shadow_checks"]])
     report = {"schema": SCHEMA, "verdict": "THE SAME" if good else "NOT THE SAME", "checks": checks, **about}
     if good and starts_not(report):
         report["logs"] = {}
@@ -300,6 +379,20 @@ def to_markdown(report: dict) -> str:
         )
     else:
         lines.append(f"The template as it is, on bittensor 10.5.0, ended with: `{report['as_it_is'][:300]}`")
+    lines += [
+        "",
+        "## The migrated validator as a shadow",
+        "",
+        "Then the working validator of bittensor 10 was stopped, and `migrate shadow` ran the migrated one on "
+        "bittensor 11 with the same hotkey. What it would write to the chain is stopped before it leaves; the "
+        "chain itself was asked how many transactions of that key it knows.",
+        "",
+        "| What | Expected | Found | |",
+        "|---|---|---|---|",
+    ]
+    for check in report["shadow_checks"]:
+        cells = [check["name"], shown(check["expected"]), shown(check["found"]), check["status"]]
+        lines.append("| " + " | ".join(cells) + " |")
     lines += [
         "",
         "## What the command changed",

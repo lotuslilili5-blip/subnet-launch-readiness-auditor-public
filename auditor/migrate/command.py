@@ -19,7 +19,11 @@ code of the repository; with PATH the report also says which of the answers that
 ``rehearse PATH [--baseline DIR] [--python PYTHON] [--v10-python PYTHON] [--v11-python PYTHON]
 [--install "PIP ARGUMENTS"] [--env NAME]... [--keep DIR] [--timeout S] [--json] [--output FILE]
 [-- PYTEST ARGUMENTS]`` runs the repository's own tests on two copies, as it is with bittensor 10 and
-migrated with 11.3, and compares them test by test. The only command that runs the repository's code.
+migrated with 11.3, and compares them test by test.
+``shadow [--python PYTHON] [--minutes N] [--record FILE] [--json] [--output FILE] -- SCRIPT [OPTIONS]``
+runs a migrated validator beside the one that works. Nothing that it would write gets to the chain, and
+its weights are compared with those that the same hotkey has there. These two are the only commands that
+run the repository's code.
 ``tasks PATH|URL [--baseline DIR] [--json | --out FILE]`` lists what is left as
 tasks an AI coding tool can execute; ``--out`` writes the Markdown to FILE and
 ``migration_tasks.json`` beside it. Nothing is written into the target.
@@ -41,7 +45,8 @@ without a baseline a file that mentions bittensor does not compile), 3 tool or
 input error. ``prove`` exits 0 when every question got the same answer (known
 differences aside), 1 when one did not or could not be compared, 3 on an input or
 tool error. ``rehearse`` exits 0 when every test that passed before the migration passes after it,
-and 1 when one does not, or when the tests show nothing. ``tasks`` exits 0 with no task and 1 with tasks: a verification
+and 1 when one does not, or when the tests show nothing. ``shadow`` exits 0 when the program came to its
+weights and there are some on the chain to compare with, however far they agree, and 1 otherwise. ``tasks`` exits 0 with no task and 1 with tasks: a verification
 failure is a task there, not exit 2. ``lookup`` exits 0 when it knows every name and 1
 when neither release has one of them. ``ai`` exits 0 with no task left, 1 with
 tasks left, and 3 on an input or tool error or when the endpoint stopped the run
@@ -84,12 +89,14 @@ from .report import (
     verify_to_json,
     verify_to_markdown,
 )
+from .shadow import Shadow, shadow_run
+from .shadow import WARNING as SHADOW_WARNING
 from .scan import ScanResult, load_sdk, scan_repo
 from .sdkindex import SdkIndexError
 from .tasks import TaskList, build_tasks
 from .verify import VerifyResult, verify_repo
 
-SUBCOMMANDS = ("scan", "apply", "verify", "prove", "rehearse", "tasks", "lookup", "ai")
+SUBCOMMANDS = ("scan", "apply", "verify", "prove", "rehearse", "shadow", "tasks", "lookup", "ai")
 TASKS_JSON = "migration_tasks.json"
 _TARGET_HELP = "local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir)"
 
@@ -104,7 +111,7 @@ def _parser() -> _Parser:
     parser = _Parser(
         prog=f"{started_as()} migrate",
         description="Bittensor 10 → 11 migration assistant. It never imports or runs the target's code, "
-        "except rehearse, which is there to run its tests. prove runs the two official SDKs.",
+        "except rehearse, which is there to run its tests, and shadow, which runs the program you name. prove runs the two official SDKs.",
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     scan = commands.add_parser(
@@ -240,6 +247,23 @@ def _parser() -> _Parser:
                           help="longest time for one side's tests (default 1800)")
     rehearse.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     rehearse.add_argument("--output", help="also write the report to this file")
+    shadow = commands.add_parser(
+        "shadow",
+        help="run a migrated validator beside the one that works, and send nothing to the chain",
+        description="Run a migrated validator beside the one that works, with the same hotkey. It reads the chain "
+        "and asks miners as always, but every request that would write to the chain is stopped before it leaves. "
+        "The weights that it asked for are then compared with those that the hotkey has on the chain. It runs "
+        "until Ctrl-C, --minutes, or its own end. This runs the program, with your wallet and without a sandbox: "
+        "use it on your own, in a copy of the folder and with another port. Only Python programs are held back. "
+        "Exit 0 there was something to compare, 1 there was not or the chain would not count the weights, 3 tool "
+        "or input error. The program comes last, after --, as python takes it.",
+    )
+    shadow.add_argument("--python", metavar="PYTHON", default="python3",
+                        help="the interpreter that has bittensor and what the program needs (default python3)")
+    shadow.add_argument("--minutes", type=float, metavar="N", help="stop it after so long (default: Ctrl-C stops it)")
+    shadow.add_argument("--record", metavar="FILE", help="keep what it asked for in this new file, one JSON a line")
+    shadow.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
+    shadow.add_argument("--output", help="also write the report to this file")
     tasks = commands.add_parser(
         "tasks",
         help="list what is left as tasks an AI coding tool can execute",
@@ -314,12 +338,12 @@ def _parser() -> _Parser:
 def main(argv: list[str]) -> int:
     """Run ``migrate`` with the arguments that follow it on the command line."""
     try:
-        for_pytest: list[str] = []
-        if argv[:1] == ["rehearse"] and "--" in argv:  # not argparse's: before Python 3.12 it loses them
+        for_pytest: list[str] = []  # or the program that shadow runs
+        if argv[:1] in (["rehearse"], ["shadow"]) and "--" in argv:  # not argparse's: before Python 3.12 it loses them
             at = argv.index("--")
             argv, for_pytest = argv[:at], argv[at + 1:]
         args = _parser().parse_args(argv)
-        result: ScanResult | ApplyResult | VerifyResult | ProveResult | Rehearsal | TaskList | Lookup | AiResult
+        result: ScanResult | ApplyResult | VerifyResult | ProveResult | Rehearsal | Shadow | TaskList | Lookup | AiResult
         if args.command == "ai":
             result = _ai(args)
             if args.diff:
@@ -338,6 +362,9 @@ def main(argv: list[str]) -> int:
             text = prove_to_json(result) if args.json else prove_to_markdown(result)
         elif args.command == "rehearse":
             result = _rehearse(args, for_pytest)
+            text = result.to_json() if args.json else result.to_markdown()
+        elif args.command == "shadow":
+            result = _shadow(args, for_pytest)
             text = result.to_json() if args.json else result.to_markdown()
         elif args.command == "tasks":
             result = _tasks(args)
@@ -465,6 +492,13 @@ def _rehearse(args: argparse.Namespace, for_pytest: list[str]) -> Rehearsal:
         env=args.env or (), timeout=args.timeout, keep=Path(args.keep) if args.keep else None,
     )
     return dataclasses.replace(result, target=args.path)
+
+
+def _shadow(args: argparse.Namespace, program: list[str]) -> Shadow:
+    if args.minutes is not None:
+        _positive(args.minutes)
+    print(SHADOW_WARNING, file=sys.stderr, flush=True)
+    return shadow_run(args.python, program, args.minutes, Path(args.record) if args.record else None)
 
 
 def _positive(seconds: float) -> None:
