@@ -106,7 +106,7 @@ class CheckTests(unittest.TestCase):
         one = next(planted.places(planted.adapter.FILES[0], self.source()))
         asked = []
 
-        def notice(check, copy, pythons):
+        def notice(check, copy, pythons, show):
             asked.append((check, self.source(copy) != self.source()))
             return "seen in " + str(copy) if check == planted.MESSAGES else ""
 

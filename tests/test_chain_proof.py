@@ -249,6 +249,14 @@ class NoAnswerTests(unittest.TestCase):
                     self.assertEqual(judge(self.PAIR, name, right, bad).status, "different")
                     self.assertEqual(judge(self.PAIR, name, right, right).status, "same")
 
+    def test_a_server_waits_for_requests_whose_caller_has_gone(self) -> None:
+        settle, under_way = script("interop").settle, ["slow"]
+        timer = threading.Timer(0.3, under_way.clear)
+        timer.start()
+        settle(under_way)
+        self.assertEqual(under_way, [])
+        settle(["never ends"], patience=0.1)  # and does not wait for ever
+
     def test_a_question_about_a_failure_has_to_end_with_that_failure(self) -> None:
         interop = script("interop")
         # The digits of a port can turn up anywhere in a signature.
@@ -512,7 +520,6 @@ class NumberServerTests(unittest.TestCase):
         )
         self.assertEqual((start[:2], start[-1]), (["docker", "run"], run.IMAGE))
         self.assertEqual(stop[:2], ["docker", "stop"])
-
 
     def test_the_newest_build_of_the_chain_is_named_by_its_hash(self) -> None:
         run, commands = script("run"), []

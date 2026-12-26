@@ -102,8 +102,15 @@ async def hashed(synapse: Hashed) -> Hashed:
     return synapse
 
 
+UNDER_WAY = []
+
+
 async def slow(synapse: Slow) -> Slow:
-    await asyncio.sleep(3)
+    UNDER_WAY.append(synapse)
+    try:
+        await asyncio.sleep(3)
+    finally:
+        UNDER_WAY.remove(synapse)
     return synapse
 
 
@@ -175,9 +182,18 @@ def serve(side: str, port: int) -> None:
     bt.logging._handlers[0].setStream(written)
     give({"info": axon.info().to_string(), "str": str(axon)})
     sys.stdin.read()  # until the parent closes the pipe
+    settle(n["UNDER_WAY"])
     axon.stop()
     time.sleep(0.2)  # a listener thread does the writing
     give(lines(written.getvalue()))
+
+
+def settle(under_way: list, patience: float = 20) -> None:
+    """Wait for the requests whose caller has gone: whether they still get into the log would be chance."""
+    until = time.monotonic() + patience
+    while under_way and time.monotonic() < until:
+        time.sleep(0.05)
+    time.sleep(0.3)  # the server writes its line after the answer is made
 
 
 def lines(log: str) -> list[str]:

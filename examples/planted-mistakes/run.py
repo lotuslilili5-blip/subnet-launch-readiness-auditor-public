@@ -187,8 +187,8 @@ def last_line(output: str) -> str:
     return lines[-1][:200] if lines else ""
 
 
-def notice(check: str, copy: Path, pythons: dict[str, str]) -> str:
-    """What this check says about the copy; empty where it finds nothing."""
+def notice(check: str, copy: Path, pythons: dict[str, str], show: bool = False) -> str:
+    """What this check says about the copy; empty where it finds nothing. `show` prints all it says then."""
     sides = ["--v10-python", pythons["v10"], "--v11-python", pythons["v11"]]
     if check == QUESTIONS:
         command = ["-m", "auditor", "migrate", "prove", "--no-chain", "--all", *sides]
@@ -204,6 +204,8 @@ def notice(check: str, copy: Path, pythons: dict[str, str]) -> str:
             return of_report(json.loads((report / "chain-proof.json").read_text(encoding="utf-8")))
     if code == 0:
         return MISSED
+    if show:
+        print(output[-20000:], file=sys.stderr)
     if code is None:
         return "comes to no end"
     found = [line.strip() for line in output.splitlines() if "different" in line.lower()]
@@ -232,7 +234,7 @@ def examine(one: Mistake | None, pythons: dict[str, str], checks: tuple[str, ...
             file = copy / FOLDER / one.file
             file.write_text(plant(file.read_text(encoding="utf-8"), one), encoding="utf-8")
         for check in checks:
-            if how := notice(check, copy, pythons):
+            if how := notice(check, copy, pythons, show=one is None):
                 row |= {"noticed_by": check, "how": how.replace(folder, "")}
                 break
     return row | {"seconds": round(time.time() - started)}
@@ -380,6 +382,8 @@ def main() -> int:
         "mistakes": [],
     }
     say("no mistake", result["unchanged"])
+    if result["unchanged"]["noticed_by"]:
+        chosen = []  # every mistake would seem to be noticed
     for number, one in enumerate(chosen, 1):
         if number % shares != share % shares:
             continue
