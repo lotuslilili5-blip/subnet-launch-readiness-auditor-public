@@ -514,6 +514,20 @@ class NumberServerTests(unittest.TestCase):
         self.assertEqual(stop[:2], ["docker", "stop"])
 
 
+    def test_the_newest_build_of_the_chain_is_named_by_its_hash(self) -> None:
+        run, commands = script("run"), []
+
+        def answer(command: list[str], **_: object) -> SimpleNamespace:
+            commands.append(command)
+            return SimpleNamespace(stdout="ghcr.io/x@sha256:ff\n")
+
+        with mock.patch.object(subprocess, "run", answer):
+            self.assertEqual((run.image_of(None), commands), (run.IMAGE, []))
+            self.assertEqual(run.image_of("testnet"), "ghcr.io/x@sha256:ff")
+        tag = "ghcr.io/raofoundation/subtensor-localnet:testnet"
+        self.assertEqual((commands[0][:2], commands[0][-1]), (["docker", "pull"], tag))
+
+
 class ChainProofReportTests(unittest.TestCase):
     def test_it_is_about_the_files_that_are_shipped(self) -> None:
         self.assertEqual(REPORT["adapter"], {name: adapter.sha256(name) for name in adapter.FILES})

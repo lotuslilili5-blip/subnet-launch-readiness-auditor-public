@@ -716,7 +716,7 @@ MESSAGES = (
     "[blamed(error, code) for error in BLAMED for code in (None, 100, 200, 429)]",
     "[blamed(error, None, given=504) for error in BLAMED]",
     "blamed(ValueError('x'), None, bare=True), blamed(errors.PriorityException('x'), None, bare=True)",
-    "[flags(one) for one in (Axon, PriorityThreadPoolExecutor)], [flags(one, 'my') for one in (Axon, PriorityThreadPoolExecutor)]",
+    "[flags(one) for one in SERVERS], [flags(one, 'my') for one in SERVERS]",
     "served(), served(external_port=2000), served(port=3000), served(port=3000, external_port=2000, ip='1.2.3.4', external_ip='5.6.7.8')",
     "served(max_workers=3), served(external_ip='::1')",
     "[outcome(served, **given) for given in ({'port': 1024}, {'port': 1025}, {'port': 65534}, {'port': 65535})]",
@@ -1103,7 +1103,7 @@ def message_scope(bt):
     states = ("is_success", "is_failure", "is_timeout", "is_blacklist", "failed_verification")
     return {"Echo": Echo, "Hashed": Hashed, "filled": filled, "with_status": with_status, "STATES": states,
             "outcome": outcome, "served": served, "config_served": config_served, "flags": flags, "blamed": blamed, "BLAMED": blame,
-            "asked_without_loop": asked_without_loop}
+            "asked_without_loop": asked_without_loop, "SERVERS": (bt.Axon, bt.PriorityThreadPoolExecutor)}
 
 
 def without_sizes(value):

@@ -33,6 +33,9 @@ code is 1. `--no-random-numbers` accepts just that, for a computer without inter
 The same check runs on GitHub whenever the adapter or this folder changes, and every week,
 with 11.3.16 and with the newest release of 11.3:
 [`chain-proof.yml`](../../.github/workflows/chain-proof.yml).
+Every day it runs on the chain's newest builds for the development, the test and the
+main network ([`early-warning.yml`](../../.github/workflows/early-warning.yml);
+`--docker --build testnet` does that by hand).
 On 2026-12-25 that was 11.3.17, with the same result. To try a release yourself, install
 it with what the adapter needs into an environment and name it with
 `--v11-python PATH`.
