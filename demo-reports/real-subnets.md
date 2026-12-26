@@ -1,7 +1,7 @@
 # The migration measured on pinned public subnet repositories
 
 Measured on 2026-12-26 (Python 3.13.18, Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, 4 CPUs).
-Tool: the `auditor` package with git tree `494560472bd5060f3f24d42f84dab6cca1e72781` (check with `git rev-parse HEAD:auditor`).
+Tool: the `auditor` package with git tree `dda47eb679258a458a6c533c7f93b130174ed777` (check with `git rev-parse HEAD:auditor`).
 
 Each repository was fetched at the pinned commit and copied three times without `.git`. `before` stays as it is; `adapter` and `work` are migrated in the two ways that the tool offers.
 
@@ -17,16 +17,16 @@ python3 -m auditor migrate tasks adapter --baseline before --json
 
 | Repository | Findings | Gone | Files changed | Lines changed | Files added | Introduced / broken | Tasks left | Seconds |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | 263 | 246 (93.5%) | 21 | 27 | 4 | 0 / 0 | 17 | 2.7 |
-| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | 803 | 800 (99.6%) | 49 | 52 | 2 | 0 / 0 | 3 | 11.4 |
-| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | 104 | 72 (69.2%) | 26 | 37 | 4 | 0 / 0 | 32 | 16.2 |
-| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | 25 | 24 (96.0%) | 7 | 15 | 1 | 0 / 0 | 1 | 3.9 |
-| [manifold-inc/targon](https://github.com/manifold-inc/targon) | 8 | 8 (100.0%) | 2 | 6 | 1 | 0 / 0 | 0 | 1.5 |
-| [ridgesai/ridges](https://github.com/ridgesai/ridges) | 71 | 67 (94.4%) | 24 | 35 | 1 | 0 / 0 | 4 | 15.1 |
-| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 25.1 |
-| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | 2 | 0 (0.0%) | 0 | 0 | 0 | 0 / 0 | 2 | 6.0 |
-| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | 1,017 | 1,016 (99.9%) | 56 | 69 | 3 | 0 / 0 | 1 | 13.0 |
-| **Total** | 2,293 | 2,233 (97.4%) | 185 | 241 | 16 | 0 / 0 | 60 | 94.9 |
+| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | 263 | 246 (93.5%) | 21 | 27 | 4 | 0 / 0 | 17 | 4.0 |
+| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | 803 | 800 (99.6%) | 49 | 52 | 2 | 0 / 0 | 3 | 15.2 |
+| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | 104 | 72 (69.2%) | 26 | 37 | 4 | 0 / 0 | 32 | 19.4 |
+| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | 25 | 24 (96.0%) | 7 | 15 | 1 | 0 / 0 | 1 | 4.4 |
+| [manifold-inc/targon](https://github.com/manifold-inc/targon) | 8 | 8 (100.0%) | 2 | 6 | 1 | 0 / 0 | 0 | 1.7 |
+| [ridgesai/ridges](https://github.com/ridgesai/ridges) | 71 | 67 (94.4%) | 24 | 35 | 1 | 0 / 0 | 4 | 18.2 |
+| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 27.6 |
+| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | 2 | 0 (0.0%) | 0 | 0 | 0 | 0 / 0 | 2 | 6.5 |
+| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | 1,017 | 1,016 (99.9%) | 56 | 69 | 3 | 0 / 0 | 1 | 15.8 |
+| **Total** | 2,293 | 2,233 (97.4%) | 185 | 241 | 16 | 0 / 0 | 60 | 112.8 |
 
 ## To the API of bittensor 11
 
@@ -39,16 +39,16 @@ python3 -m auditor migrate tasks work --baseline before --json
 
 | Repository | Commit | Findings | Rewritten automatically | Network-layer files | Introduced / broken | Tasks left | Seconds |
 |---|---|---:|---:|---:|---:|---:|---:|
-| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | [`539b77c`](https://github.com/RaoFoundation/bittensor-subnet-template/tree/539b77c30d60dea236ab1c48a3bde7f495caf516) | 263 | 115 (43.7%) | 3 | 0 / 0 | 164 | 3.1 |
-| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | [`45adf5a`](https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e) | 803 | 682 (84.9%) | 3 | 0 / 0 | 158 | 14.7 |
-| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | [`be61dab`](https://github.com/backend-developers-ltd/ComputeHorde/tree/be61dabafe5875014fd3a0f59aec9242629a6497) | 104 | 2 (1.9%) | 0 | 0 / 0 | 102 | 16.1 |
-| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | [`1ca51f6`](https://github.com/macrocosm-os/apex/tree/1ca51f65e3de62c060d47185c465f3e76d9503c6) | 25 | 0 (0.0%) | 0 | 0 / 0 | 25 | 4.0 |
+| [RaoFoundation/bittensor-subnet-template](https://github.com/RaoFoundation/bittensor-subnet-template) | [`539b77c`](https://github.com/RaoFoundation/bittensor-subnet-template/tree/539b77c30d60dea236ab1c48a3bde7f495caf516) | 263 | 115 (43.7%) | 3 | 0 / 0 | 164 | 3.5 |
+| [macrocosm-os/data-universe](https://github.com/macrocosm-os/data-universe) | [`45adf5a`](https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e) | 803 | 682 (84.9%) | 3 | 0 / 0 | 158 | 17.8 |
+| [backend-developers-ltd/ComputeHorde](https://github.com/backend-developers-ltd/ComputeHorde) | [`be61dab`](https://github.com/backend-developers-ltd/ComputeHorde/tree/be61dabafe5875014fd3a0f59aec9242629a6497) | 104 | 2 (1.9%) | 0 | 0 / 0 | 102 | 19.8 |
+| [macrocosm-os/apex](https://github.com/macrocosm-os/apex) | [`1ca51f6`](https://github.com/macrocosm-os/apex/tree/1ca51f65e3de62c060d47185c465f3e76d9503c6) | 25 | 0 (0.0%) | 0 | 0 / 0 | 25 | 5.0 |
 | [manifold-inc/targon](https://github.com/manifold-inc/targon) | [`ea2ec08`](https://github.com/manifold-inc/targon/tree/ea2ec08acb48208d908635318148c5c724a9294a) | 8 | 0 (0.0%) | 0 | 0 / 0 | 8 | 1.6 |
-| [ridgesai/ridges](https://github.com/ridgesai/ridges) | [`0dbb411`](https://github.com/ridgesai/ridges/tree/0dbb41169fbb2555c7abe2c08c48fb6b9c968d80) | 71 | 0 (0.0%) | 0 | 0 / 0 | 71 | 15.5 |
-| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | [`54e1bf3`](https://github.com/rayonlabs/G.O.D/tree/54e1bf3bff069c731041dc884ba1802e5d09d34e) | 0 | 0 | 0 | 0 / 0 | 0 | 31.0 |
-| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | [`dfc0af5`](https://github.com/Datura-ai/desearch/tree/dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff) | 2 | 0 (0.0%) | 0 | 0 / 0 | 2 | 6.4 |
-| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | [`5fd9672`](https://github.com/bitmind-ai/bitmind-subnet/tree/5fd96727b8f41d8376348f6dd8a11cd5069bce45) | 1,017 | 908 (89.3%) | 0 | 0 / 0 | 111 | 15.8 |
-| **Total** | | 2,293 | 1,707 (74.4%) | 6 | 0 / 0 | 641 | 108.2 |
+| [ridgesai/ridges](https://github.com/ridgesai/ridges) | [`0dbb411`](https://github.com/ridgesai/ridges/tree/0dbb41169fbb2555c7abe2c08c48fb6b9c968d80) | 71 | 0 (0.0%) | 0 | 0 / 0 | 71 | 16.6 |
+| [rayonlabs/G.O.D](https://github.com/rayonlabs/G.O.D) | [`54e1bf3`](https://github.com/rayonlabs/G.O.D/tree/54e1bf3bff069c731041dc884ba1802e5d09d34e) | 0 | 0 | 0 | 0 / 0 | 0 | 34.8 |
+| [Datura-ai/desearch](https://github.com/Datura-ai/desearch) | [`dfc0af5`](https://github.com/Datura-ai/desearch/tree/dfc0af5a58c5743ab08e305dda5c3c77bf6b6eff) | 2 | 0 (0.0%) | 0 | 0 / 0 | 2 | 7.1 |
+| [bitmind-ai/bitmind-subnet](https://github.com/bitmind-ai/bitmind-subnet) | [`5fd9672`](https://github.com/bitmind-ai/bitmind-subnet/tree/5fd96727b8f41d8376348f6dd8a11cd5069bce45) | 1,017 | 908 (89.3%) | 0 | 0 / 0 | 111 | 20.6 |
+| **Total** | | 2,293 | 1,707 (74.4%) | 6 | 0 / 0 | 641 | 126.8 |
 
 1,705 of the 1,707 automatic rewrites are `bt.logging` calls moved to Python's `logging` (rules A-LOG-CALL and A-LOG-LEVEL); the others: A-BLOCK 2. The network and chain changes are generated as scaffold or listed as tasks.
 
