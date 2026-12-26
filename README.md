@@ -1,21 +1,47 @@
 # Subnet Launch Readiness Auditor
 
-**Move a bittensor 10 subnet to bittensor 11, and keep your code.** One command changes the imports and
-adds an adapter. On nine public subnets that settled 97.4% of what breaks, and it lists the rest by file and line.
+**Can your subnet launch on today's chain?** Give the code and the subnet's number, and get GO, LOOK FIRST or
+NO-GO, with the line to change. If bittensor 11 is what stands in the way, one command moves the subnet there and keeps
+your code: on [nine public subnets](demo-reports/real-subnets.md) it settled 97.4% of what breaks, and it lists the rest by file and line.
 
 ```bash
 pipx install git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
-subnet-auditor migrate apply path/to/subnet --adapter --write
+subnet-auditor path/to/subnet --netuid N                          # may it launch? reads only, no key, no wallet
+subnet-auditor migrate apply path/to/subnet --adapter --write     # to bittensor 11, with your code
+subnet-auditor migrate prove path/to/subnet --netuid N            # the same answers from the chain, before and after
 ```
 
-Nothing to install: [try it in the browser](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with a
-public subnet repository, or [watch the demo](https://youtu.be/4z9DBwQQQ78), which takes less than two minutes.
+Nothing to install: [type a subnet's number in the browser](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/), or
+[watch the demo](https://youtu.be/4z9DBwQQQ78) of the migration, which takes less than two minutes.
+
+## Before a launch: your code against the live subnet
+
+The code alone looks fine, and so do the chain's settings. Only together do they show this trap: a subnet can ask
+validators for a version key. If yours sends a lower one, the chain does not count its weights, and where weights are
+taken by commit and reveal **it still answers "success"**. bittensor 10 sends 10005000 when the code names no key;
+bittensor 11 sends 0. From the board for our example subnet:
+
+```text
+LOOK FIRST: On bittensor 11 this validator's weights would be refused   neurons/validator.py:53
+  The call names no version_key. bittensor 10 fills in its own version (10,005,000), bittensor 11
+  sends 0, and the subnet asks for 21,706 or higher.
+  Next: Pass version_key=21706, or read it from the chain, before you change the package.
+```
+
+It also looks at mechanisms, registration, the start, the [20 audit checks](docs/audit.md) and what bittensor 11
+breaks. Held against the official local chain, [it was right in 16 of 16 cases](demo-reports/launch-board.md) about
+whose weights are counted; in 3 of them the validator had been told that all was well.
+
+## To bittensor 11, with your code
 
 bittensor 11 has no Axon, no Dendrite, no Synapse and no `bt.logging`, and its
 `Subtensor` is another one, so code written for bittensor 10 does not run on it. A pin to 10 still
 works, but [10.5.0 of June 2026](https://pypi.org/project/bittensor/10.5.0/) is the last release of that line, and
 the chain moves on: `announce_coldkey_swap`, which 10.5.0 still offers, is always refused by its current runtime.
-The second command changes import lines and requirements, and in tests the paths
+On 2026-12-26 we read every public repository that a subnet of the main network names on the chain: 107 use
+bittensor, and version 11 breaks something in 78 of them ([census](demo-reports/census.md), in totals, without names).
+
+`migrate apply --adapter` changes import lines and requirements, and in tests the paths
 they patch (`patch("bittensor.logging.info")`): nothing else in your files. It adds
 the *adapter* to your repository, one file or two, which carries bittensor 10's API
 over to bittensor 11.3:
@@ -25,7 +51,7 @@ over to bittensor 11.3:
 +from my_subnet import bittensor_v10 as bt
 ```
 
-- **The same answers.** 3,823 comparisons with bittensor 10.5.0 on the official
+- **The same answers.** 3,851 comparisons with bittensor 10.5.0 on the official
   local chain: reads, every metagraph field, weights, transfers and registrations to
   the last unit of money, signed messages and a whole subnet. Nothing differs but the
   11 known cases that the [report](demo-reports/chain-proof.md) explains
@@ -93,6 +119,9 @@ subnet-auditor migrate prove path/to/subnet --netuid N               # the same 
 subnet-auditor migrate rehearse /tmp/before                          # your own tests, on 10 and migrated on 11
 ```
 
+With `--adapter --package` no file is added: [one requirement line](docs/migration.md#apply---adapter-keep-the-code)
+installs the adapter.
+
 These last two install something: `prove` the two official SDKs, into a cache folder of its
 own, and `rehearse` your requirements. `rehearse` also runs your tests, on two copies, so it is for your
 own repository; it names each test that passed before and not after.
@@ -106,35 +135,19 @@ cd auditor-tool
 python3 examples/v10-subnet-demo/run_demo.py
 ```
 
-The same check and the same patch also come as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/): it runs in the
-browser tab, for a public repository's address or a folder on your computer, and sends your files nowhere
+The board, the check and the patch also come as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/): it runs in the
+browser tab, for a [subnet's number](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?netuid=13), a public repository's address or a folder on your computer, and sends your files nowhere
 ([how it works](web/README.md)).
 
 ![The web page with the official subnet template: each file that breaks is a strip, each place a mark](web/preview.png)
-
-## Before a launch: your code against the live subnet
-
-```bash
-subnet-auditor path/to/subnet --netuid 13    # reads only; no key, no wallet, no bittensor
-```
-
-A subnet can ask validators for a version key. If yours sends a lower one, the chain does not count its weights, and
-where weights are taken by commit and reveal **it still answers "success"**. bittensor 10 sends 10005000 when
-the code names no key; bittensor 11 sends 0. The board works out what your code sends, reads what the subnet asks
-for, and says GO, LOOK FIRST or NO-GO, with the line to change. It also looks at mechanisms, registration, the start, the
-[20 audit checks](docs/audit.md) and what bittensor 11 breaks.
-
-Held against the official local chain, [it was right in 16 of 16 cases](demo-reports/launch-board.md);
-in 3 of them the validator had been told that all was well. The web page does it too: give it a
-[subnet's number](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?netuid=13).
 
 ## Where to look, by judging criterion
 
 | Criterion | Look at |
 |---|---|
-| Relevance | code written for bittensor 10 does not run on 11; [what a scan finds](demo-reports/real-subnets.md) in nine public ones |
-| Practical value | [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
-| Technical execution | [3,823 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
+| Relevance | a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); code written for bittensor 10 does not run on 11; [a census](demo-reports/census.md) of every subnet that names a public repository: 78 of 107 are affected |
+| Practical value | [GO or NO-GO for a subnet's number](#before-a-launch-your-code-against-the-live-subnet), then [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
+| Technical execution | [3,851 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
 | Originality | [a board](#before-a-launch-your-code-against-the-live-subnet) that holds code against the live chain, an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
 | Developer experience | one line to install, a dry run by default, a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with nothing to install, reports that name file and line |
 | Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), JSON for the rest; no dependency but Python |
@@ -157,7 +170,7 @@ file. The [example subnet](examples/v10-subnet-demo/README.md) goes both ways, s
 
 | What | Result |
 |---|---|
-| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,823 comparisons: 3,796 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
+| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,851 comparisons: 3,824 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
 | The main network, read only: subnet 1 at block 9,799,807 (2026-12-25), blocking and async client | 1,242 questions, the same answers, 5 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
 | [The official template's own miner and validator](demo-reports/template-trial.md), migrated with one command and started on that local chain | on bittensor 10 and on 11, all in one subnet: the scores, the weights on the chain and the miner's address are as expected on both. No line was changed by hand. As it is, the template does not start on 10.5.0 either: it uses names that only older releases have |
@@ -172,8 +185,12 @@ file. The [example subnet](examples/v10-subnet-demo/README.md) goes both ways, s
 
 [CI](.github/workflows/chain-proof.yml) repeats the chain proof whenever the adapter
 changes and every week, with 11.3.16 and with the newest release of 11.3, because
-`pip` installs that one, and asks the main network again with 11.3.16. On 2026-12-25 that
-was 11.3.17: 3,822 comparisons, 0 different.
+`pip` installs that one, and asks the main network again with 11.3.16.
+
+An [early warning](.github/workflows/early-warning.yml) repeats it every day with the newest 11.3, on the chain's
+newest builds for the development, the test and the main network, and opens an issue when something differs
+twice in a row or when a bittensor comes out that the adapter has not been tried with. A change of the chain usually
+passes these three in turn, but it can do so within hours: a warning, not a guarantee.
 
 Most of the adapter is bittensor 10.5.0's own code.
 `python3 tools/adapter/build.py WHEEL --check` makes it again from the official
@@ -220,7 +237,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@65359a3aaafae84937033c829a320cd421d1810c
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
         with:
           command: migrate-scan   # or audit, migrate-tasks
           fail: "false"           # report without failing the job
@@ -250,7 +267,7 @@ key, is a hard fail at any score. What each check looks for, and the limits:
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `65359a3aaafae84937033c829a320cd421d1810c` in this repository. Public case:
+Auditor: `<commit SHA>` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Python 3.11 or newer and git; checked
 with 3.11.18 and 3.13.18. Nothing is installed, no login is needed, and no code of
@@ -259,7 +276,7 @@ the public case is run.
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 65359a3aaafae84937033c829a320cd421d1810c
+git -C auditor-tool checkout <commit SHA>
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool

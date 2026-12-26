@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from auditor.files import AuditError  # noqa: E402
 from auditor.chain import ChainError, Subnet, node, read_subnet  # noqa: E402
+from auditor.migrate.deps import generation  # noqa: E402
 from auditor.launch import OK, STOP, join, repository_of  # noqa: E402
 from auditor.remote import cloned_repo  # noqa: E402
 
@@ -112,6 +113,18 @@ def one_repository(url: str, netuids: list[Subnet]) -> dict:
     return row
 
 
+def takes(specs: list[str]) -> str:
+    """Which bittensor all requirements of a repository take together: "10" (or older), "11", or "both"."""
+    sides = {generation(spec) for spec in specs}
+    return "" if not specs else str(sides.pop()) if len(sides) == 1 and None not in sides else "both"
+
+
+def by_version(declared: list[dict]) -> dict[str, int]:
+    """How many take what; every repository that declares a version is in exactly one group."""
+    groups = {"only_10": "10", "only_11": "11", "either_or_mixed": "both"}
+    return {name: sum(row["takes"] == one for row in declared) for name, one in groups.items()}
+
+
 def read(source: Path, copy: Path, netuids: list[Subnet]) -> dict:
     found = tool("scan", source)
     pins = found["dependencies"]
@@ -122,8 +135,7 @@ def read(source: Path, copy: Path, netuids: list[Subnet]) -> dict:
         "logging": logging,
         "uses": bool(pins or found["findings"] or found["notes"] or found["adapter"]) or imports(source),
         "declares": bool(pins),
-        "admits_11": any(one["admits_v11"] is not False for one in pins),
-        "asks_for_11": bool(pins) and not any(one["admits_v10"] is not False for one in pins),
+        "takes": takes([one["spec"] for one in pins]),
         "left": 0,
         "left_in_code": 0,
         "introduced": 0,
@@ -183,8 +195,7 @@ def totals(found: list[Subnet], rows: list[dict]) -> dict:
         "with_bittensor": len(uses),
         "that_break": len(breaks),
         "declare_a_version": len(declared),
-        "shut_out_11": sum(not row["admits_11"] for row in declared),
-        "ask_for_11": sum(row["asks_for_11"] for row in declared),
+        **by_version(declared),
         "places": places,
         "places_median": int(statistics.median([row["findings"] for row in breaks] or [0])),
         "logging_places": sum(row["logging"] for row in breaks),
@@ -223,9 +234,13 @@ def to_markdown(report: dict) -> str:
         ("Of these: bittensor 11 breaks something", share(breaks, uses)),
         (
             "Of those that declare a version: shut out bittensor 11",
-            share(t["shut_out_11"], t["declare_a_version"]),
+            share(t["only_10"], t["declare_a_version"]),
         ),
-        ("... ask for 11 only", share(t["ask_for_11"], t["declare_a_version"])),
+        ("... take only bittensor 11", share(t["only_11"], t["declare_a_version"])),
+        (
+            "... take both, differ from file to file, or do not say",
+            share(t["either_or_mixed"], t["declare_a_version"]),
+        ),
         (
             "Places that break",
             f"{t['places']:,}, half of the repositories have {t['places_median']:,} or more",

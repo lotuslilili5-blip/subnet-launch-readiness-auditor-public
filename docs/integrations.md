@@ -54,7 +54,7 @@ is", or "Is this call right for bittensor 11?".
 
 | Tool of the server | What it answers |
 |---|---|
-| `lookup_bittensor_name` | what a name is in 10.5.0 and in 11.3.16, its arguments, and what took its place |
+| `lookup_bittensor_name` | what a name, or the name in an error message, is in 10.5.0 and in 11.3.16, its arguments, and what took its place |
 | `check_bittensor_code` | what is wrong for bittensor 11 in a piece of code that was just written |
 | `scan_migration` | everything in a repository that breaks, by rule, file and line |
 | `plan_migration` | what the migration would change, and the patch of each file |
@@ -65,6 +65,9 @@ is", or "Is this call right for bittensor 11?".
 | `check_launch` | GO, LOOK FIRST or NO-GO for a subnet number: [the code against the live chain](audit.md#code-and-chain-together) |
 
 `migrate rehearse`, which runs a repository's tests, is not among them: start it yourself.
+
+No server wanted? [bittensor 11, for AI coding tools](bittensor-11-for-ai-tools.md) is a page of instructions to copy into
+`AGENTS.md`, `CLAUDE.md` or the like.
 
 The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, to ask a public node of the chain.
 Its answers quote lines of your code, and your coding tool passes them to its model.
@@ -79,7 +82,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@65359a3aaafae84937033c829a320cd421d1810c
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
         with:
           command: migrate-scan   # or audit, migrate-tasks
           fail: "false"           # report without failing the job
@@ -129,7 +132,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: scan
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@65359a3aaafae84937033c829a320cd421d1810c
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@<commit SHA>
         with:
           command: migrate-scan
           fail: "false"
@@ -148,7 +151,7 @@ For [pre-commit](https://pre-commit.com), in `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
-    rev: 65359a3aaafae84937033c829a320cd421d1810c
+    rev: <commit SHA>
     hooks:
       - id: bittensor-11        # after the migration: no call that bittensor 11 does not have
       - id: launch-readiness    # the launch audit, at 80 of 100

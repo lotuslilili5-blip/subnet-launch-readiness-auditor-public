@@ -1,7 +1,7 @@
 # Subnet Launch Readiness Auditor: pitch
 
-Move a bittensor 10 subnet to bittensor 11 and keep the code: one command settles
-most of it, lists the rest; a check on a chain shows the same answers.
+Can this subnet launch today? Give its number and get GO, LOOK FIRST or NO-GO, with the
+line to change. If bittensor 11 stands in the way, one command moves the subnet there and keeps its code.
 
 ## Problem and why now
 
@@ -9,21 +9,26 @@ bittensor 11 is a breaking release. The Axon, the Dendrite, the Synapse and
 `bt.logging` are gone and the chain client is another one, so code written for
 bittensor 10 does not run on it. A pin to 10 still works, but 10.5.0 of June was
 the [last of its line](https://pypi.org/project/bittensor/#history), 11 has had 16 stable releases since July, and
-the chain has begun to refuse calls that only 10.5.0 still makes. Most subnets have not moved: of the 30 public
-repositories that top subnets name on the chain, 26 declare a bittensor version,
-and 22 of those still shut out version 11 (our count of their requirement and
-lock files, 2026-12-22).
+the chain has begun to refuse calls that only 10.5.0 still makes. Most subnets have not moved. We read
+every public repository that a subnet names on the chain: 107 use bittensor, and in 78 of them
+version 11 breaks something ([census](demo-reports/census.md), 2026-12-26).
 
 Miners and validators belong to different people, and bittensor 11 signs requests in
 a format that a bittensor 10 neuron does not know: a subnet would have to switch on one day.
 
 ## What it does
 
-`subnet-auditor migrate apply PATH --adapter --write` changes import lines (in tests
-also patched paths) and requirements and adds an adapter to the repository: one or two plain Python files
-that carry bittensor 10's API over to 11.3.
+**1. May it launch?** `subnet-auditor PATH --netuid N` holds the code against the subnet's live
+settings. A validator that sends too low a version key loses its weights,
+and with commit and reveal the chain still answers "success". Behind the board stand 20
+static checks with file and line, tried on 30 public repositories. It also runs as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/), a GitHub Action
+and a server for AI coding tools.
 
-- **The code stays.** No rewrite, no new package.
+**2. Move it.** `subnet-auditor migrate apply PATH --adapter --write` changes import lines (in tests
+also patched paths) and requirements and adds an adapter to the repository: one or two plain Python files
+that carry bittensor 10's API to 11.3.
+
+- **The code stays.** No rewrite, no new package. One requirement line can replace the files.
 - **No flag day.** Requests and weights keep bittensor 10's format, so migrated
   and unmigrated neurons work together. The adapter runs on bittensor 10 too:
   change the imports first and the version later.
@@ -35,15 +40,9 @@ Teams that want bittensor 11's own API get it step by step: `apply --scaffold` m
 safe rewrites and generates a signing client and a server that checks every signature, `tasks`
 lists the rest for a person or an AI coding tool, and `verify` accepts only changes that add no problem.
 
-**Before a launch**, `subnet-auditor PATH --netuid N` holds the code against the subnet's live
-settings: GO, LOOK FIRST or NO-GO. A validator that sends too low a version key loses its weights,
-and with commit and reveal the chain still answers "success". The board says so beforehand. Behind it stand 20
-static checks with file and line, tried on 30 public repositories. All of it also runs as a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/), a GitHub Action
-and a server for AI coding tools.
-
 ## Proof
 
-- **Same answers.** 3,823 comparisons between bittensor 10.5.0 and the adapter on
+- **Same answers.** 3,851 comparisons between bittensor 10.5.0 and the adapter on
   11.3 on the official local chain: reads, every metagraph field, weights, payments,
   signed messages and a subnet with old and new neurons. None differs
   but for 11 known cases, explained in the report. On the main network 1,242
@@ -58,14 +57,14 @@ and a server for AI coding tools.
 - **Their own tests.** Four public subnets' tests ran before and after: 5,586 pass on both,
   12 fail after, all about bittensor 10 itself or its absence.
 - **Anyone can check it.** A script makes the adapter again from the official
-  bittensor 10.5.0 wheel. CI repeats the chain proof every week with the newest 11.3.
+  bittensor 10.5.0 wheel. CI repeats the chain proof every day with the newest 11.3 on the chain's newest builds.
 - **It runs.** The official template's own miner and validator, migrated with one
   command, set the expected weights on a local chain, on bittensor 10 and 11.
 - **More than 1000 unit tests** run on each push on three systems.
 
 ## Who it is for
 
-- Teams that run a bittensor 10 subnet, and teams that start from the official template.
+- Teams that run a bittensor 10 subnet or start from the official template.
 - Reviewers who want evidence about a subnet's readiness.
 
 ## Go-to-market

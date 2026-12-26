@@ -48,10 +48,10 @@ class DocsTests(unittest.TestCase):
         self.readme = _text(ROOT / "README.md")
         self.pitch = _text(PITCH)
 
-    def test_readme_first_screen_leads_with_migration(self):
+    def test_readme_first_screen_asks_for_the_launch_and_then_migrates(self):
         head = "\n".join(self.readme.splitlines()[:45])
-        for text in ("bittensor 11", "migrate apply path/to/subnet --adapter", "migrate prove", "demo-reports/real-subnets.md",
-                     "https://youtu.be/4z9DBwQQQ78"):
+        for text in ("GO, LOOK FIRST or", "path/to/subnet --netuid N", "bittensor 11", "migrate apply path/to/subnet --adapter",
+                     "migrate prove", "demo-reports/real-subnets.md", "https://youtu.be/4z9DBwQQQ78"):
             self.assertIn(text, head)
 
     def test_readme_and_pitch_totals_match_measurement(self):

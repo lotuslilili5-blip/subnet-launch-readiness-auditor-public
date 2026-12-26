@@ -174,6 +174,18 @@ def _public_only(keypair: Any) -> Any:
     return native(public_key=bytes(keypair.public_key), crypto_type=keypair.crypto_type)
 
 
+def _in_environment(name: str) -> bool:
+    """Also what was put there past Python: bittensor 11 stores a password so and does not find it to remove it."""
+    try:
+        import ctypes
+
+        read = ctypes.CDLL(None).getenv
+        read.argtypes, read.restype = [ctypes.c_char_p], ctypes.c_char_p
+        return read(os.fsencode(name)) is not None
+    except (ImportError, OSError, TypeError, AttributeError):  # Windows
+        return name in os.environ
+
+
 class Keyfile:
     def __init__(self, path: str, name: Optional[str] = None, should_save_to_env: bool = False):
         self.path = str(path)
@@ -211,8 +223,10 @@ class Keyfile:
         return self._native.save_password_to_env(password)
 
     def remove_password_from_env(self) -> bool:
-        known = self.env_var_name() in os.environ
+        name = self.env_var_name()
+        known = _in_environment(name)
         self._native.remove_password_from_env()
+        os.unsetenv(name)
         return known
 
     @property
@@ -347,21 +361,26 @@ class Wallet:
     # Keys
 
     def _get(self, kind: str, action: str = "get", password: Optional[str] = None) -> Keypair:
-        """The key, read once. `get_*` reads it anew. Each way in words its errors as v10 does."""
-        if action == "read" or kind not in self._keys:
-            file = getattr(self, f"{kind}_file")
-            try:
-                self._keys[kind] = file.get_keypair(password) if action == "read" else file._open(None)
-            except FileNotFoundError as error:
-                reason = "Keyfile error" if (action, kind) == ("unlock", "coldkey") else f"Failed to {action} {kind}"
-                raise KeyFileError(f'Generic error: {reason}: FileNotFound("{error}")') from None
-            except _WrongPassword as error:
-                if action == "unlock":
-                    raise PasswordError(
-                        f"PasswordError: Decryption failed: Decryption error: {error}"
-                    ) from None
-                raise KeyFileError(f'Generic error: Failed to get {kind}: DecryptionError("{error}")') from None
-        return self._keys[kind]
+        """The key that was unlocked or set, or else the one in the file, read anew each time. Errors are v10's."""
+        if action != "read" and kind in self._keys:
+            return self._keys[kind]
+        file = getattr(self, f"{kind}_file")
+        try:
+            keypair = file.get_keypair(password) if action == "read" else file._open(None)
+        except FileNotFoundError as error:
+            reason = "Keyfile error" if (action, kind) == ("unlock", "coldkey") else f"Failed to {action} {kind}"
+            raise KeyFileError(f'Generic error: {reason}: FileNotFound("{error}")') from None
+        except _WrongPassword as error:
+            if action == "unlock":
+                raise PasswordError(f"PasswordError: Decryption failed: Decryption error: {error}") from None
+            raise KeyFileError(f'Generic error: Failed to get {kind}: DecryptionError("{error}")') from None
+        if action == "unlock":
+            self._keep(kind, keypair)
+        return keypair
+
+    def _keep(self, kind: str, keypair: Keypair) -> None:
+        if kind in ("coldkey", "hotkey"):  # the public halves are always read
+            self._keys[kind] = keypair
 
     @property
     def coldkey(self) -> Keypair:
@@ -410,7 +429,7 @@ class Wallet:
         file.set_keypair(keypair, encrypt or password is not None, overwrite, password)
         if env and password is not None:
             file.save_password_to_env(password)
-        self._keys[kind] = Keypair._of(_native_keypair(keypair))
+        self._keep(kind, Keypair._of(_native_keypair(keypair)))
 
     def set_coldkey(
         self,

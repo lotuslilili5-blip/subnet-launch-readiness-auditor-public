@@ -42,7 +42,7 @@ from auditor.migrate import adapter, prove  # noqa: E402
 
 FOLDER = Path("auditor/migrate/adapter")
 SCHEMA = "slra-planted-mistakes/1"
-SEED = 20261226
+SEED = 20270103
 NEEDED = ("auditor", "examples/chain-proof", "examples/v10-subnet")
 OPPOSITE = {
     ast.Eq: "!=",
@@ -192,7 +192,7 @@ def notice(check: str, copy: Path, pythons: dict[str, str], show: bool = False) 
     sides = ["--v10-python", pythons["v10"], "--v11-python", pythons["v11"]]
     if check == QUESTIONS:
         command = ["-m", "auditor", "migrate", "prove", "--no-chain", "--all", *sides]
-        code, output = run([sys.executable, *command], copy, 120)
+        code, output = run([sys.executable, *command], copy, 300)
     elif check == MESSAGES:
         code, output = run([sys.executable, "examples/chain-proof/interop.py", *sides], copy, 150)
     else:

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
-<title>What bittensor 11 breaks in your subnet, and the patch</title>
-<meta name="description" content="Enter a subnet's repository: see every line that bittensor 11 breaks, download the patch, and read the launch check. None of your code is run.">
+<title>Can your subnet launch? What stops it, and the patch</title>
+<meta name="description" content="Enter a subnet's number: its code is held against its live settings, with every line that bittensor 11 breaks and the patch. None of your code is run.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/">
-<meta property="og:title" content="What bittensor 11 breaks in your subnet, and the patch">
-<meta property="og:description" content="Enter a subnet's repository: see every line that bittensor 11 breaks, download the patch, and read the launch check.">
+<meta property="og:title" content="Can your subnet launch? What stops it, and the patch">
+<meta property="og:description" content="Enter a subnet's number: its code is held against its live settings, with every line that bittensor 11 breaks and the patch.">
 <meta property="og:image" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -30,7 +30,7 @@
 </header>
 
 <main>
-  <h1>See what bittensor 11 breaks in your subnet. Take the patch.</h1>
+  <h1>Can your subnet launch? See what stops it, and take the patch.</h1>
 
   <noscript>
     <p>This page needs JavaScript. Without it, run the same tool on your computer:</p>
@@ -38,15 +38,15 @@
   </noscript>
 
   <form id="ask">
-    <label for="repository">Your subnet's repository on GitHub</label>
+    <label for="netuid">Your subnet's number on the main network</label>
     <div class="field">
-      <input id="repository" name="repo" type="text" placeholder="owner/repository" autocomplete="off" autocapitalize="none" spellcheck="false" >
-      <button>Check repository</button>
+      <input id="netuid" name="netuid" type="text" inputmode="numeric" placeholder="13" autocomplete="off" maxlength="300">
+      <button>Check subnet</button>
     </div>
-    <p class="number">
-      <label for="netuid">Its number on the main network</label>
-      <input id="netuid" name="netuid" type="text" inputmode="numeric" placeholder="13" autocomplete="off" maxlength="12">
-      <span>Optional: it holds the code against the subnet's live settings, and is enough alone where the chain names the code.</span>
+    <p class="also">
+      <label for="repository">Its repository on GitHub</label>
+      <input id="repository" name="repo" type="text" placeholder="owner/repository" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <span>Leave it empty where the chain names the code. Alone, without a number, it shows what bittensor 11 breaks.</span>
     </p>
     <p>
       Private, or not on GitHub? Open its
@@ -55,6 +55,15 @@
       No subnet at hand? Try <a href="?repo={{data-universe}}&amp;netuid=13">SN13</a> or <a href="?repo={{bitmind-subnet}}&amp;netuid=34">SN34</a>.
     </p>
     <p class="quiet">The check runs in this tab. Your files are read, never run, and sent nowhere. The chain is asked for public settings only.</p>
+  </form>
+
+  <form id="lookup">
+    <label for="error">Or paste an error that bittensor 11 gave you, or a name you used in bittensor 10</label>
+    <div class="field">
+      <textarea id="error" rows="2" spellcheck="false" autocomplete="off" placeholder="AttributeError: 'Subtensor' object has no attribute 'get_current_block'" required></textarea>
+      <button>Explain it</button>
+    </div>
+    <div id="answer" role="status"></div>
   </form>
 
   <div id="status" role="status" hidden>

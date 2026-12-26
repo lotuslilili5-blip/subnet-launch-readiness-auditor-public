@@ -2,14 +2,14 @@
 
 bittensor 10.5.0 (Python 3.12.16) against the adapter on bittensor 11.3.16 (Python 3.12.16), on the official local chain (runtime 601).
 
-**Result: THE SAME.** 3,823 comparisons: 3,796 the same, 16 the same error in other words, 11 with a known difference (listed below), 0 different, 0 not compared.
+**Result: THE SAME.** 3,851 comparisons: 3,824 the same, 16 the same error in other words, 11 with a known difference (listed below), 0 different, 0 not compared.
 
 > Made by `python3 examples/chain-proof/run.py --docker`. It shows what these calls do on a small test chain. It does not run the code of any subnet but the example's, and says nothing about calls that `chain-proof.json` does not list.
 
 | Part | What | Compared | Same | Same error, other words | Known difference | Different | Not compared |
 |---|---|---|---|---|---|---|---|
-| Reads | amounts, keys, wallets, logging, helpers | 396 | 383 | 12 | 1 | 0 | 0 |
-| Reads | message headers | 32 | 32 | 0 | 0 | 0 | 0 |
+| Reads | amounts, keys, wallets, logging, helpers | 409 | 396 | 12 | 1 | 0 | 0 |
+| Reads | message headers | 42 | 42 | 0 | 0 | 0 | 0 |
 | Reads | chain reads, blocking | 188 | 187 | 0 | 1 | 0 | 0 |
 | Reads | metagraph fields, blocking | 244 | 244 | 0 | 0 | 0 | 0 |
 | Reads | chain reads, async | 184 | 184 | 0 | 0 | 0 | 0 |
@@ -18,7 +18,7 @@ bittensor 10.5.0 (Python 3.12.16) against the adapter on bittensor 11.3.16 (Pyth
 | Reads | metagraph fields, blocking, subnet with sealed weights | 244 | 244 | 0 | 0 | 0 | 0 |
 | Raw reads | every constant | 150 | 150 | 0 | 0 | 0 | 0 |
 | Raw reads | every storage item | 580 | 579 | 0 | 1 | 0 | 0 |
-| Raw reads | whole blocks | 3 | 3 | 0 | 0 | 0 | 0 |
+| Raw reads | whole blocks | 6 | 6 | 0 | 0 | 0 | 0 |
 | Raw reads | every type, 8 random values each | 876 | 871 | 0 | 5 | 0 | 0 |
 | Writes | weights, blocking | 27 | 27 | 0 | 0 | 0 | 0 |
 | Writes | weights, async | 27 | 27 | 0 | 0 | 0 | 0 |
@@ -37,7 +37,7 @@ bittensor 10.5.0 (Python 3.12.16) against the adapter on bittensor 11.3.16 (Pyth
 | Payments | registrations, blocking | 20 | 20 | 0 | 0 | 0 | 0 |
 | Payments | registrations, async | 20 | 20 | 0 | 0 | 0 | 0 |
 | Subnet | example subnet | 4 | 4 | 0 | 0 | 0 | 0 |
-| Messages | servers | 2 | 2 | 0 | 0 | 0 | 0 |
+| Messages | servers | 4 | 4 | 0 | 0 | 0 | 0 |
 | Messages | client v10, server v10 | 36 | 36 | 0 | 0 | 0 | 0 |
 | Messages | client v10, server v11 | 36 | 36 | 0 | 0 | 0 | 0 |
 | Messages | client v11, server v10 | 36 | 36 | 0 | 0 | 0 | 0 |
@@ -119,7 +119,7 @@ The class of the error is the same.
 - `alice.encrypt(b'x')` (amounts, keys, wallets, logging, helpers)
   - bittensor 10: `Encrypt/decrypt is only supported for ED25519 keypairs.`
   - the adapter: `encrypt/decrypt is only supported for ed25519 keypairs`
-- `made('p1', 'set_coldkey', alice, encrypt=False) #265` (amounts, keys, wallets, logging, helpers)
+- `made('p1', 'set_coldkey', alice, encrypt=False) #278` (amounts, keys, wallets, logging, helpers)
   - bittensor 10: `Generic error: File is not writable: Keyfile at: <tmp>/p1/coldkey is not writable`
   - the adapter: `File is not writable: Keyfile at: <tmp>/p1/coldkey is not writable`
 - `129 bytes` (commitments, blocking)

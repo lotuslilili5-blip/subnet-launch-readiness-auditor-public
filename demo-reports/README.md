@@ -4,6 +4,7 @@
 |---|---|
 | [chain-proof.md](chain-proof.md) / [.json](chain-proof.json) | The adapter against bittensor 10.5.0 on the official local chain: every read, write and message twice, compared ([how it works](../examples/chain-proof/README.md)) |
 | [real-subnets.md](real-subnets.md) / [.json](real-subnets.json) | Nine public subnet repositories at pinned commits, migrated in both ways, with the counts of each. `python3 examples/real-subnets/measure.py WORKDIR` fetches the same commits and reproduces them |
+| [census.md](census.md) / [.json](census.json) | Every subnet of the main network: how many public repositories bittensor 11 breaks, and how much of that one command settles. Totals only ([how it works](../examples/census/README.md)) |
 | [real-rehearsals.md](real-rehearsals.md) | The own tests of public subnet repositories, on bittensor 10 and migrated on 11.3, with every failure ([data](real-rehearsals.json)) |
 | [v11-migration-rao-template-539b77c.md](v11-migration-rao-template-539b77c.md) | The archived subnet template, migrated in both ways: every command's own report |
 | [template-trial.md](template-trial.md) / [.json](template-trial.json) | The same template, migrated and started: its own miner and validator on a local chain, on bittensor 10 and on 11.3 ([how it works](../examples/template-trial/README.md), [the run](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/runs/51896760911)) |
@@ -37,7 +38,7 @@ Use two sibling directories, as in the README's judge section:
 
 ```bash
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 65359a3aaafae84937033c829a320cd421d1810c
+git -C auditor-tool checkout <commit SHA>
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
