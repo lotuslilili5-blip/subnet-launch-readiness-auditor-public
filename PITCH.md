@@ -42,11 +42,11 @@ lists the rest for a person or an AI coding tool, and `verify` accepts only chan
 
 ## Proof
 
-- **Same answers.** 3,851 comparisons between bittensor 10.5.0 and the adapter on
+- **Same answers.** 3,915 comparisons between bittensor 10.5.0 and the adapter on
   11.3 on the official local chain: reads, every metagraph field, weights, payments,
   signed messages and a subnet with old and new neurons. None differs
-  but for 11 known cases, explained in the report. On the main network 1,242
-  questions about one subnet gave the same answers, but for 5 known cases.
+  but for 11 known cases, explained in the report. On the main network 1,349
+  questions about one subnet gave the same answers, but for 3 known cases.
 - **The board is right.** On the local chain it foretold in 16 of 16 cases whose weights are
   counted; 3 of the lost ones had been told "success".
 - **Real code.** On nine public subnet repositories at pinned commits the adapter

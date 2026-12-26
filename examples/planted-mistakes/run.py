@@ -43,6 +43,7 @@ from auditor.migrate import adapter, prove  # noqa: E402
 FOLDER = Path("auditor/migrate/adapter")
 SCHEMA = "slra-planted-mistakes/1"
 SEED = 20270103
+MEMORY = 6 * 2**30  # for each program: a mistake can make a loop that fills a list for ever
 NEEDED = ("auditor", "examples/chain-proof", "examples/v10-subnet")
 OPPOSITE = {
     ast.Eq: "!=",
@@ -159,6 +160,12 @@ def draw(count: int, seed: int = SEED) -> tuple[list[Mistake], int]:
 # ---- The checks
 
 
+def limit_memory() -> None:
+    import resource  # not on Windows
+
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+
+
 def run(command: list[object], cwd: Path, seconds: float) -> tuple[int | None, str]:
     """Exit code and output; None where it did not come to an end."""
     child = subprocess.Popen(
@@ -172,12 +179,16 @@ def run(command: list[object], cwd: Path, seconds: float) -> tuple[int | None, s
         errors="replace",
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         start_new_session=True,
+        preexec_fn=limit_memory if sys.platform == "linux" else None,
     )
     try:
         output, _ = child.communicate(timeout=seconds)
         return child.returncode, output
     except subprocess.TimeoutExpired:
-        os.killpg(child.pid, signal.SIGKILL)
+        if os.name == "posix":
+            os.killpg(child.pid, signal.SIGKILL)
+        else:
+            child.kill()
         output, _ = child.communicate()
         return None, output
 
@@ -243,7 +254,7 @@ def examine(one: Mistake | None, pythons: dict[str, str], checks: tuple[str, ...
 # ---- The report
 
 
-def merge(parts: list[dict], notes: dict[str, str]) -> dict:
+def merge(parts: list[dict], notes: dict[str, str], earlier: dict | None = None) -> dict:
     """One report. A part that is missing or that failed without a mistake in it stops everything."""
     counts = {part["count"] for part in parts}
     if len({(part["seed"], part["count"], json.dumps(part["adapter"])) for part in parts}) != 1:
@@ -263,6 +274,7 @@ def merge(parts: list[dict], notes: dict[str, str]) -> dict:
         "unchanged_runs": len(parts),
         "noticed": {check: sum(row["noticed_by"] == check for row in rows) for check in first["checks"]},
         "missed": sum(not row["noticed_by"] for row in rows),
+        **({"earlier": {name: earlier[name] for name in ("seed", "count", "missed")}} if earlier else {}),
         "mistakes": rows,
     }
 
@@ -301,20 +313,34 @@ def to_markdown(report: dict) -> str:
     good = Counter(row["kind"] for row in report["mistakes"] if row["noticed_by"])
     lines += [f"| {kind} | {number} | {good[kind]} |" for kind, number in kinds.most_common()]
     if missed:
+        rows = [row for row in report["mistakes"] if not row["noticed_by"]]
+        lines += ["", f"## Not noticed ({missed})", ""]
+        if any(row["why"] for row in rows):
+            lines += [
+                "Each of these was read by hand. Some change nothing that a caller can see; the others are real "
+                "blind spots.",
+                "",
+                "| Where | Was | Planted | Why nobody noticed |",
+                "|---|---|---|---|",
+            ]
+        else:
+            lines += ["| Where | Was | Planted |", "|---|---|---|"]
         lines += [
-            "",
-            f"## Not noticed ({missed})",
-            "",
-            "Each of these was read by hand. Some change nothing that a caller can see; the others are real "
-            "blind spots.",
-            "",
-            "| Where | Was | Planted | Why nobody noticed |",
-            "|---|---|---|---|",
+            f"| `{row['where']}` | {code(row['old'])} | {code(row['new'])} |"
+            + (f" {row['why']} |" if row["why"] else "")
+            for row in rows
         ]
+    if first := report.get("earlier"):
+        seen = first["count"] - first["missed"]
         lines += [
-            f"| `{row['where']}` | {code(row['old'])} | {code(row['new'])} | {row['why']} |"
-            for row in report["mistakes"]
-            if not row["noticed_by"]
+            "",
+            "## The run before this one",
+            "",
+            f"With the questions we had then, {seen} of {first['count']} ({seen / first['count']:.0%}) were "
+            f"noticed: [all of them](planted-mistakes-first.md), seed {first['seed']}. We read the others, added "
+            "questions of the same kinds, and drew new mistakes for this run, which nobody had seen when the "
+            "questions were written. The new questions also found two real mistakes in the adapter, now fixed "
+            "([changelog](../CHANGELOG.md)).",
         ]
     lines += [
         "",
@@ -351,11 +377,13 @@ def main() -> int:
     parser.add_argument(
         "--merge", type=Path, nargs="+", metavar="FILE", help="make the report from all shares"
     )
+    parser.add_argument("--earlier", type=Path, metavar="FILE", help="the report of the run before")
     parser.add_argument("--report", type=Path, default=Path("."), help="folder for the report")
     args = parser.parse_args()
     if args.merge:
         notes = json.loads(Path(__file__).with_name("notes.json").read_text(encoding="utf-8"))
-        report = merge([json.loads(path.read_text(encoding="utf-8")) for path in args.merge], notes)
+        earlier = json.loads(args.earlier.read_text(encoding="utf-8")) if args.earlier else None
+        report = merge([json.loads(path.read_text(encoding="utf-8")) for path in args.merge], notes, earlier)
         text = json.dumps(report, indent=1, ensure_ascii=False) + "\n"
         (args.report / "planted-mistakes.json").write_text(text, encoding="utf-8")
         (args.report / "planted-mistakes.md").write_text(to_markdown(report), encoding="utf-8")

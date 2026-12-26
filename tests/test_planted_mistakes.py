@@ -96,6 +96,15 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(self.notice(3, ""), "exit code 3")
         self.assertEqual(self.notice(None, "waiting"), "comes to no end")
 
+    @unittest.skipUnless(sys.platform == "linux", "only Linux keeps to the limit")
+    def test_a_command_cannot_take_all_memory(self):
+        # a lost result can make a loop that fills a list for ever, and the machine was gone
+        greedy = "held = []\nwhile True: held.append(bytearray(2**26))"
+        with mock.patch.object(planted, "MEMORY", 2**30):
+            code, output = planted.run([sys.executable, "-c", greedy], Path("."), 60)
+        self.assertEqual(code, 1)
+        self.assertIn("MemoryError", output)
+
     def test_a_command_without_an_end_is_stopped(self):
         code, output = planted.run(
             [sys.executable, "-uc", "print('hi'); import time; time.sleep(60)"], ROOT, 1.5
@@ -166,6 +175,17 @@ class ReportTests(unittest.TestCase):
         text = planted.to_markdown(report)
         self.assertIn("**2 of 3 noticed (67%).**", text)
         self.assertIn("| `f2` | `a < b` | `a <= b` | equal never happens |", text)
+
+    def test_a_run_without_reasons_does_not_claim_any(self):
+        text = planted.to_markdown(planted.merge([self.part(1, 2, 3)], {}))
+        self.assertIn("| `f2` | `a < b` | `a <= b` |\n", text)
+        self.assertNotIn("by hand", text)
+
+    def test_the_report_names_the_run_before_it(self):
+        report = planted.merge([self.part(1, 2, 3)], {}, {"seed": 7, "count": 200, "missed": 80})
+        self.assertEqual(report["earlier"], {"seed": 7, "count": 200, "missed": 80})
+        self.assertIn("120 of 200 (60%)", planted.to_markdown(report))
+        self.assertNotIn("earlier", planted.merge([self.part(1, 2, 3)], {}))
 
     def test_a_report_with_a_hole_or_a_false_alarm_is_none(self):
         alarm = self.part(3, 1, unchanged={"noticed_by": "messages", "how": "odd"})

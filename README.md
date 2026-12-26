@@ -51,7 +51,7 @@ over to bittensor 11.3:
 +from my_subnet import bittensor_v10 as bt
 ```
 
-- **The same answers.** 3,851 comparisons with bittensor 10.5.0 on the official
+- **The same answers.** 3,915 comparisons with bittensor 10.5.0 on the official
   local chain: reads, every metagraph field, weights, transfers and registrations to
   the last unit of money, signed messages and a whole subnet. Nothing differs but the
   11 known cases that the [report](demo-reports/chain-proof.md) explains
@@ -147,7 +147,7 @@ browser tab, for a [subnet's number](https://lotuslilili5-blip.github.io/subnet-
 |---|---|
 | Relevance | a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); code written for bittensor 10 does not run on 11; [a census](demo-reports/census.md) of every subnet that names a public repository: 78 of 107 are affected |
 | Practical value | [GO or NO-GO for a subnet's number](#before-a-launch-your-code-against-the-live-subnet), then [one command](#try-it) moves the code; [a team's hand-made migration](demo-reports/hand-made-migration.md) shows the size of the work |
-| Technical execution | [3,851 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
+| Technical execution | [3,915 comparisons on a chain](demo-reports/chain-proof.md), [the table of checks](#how-it-was-checked), [the limits](#what-it-does-not-do) |
 | Originality | [a board](#before-a-launch-your-code-against-the-live-subnet) that holds code against the live chain, an adapter that lets old and new neurons share a subnet, `prove` against a live chain, and [`rehearse`](docs/migration.md#rehearse) with a repository's own tests |
 | Developer experience | one line to install, a dry run by default, a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with nothing to install, reports that name file and line |
 | Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), JSON for the rest; no dependency but Python |
@@ -170,8 +170,8 @@ file. The [example subnet](examples/v10-subnet-demo/README.md) goes both ways, s
 
 | What | Result |
 |---|---|
-| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,851 comparisons: 3,824 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
-| The main network, read only: subnet 1 at block 9,799,807 (2026-12-25), blocking and async client | 1,242 questions, the same answers, 5 of them with a known difference; all 244 metagraph fields the same with each client |
+| [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,915 comparisons: 3,888 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
+| The main network, read only: subnet 1 at block 9,807,205 (2026-12-26), blocking and async client | 1,349 questions, the same answers, 3 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
 | [The official template's own miner and validator](demo-reports/template-trial.md), migrated with one command and started on that local chain | on bittensor 10 and on 11, all in one subnet: the scores, the weights on the chain and the miner's address are as expected on both. No line was changed by hand. As it is, the template does not start on 10.5.0 either: it uses names that only older releases have |
 | [The launch board](demo-reports/launch-board.md) on that local chain: four validators, two subnets, two version keys | right in 16 of 16 cases about whose weights are counted |

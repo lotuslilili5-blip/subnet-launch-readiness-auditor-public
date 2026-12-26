@@ -792,7 +792,8 @@ out["saved"] = [seen(), file.remove_password_from_env(), seen(), file.remove_pas
 os.environ["BT_PW_TEST"] = "x"
 out["given"] = [seen(), file.remove_password_from_env(), seen(), file.remove_password_from_env()]
 """)
-        self.assertEqual(out["saved"], ["True", True, "False", False])
+        # On Windows, where bittensor does not run, it is taken out too, and only the answer is that of `os.environ`.
+        self.assertEqual(out["saved"], ["True", os.name != "nt", "False", False])
         self.assertEqual(out["given"], ["True", True, "False", False])
 
     def test_two_copies_are_one_module_in_a_program(self) -> None:

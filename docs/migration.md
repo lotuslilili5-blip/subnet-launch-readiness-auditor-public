@@ -258,6 +258,8 @@ without a chain. Everything else that was compared is the same; what was compare
   `Ethereum.BlockHash` cannot be read by its key.
 - **`get_ema_tao_inflow`** returns `None` where the chain has no value; bittensor 10.5.0's
   blocking client fails there.
+- **New wallets** always have sr25519 keys: `coldkey_crypto_type` and `hotkey_crypto_type` are refused. `Wallet.debug_string`
+  is not there.
 - **`Tensor`** works without torch, and the metagraph is made of numpy arrays only.
 
 ### How the adapter is made

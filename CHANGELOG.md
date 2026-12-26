@@ -11,8 +11,9 @@ GitHub Action (`netuid`) and for AI coding tools (`check_launch`). Held against 
 subnet of the main network names on the chain, without names. `examples/census/census.py` repeats it.
 
 **Would the checks notice?** `examples/planted-mistakes/run.py` plants small mistakes in the adapter, one at a time, and
-runs the published checks on each (`demo-reports/planted-mistakes.md`). The first ones showed eight blind spots, and the chain
-proof asks more questions now. It also compares what servers log, and no longer fails by chance in two places.
+runs the published checks on each (`demo-reports/planted-mistakes.md`). After the first 200
+the chain proof asks many more questions, and a second 200, drawn anew, went through all of it again. The chain proof also
+compares what servers log, and no longer fails by chance in two places.
 
 **Two mistakes of the adapter, found by the new questions and fixed**
 

@@ -8,6 +8,10 @@ them notices: first the questions that need no chain, then messages between mine
 The result is [demo-reports/planted-mistakes.md](../../demo-reports/planted-mistakes.md): how many were noticed, by which
 check, and every one that was not, with the reason.
 
+We did it twice. After [the first run](../../demo-reports/planted-mistakes-first.md) we read what had gone unnoticed and
+added questions of those kinds. The second run plants other mistakes, drawn anew after the questions were written, so its
+result is not one that we had practised for.
+
 ```bash
 python3 examples/planted-mistakes/run.py --no-chain --count 10    # a few minutes, without Docker
 python3 examples/planted-mistakes/run.py --part 1/20 --out 1.json # a twentieth of the 200, with the chain: an hour or so
