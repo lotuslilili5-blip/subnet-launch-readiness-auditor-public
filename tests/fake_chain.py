@@ -80,10 +80,12 @@ def served(chain: Chain, busy: list[int] | None = None) -> Iterator[str]:
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self) -> None:
+            # read first: a server that closes on an unread question can take its answer back with it
+            text = self.rfile.read(int(self.headers["Content-Length"]))
             if busy:
                 self.send_error(busy.pop(0))
                 return
-            asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            asked = json.loads(text)
             answer = json.dumps(
                 {"id": asked["id"], "result": chain(asked["method"], asked["params"])}
             ).encode()
