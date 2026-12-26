@@ -51,6 +51,7 @@ COUNTED = {
 }
 WAYS = {EXAMPLE: "as they are", SEALED: "commit and reveal"}
 SEALERS = {name: f"sealer{number}" for number, name in enumerate(PROGRAMS, 1)}  # neurons 1 to 4 there
+BLOCK_TIME = "0.25"  # seconds, on the local chain; bittensor 11 asks the chain, bittensor 10 has to be told
 EPOCH = 60  # blocks, on the subnet that takes weights by commit and reveal
 
 
@@ -88,8 +89,8 @@ def start(
         str(netuid),
     ]
     command += ["--wallets", str(wallets), "--name", who]
-    if side == "v10":  # the public random numbers of a chain whose blocks are this fast
-        command += ["--block-time", "0.05"]
+    if side == "v10":
+        command += ["--block-time", BLOCK_TIME]
     command += ["--weights", *map(str, weights)]
     return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
@@ -106,6 +107,11 @@ def heard(process) -> tuple[bool | None, str]:
         return None, text[-1500:]
     _, success, message = (lines[-1] + "  ").split(" ", 2)
     return success == "True", message.strip()
+
+
+def right(foretold: bool | None, told: bool | None, counted: bool, expected: bool, sealed: bool) -> bool:
+    """A commit has to be accepted in any case: refused for another reason, it would say nothing about the key."""
+    return foretold is counted and counted is expected and told is (True if sealed else expected)
 
 
 def a_round(asked: int, pythons: dict, network: str, wallets: Path, number: int) -> list[dict]:
@@ -134,7 +140,7 @@ def a_round(asked: int, pythons: dict, network: str, wallets: Path, number: int)
                 "told": told[0],
                 "message": told[1],
                 "counted": counted,
-                "right": foretold is counted and counted is COUNTED[asked][name],
+                "right": right(foretold, told[0], counted, COUNTED[asked][name], netuid == SEALED),
             }
         )
 
@@ -150,6 +156,13 @@ def a_round(asked: int, pythons: dict, network: str, wallets: Path, number: int)
         for turn, (name, who) in enumerate(SEALERS.items())
     }
     told = {name: heard(process) for name, process in sending.items()}
+    for turn, (name, who) in enumerate(SEALERS.items()):
+        if (
+            told[name][0] is False
+        ):  # as a validator does: the random number of its round may have come meanwhile
+            proof.say(f"{name} tries again: {told[name][1]}")
+            again = start(name, pythons, network, SEALED, wallets, who, [1, 1 + number, 2 + turn, 3, 4])
+            told[name] = heard(again)
     end = block(ask) + 2 * EPOCH + 30  # weights are revealed in the next epoch or never
     while block(ask) < end:
         time.sleep(2)

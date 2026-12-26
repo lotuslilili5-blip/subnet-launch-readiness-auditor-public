@@ -20,7 +20,7 @@ and one that takes them by commit and reveal. Four small validators set weights 
 First the subnets ask for a key that is one too high for the first validator, then for exactly
 its key. The board speaks before each round. Afterwards the chain's own storage says whose weights
 are there. The board is right only if it said "accepted" and they are, or "not counted" and they
-are not. [The report](../../demo-reports/launch-board.md) has all 16 cases.
+are not. A commit has to be accepted in each case, so that one refused for another reason counts for nothing. [The report](../../demo-reports/launch-board.md) has all 16 cases.
 
 ```bash
 python3 examples/launch-board/run.py --docker    # Linux, Docker, Python 3.11 or newer; about four minutes

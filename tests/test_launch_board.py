@@ -55,6 +55,16 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(REPORT["lost_in_silence"], len(proof.silent(REPORT["rows"])))
         self.assertEqual({one["way"] for one in proof.silent(REPORT["rows"])}, {"commit and reveal"})
 
+    def test_what_counts_as_right(self) -> None:
+        for row in REPORT["rows"]:
+            sealed, foretold = row["way"] == "commit and reveal", row["board"] == OK
+            case = (foretold, row["told"], row["counted"], row["counted"], sealed)
+            self.assertTrue(proof.right(*case), row)
+        self.assertTrue(proof.right(False, True, False, False, True))
+        self.assertFalse(proof.right(False, False, False, False, True), "the commit itself was refused")
+        self.assertFalse(proof.right(True, True, False, True, True), "lost against the board's word")
+        self.assertFalse(proof.right(None, True, True, True, False), "the board did not know")
+
     def test_the_page_is_made_from_the_report(self) -> None:
         page = (ROOT / "demo-reports" / "launch-board.md").read_text(encoding="utf-8")
         self.assertEqual(page, proof.to_markdown(REPORT))
