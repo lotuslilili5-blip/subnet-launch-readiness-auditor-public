@@ -8,7 +8,7 @@ subnet-auditor migrate apply path/to/subnet --adapter --write
 ```
 
 Nothing to install: [try it in the browser](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) with a
-public subnet repository.
+public subnet repository, or [watch the demo](https://youtu.be/4z9DBwQQQ78), which takes less than two minutes.
 
 bittensor 11 has no Axon, no Dendrite, no Synapse and no `bt.logging`, and its
 `Subtensor` is another one, so code written for bittensor 10 no longer runs.
