@@ -377,11 +377,13 @@ class NodeTests(unittest.TestCase):
             ask = node("local")
             with self.assertRaisesRegex(ChainError, r"\(429\)"):
                 ask("state_get", [1])
-            self.assertTrue(100 < told.clock < 200, told.clock)
-            before = told.clock
+            self.assertTrue(100 < sum(told.naps) < 200, told.naps)
+            slept = len(told.naps)
             with self.assertRaisesRegex(ChainError, r"\(429\)"):
                 ask("state_get", [1])
-            self.assertLess(told.clock - before, 5)
+            self.assertLess(
+                sum(told.naps[slept:]), 5
+            )  # no rest again; the clock would tell how fast the machine is
 
     def test_an_answer_that_breaks_off(self) -> None:
         with (
