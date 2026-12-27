@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0
+
+The first version on PyPI.
+
+**What does this update change for me?** `subnet-auditor update path/to/subnet --days 7 --netuid N` puts what the authors
+say, what the code does and what the chain showed side by side, and says where the authors do not name a change of
+rewards or powers. As a gate in front of an updater its exit code lets harmless changes through and holds the others
+(`docs/updates.md`). How often it was wrong in blind exams is in `demo-reports/update-exam.md`.
+
+**Which subnets hold back their miners' rewards?** `subnet-auditor watch` shows all that do now, and what changed in the
+last weeks. `subnet-auditor timeline N` shows every step of one subnet, with the exact block and the commits before it.
+
+**A public bulletin**, made anew several times a day, with a feed to subscribe to and a page for each subnet that changed.
+Three subnets connected with the contest that this tool takes part in are left out, and the page says so.
+
+**For AI coding tools**: three more questions, `explain_update`, `check_miner_rewards` and `show_subnet_timeline`.
+
+**Kinder to the public node.** Questions go out together and slowly enough, and when it asks for a rest it gets one.
+
 ## 1.0.0
 
 **Code and chain together.** `subnet-auditor --netuid 13` holds a subnet's code against its live settings and says GO, LOOK

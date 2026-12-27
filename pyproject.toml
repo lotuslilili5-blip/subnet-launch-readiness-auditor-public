@@ -6,15 +6,32 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "subnet-auditor"
-description = "Moves a bittensor 10 subnet to bittensor 11 and audits its launch readiness, without running its code."
-readme = "README.md"
+description = "Holds a Bittensor subnet's code against the live chain: before a launch, at every update, and through the move to bittensor 11."
+readme = "docs/pypi.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
 dynamic = ["version"]
+keywords = ["bittensor", "subnet", "audit", "migration", "validator", "miner", "mcp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Quality Assurance",
+]
 
 [project.urls]
+Homepage = "https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/"
+Bulletin = "https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html"
+Changelog = "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/main/CHANGELOG.md"
+Issues = "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues"
 Source = "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public"
 
 [project.scripts]

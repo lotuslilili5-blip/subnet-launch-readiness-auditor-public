@@ -28,6 +28,7 @@ from auditor.__main__ import main
 from auditor.invocation import quoted
 from auditor.migrate.scaffold import plan_scaffold
 from auditor.migrate.scan import load_sdk
+from auditor.tools import TOOLS
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -128,6 +129,57 @@ class PackageTests(unittest.TestCase):
         address = f"git+{PROJECT['project']['urls']['Source']}"
         self.assertIn(f"uvx --from {address} {NAME} migrate scan ", text)
         self.assertIn(f"pipx install {address}\n", text)
+
+
+class ReleaseTests(unittest.TestCase):
+    """What goes to PyPI. A version there can never be changed, so it is looked at before."""
+
+    PAGE = (ROOT / PROJECT["project"]["readme"]).read_text(encoding="utf-8")
+    WORKFLOW = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
+
+    def test_the_links_of_its_page_work_outside_the_repository(self) -> None:
+        targets = re.findall(r"\]\(([^)\s]+)", self.PAGE)
+        self.assertGreater(len(targets), 5)
+        self.assertEqual([one for one in targets if not one.startswith("https://")], [])
+        home = PROJECT["project"]["urls"]["Source"] + "/blob/main/"
+        files = [one.removeprefix(home).partition("#")[0] for one in targets if one.startswith(home)]
+        self.assertTrue(files)
+        self.assertEqual([one for one in files if not (ROOT / one).is_file()], [])
+
+    def test_the_commands_of_its_page_exist(self) -> None:
+        lines = re.findall(rf"^(?:uvx )?{NAME} (.+?)(?: +#.*)?$", self.PAGE, flags=re.M)
+        self.assertGreater(len(lines), 4)
+        for line in lines:
+            words = shlex.split(line)
+            asked = words[: 2 if words[0] == "migrate" else 1 if words[0] in ("update", "watch", "timeline") else 0]
+            with self.subTest(line):
+                told = run(NAME, *asked, "--help")
+                for option in (word for word in words if word.startswith("--")):
+                    self.assertIn(option, told)
+
+    def test_the_changelog_begins_with_this_version(self) -> None:
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^## (.+)$", text, flags=re.M)[0], auditor.__version__)
+        newest = text.split("\n## ")[1]
+        named = re.findall(r"`((?:check|explain|list|show|lookup|plan|scan|apply|verify)_\w+)`", newest)
+        self.assertEqual([name for name in named if name not in TOOLS], [])  # the questions of the MCP server
+
+    def test_it_is_started_by_hand_and_from_main_only(self) -> None:
+        asked = self.WORKFLOW.partition("\non:\n")[2].partition("\n\n")[0]
+        self.assertEqual(asked.strip(), "workflow_dispatch:")
+        self.assertEqual(self.WORKFLOW.count("if: github.ref == 'refs/heads/main'"), 1)
+
+    def test_only_the_step_that_publishes_may_speak_for_the_repository(self) -> None:
+        """No password and no token: PyPI believes this one job, and that job runs none of our code."""
+        before, _, publish = self.WORKFLOW.partition("\n  publish:\n")
+        self.assertNotIn("id-token", before)
+        self.assertIn("\npermissions:\n  contents: read\n", before)
+        self.assertIn("    environment: pypi\n    permissions:\n      id-token: write\n", publish)
+        self.assertNotIn("run:", publish)
+        self.assertNotIn("checkout", publish)
+        self.assertNotIn("secrets.", self.WORKFLOW)
+        for action in re.findall(r"uses: (\S+)", self.WORKFLOW):
+            self.assertRegex(action, r"@[0-9a-f]{40}$")
 
 
 class SuggestedCommandTests(unittest.TestCase):
