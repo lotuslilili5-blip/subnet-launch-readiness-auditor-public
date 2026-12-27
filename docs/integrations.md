@@ -64,7 +64,7 @@ is", or "Is this call right for bittensor 11?".
 | `audit_launch_readiness` | the 20 checks of the [launch audit](audit.md) |
 | `check_launch` | GO, LOOK FIRST or NO-GO for a subnet number: [the code against the live chain](audit.md#code-and-chain-together) |
 | `explain_update` | [what a new version changes](updates.md) for whoever runs the repository, and what its authors do not name |
-| `check_miner_rewards` | which part of the miners' rewards a subnet holds back, and [since which block](updates.md#what-the-chain-says-of-every-subnet) |
+| `check_miner_rewards` | which part of the miners' rewards a subnet burns or recycles, who gets what of all, and [since which block](updates.md#what-the-chain-says-of-every-subnet) |
 | `show_subnet_timeline` | months of that for one subnet, [beside the commits of its repository](updates.md#one-subnet-over-months) |
 
 `migrate rehearse`, which runs a repository's tests, is not among them: start it yourself.

@@ -7,8 +7,8 @@ code against the live chain at the three moments when that hurts: a launch, an u
 
 Miners and validators run code that somebody else changes, often many times a week, and many install it by a timer.
 What a change does to them is spread over three places that nobody puts together: the authors' words, the code, and
-the chain. In 90 days we counted 96 steps up in the part of the miners' rewards that no miner gets. Of the 44
-subnets with such a step whose public history could be read, 17 had one without a commit in the week before
+the chain. In 90 days we counted 104 steps up in the part of the miners' rewards that no miner gets. Of the 49
+subnets with such a step whose public history could be read, 19 had one without a commit in the week before
 ([study](demo-reports/held-back.md), in totals).
 
 A launch fails as quietly: a validator that sends too low a version key loses its weights, and the chain still answers
@@ -72,8 +72,8 @@ an MCP server for AI coding tools, a GitHub Action and a [web page](https://lotu
 ## Status and honest limits
 
 - No outside team has used it yet.
-- The leaflet judges by names. It does not find malice, and it does not say whether a change is good.
-- The chain shows that rewards are held back, not why. Many subnets do so by design.
+- The leaflet judges by names. It does not find malice, nor say whether a change is good.
+- The chain shows what is held back, not why: often design. We compare our numbers with its books daily.
 - Writes were compared on a local chain only; the main network was only read.
 - The adapter is a bridge of about 12,800 lines, most of them bittensor 10.5.0's own code. It leaves out staking and
   other calls that hardly any published subnet makes.

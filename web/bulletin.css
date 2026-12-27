@@ -67,6 +67,11 @@
 .subnet h4 { margin: 1rem 0 0.35rem; font-size: 1rem; font-weight: 750; }
 .subnet > details li { margin-bottom: 0.35rem; padding-left: 1rem; text-indent: -1rem; max-width: 80ch; }
 .subnet > details li::before { content: ""; display: inline-block; width: 0.4rem; height: 0.4rem; margin-right: 0.6rem; vertical-align: 0.15em; background: var(--ink); }
+.splits .wide { overflow-x: auto; }
+.splits p { margin: 0.35rem 0; max-width: 80ch; }
+.splits table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.splits th, .splits td { padding: 0.3rem 1.25rem 0.3rem 0; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--rule); }
+.splits tbody th { font-weight: 450; }
 #about pre { overflow-x: auto; }
 .unsaid { color: var(--quiet); font-style: normal; }
 .rest { columns: 18rem; }

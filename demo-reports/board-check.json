@@ -1,11 +1,11 @@
 {
   "schema": "slra-board-check/1",
   "network": "finney",
-  "block": 9806073,
+  "block": 9815793,
   "runtime": 602,
   "bittensor": "11.3.16",
   "subnets": 145,
-  "fields": 20,
-  "values": 2920,
+  "fields": 23,
+  "values": 3358,
   "different": []
 }

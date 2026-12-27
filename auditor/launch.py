@@ -18,6 +18,7 @@ from auditor.migrate.adapted import own_code
 from auditor.migrate.scan import ScanResult, scan_repo
 from auditor.model import AuditError, Report
 from auditor.sent import CHAIN, LEFT_OUT, Sent, sent_keys
+from auditor.update.rewards import part, shared, words
 
 STOP, LOOK, OPEN, OK = "stop", "look", "not checked", "ok"
 _ORDER = (STOP, LOOK, OPEN, OK)
@@ -154,14 +155,16 @@ def _on_the_chain(subnet: Subnet) -> list[Point]:
             Point(
                 "started",
                 LOOK,
-                "The subnet is started, and its emission is switched off",
-                "The chain says SubnetEmissionEnabled = false: miners and validators earn nothing now.",
+                "The subnet is started, and the chain adds nothing to its pool",
+                "The chain says SubnetEmissionEnabled = false: no TAO and no alpha go into the subnet's pool. Miners and "
+                "validators are still paid in its alpha.",
             )
         )
     else:
         points.append(
             Point("started", OK, "The subnet is started", f"First emission at block {subnet.started_at:,}.")
         )
+    points += _split(subnet)
     places = f"{subnet.neurons} of {subnet.places} places are taken"
     if not subnet.registration:
         points.append(
@@ -185,6 +188,39 @@ def _on_the_chain(subnet: Subnet) -> list[Point]:
             )
         )
     return points
+
+
+def _split(subnet: Subnet) -> list[Point]:
+    """What the owner has burned or recycled before anybody gets a part: no weight changes that."""
+    if subnet.split is None:
+        return []
+    of = shared(subnet.split)
+    gone = [
+        f"{part(share)} {kind}"
+        for kind, share in (("burned", of.burned), ("recycled", of.recycled))
+        if share >= 0.005
+    ]
+    if of.miners < 0.005:
+        title, more = (
+            "The subnet's split of all rewards gives the miners nothing",
+            " So it is whatever weights the validators set.",
+        )
+    elif gone:
+        title, more = (
+            f"{' and '.join(gone)} before anybody gets a part".replace(" %", " % of all rewards are", 1),
+            "",
+        )
+    else:
+        return []
+    return [
+        Point(
+            "rewards",
+            LOOK,
+            title,
+            f"Of all rewards: {words(of)}.{more}",
+            next="If that is not meant, the owner sets another split on the chain (`btcli subnets emission`).",
+        )
+    ]
 
 
 # --------------------------------------------------------------------------
@@ -509,6 +545,11 @@ def _facts(subnet: Subnet) -> list[tuple[str, str]]:
         ("Tempo", _time(subnet.tempo)),
         ("Fewest weights in one call", f"{subnet.min_weights:,}"),
         ("Mechanisms", str(subnet.mechanisms)),
+        *([("Split of all rewards", words(shared(subnet.split)))] if subnet.split else []),
+        (
+            "Of the miners' part, held back at the last payout",
+            f"{part(subnet.withheld)}{', ' + ('recycled' if subnet.recycles else 'burned') if subnet.withheld >= 0.005 else ''}",
+        ),
         ("Neurons", f"{subnet.neurons:,} of {subnet.places:,}"),
         ("Registration", f"{'open' if subnet.registration else 'closed'}, {_tao(subnet.price)}"),
         ("Immunity of a new neuron", _time(subnet.immunity)),

@@ -10,13 +10,14 @@ import json
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import bittensor as bt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from auditor.chain import _FLAGS, _ITEMS, ChainError, node, plain, read_subnet  # noqa: E402
+from auditor.chain import AT_ONCE, _FLAGS, _ITEMS, ChainError, node, plain, read_subnet  # noqa: E402
 
 
 def patient(ask, minutes: int = 6):
@@ -42,8 +43,13 @@ def ours(block_hash: str, netuids: list[int]) -> dict[int, dict]:
     def at_this_block(method: str, params: list) -> object:
         return said[method] if method in said else ask(method, params)
 
-    found = [read_subnet(at_this_block, netuid) for netuid in netuids]
-    return {one.netuid: one.to_dict() | {"announced": dict(one.announced)} for one in found}
+    with ThreadPoolExecutor(AT_ONCE) as pool:  # what is asked at the same time goes out together
+        found = list(pool.map(lambda netuid: read_subnet(at_this_block, netuid), netuids))
+    return {
+        one.netuid: one.to_dict()
+        | {"announced": dict(one.announced), "split": list(one.split) if one.split else None}
+        for one in found
+    }
 
 
 def theirs(chain: bt.Subtensor, block: int, netuids: list[int]) -> dict[int, dict]:
@@ -53,7 +59,16 @@ def theirs(chain: bt.Subtensor, block: int, netuids: list[int]) -> dict[int, dic
     for field, item in _ITEMS.items():
         values = chain.query_batch(getattr(pallet, item.name), every, block=block)
         for netuid, value in zip(netuids, values, strict=True):
+            if field == "recycles":  # a name there, and a number on the chain
+                value = value == "Recycle"
             found[netuid][field] = bool(value) if field in _FLAGS else value if value is None else int(value)
+    noted = chain.query_batch(pallet.MinerBurned, every, block=block)
+    splits = chain.query_batch(pallet.SubnetEmissionWeights, every, block=block)
+    for netuid, share, parts in zip(netuids, noted, splits, strict=True):
+        found[netuid]["withheld"] = min(1.0, round(int(share["bits"]) / 2**32, 4)) if share else 0.0
+        # the root network has none, and bittensor names the usual one for it, and for a subnet that is not there
+        there = netuid and found[netuid]["exists"] and parts
+        found[netuid]["split"] = [round(int(one) / (2**64 - 1), 4) for one in parts] if there else None
     identities = chain.query_batch(pallet.SubnetIdentitiesV3, every, block=block)
     for netuid, identity in zip(netuids, identities, strict=True):
         found[netuid]["name"] = plain(text(identity["subnet_name"])) if identity else ""
@@ -79,7 +94,7 @@ def main(report: str | None) -> int:
         official = theirs(chain, block, netuids)
         runtime = int(chain.spec_version)
     own = ours(block_hash, netuids)
-    fields = [*_ITEMS, "name", "repository", "announced"]
+    fields = [*_ITEMS, "withheld", "split", "name", "repository", "announced"]
     different = [
         {"netuid": netuid, "field": field, "board": own[netuid][field], "bittensor": official[netuid][field]}
         for netuid in netuids

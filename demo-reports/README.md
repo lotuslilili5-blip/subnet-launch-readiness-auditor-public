@@ -2,7 +2,8 @@
 
 | Report | What it shows |
 |---|---|
-| [held-back.md](held-back.md) / [.json](held-back.json) | Which part of the miners' rewards every subnet held back, every six hours of 90 days, and how often no commit came before a step up. Totals only ([how it works](../examples/held-back/README.md)) |
+| [held-back.md](held-back.md) / [.json](held-back.json) | Which part of the miners' rewards every subnet held back, every twelve hours of 90 days, and how often no commit came before a step up. Totals only ([how it works](../examples/held-back/README.md)) |
+| [ledger-check.json](ledger-check.json) | What the tool says is burned and recycled, against what the chain has booked, on every subnet that can be compared ([how it works](../docs/updates.md#checked-against-the-chains-own-books)) |
 | [update-exam.md](update-exam.md) / [.json](update-exam.json) | Three blind exams for the update leaflet: what it missed, and what it said wrongly |
 | [chain-proof.md](chain-proof.md) / [.json](chain-proof.json) | The adapter against bittensor 10.5.0 on the official local chain: every read, write and message twice, compared ([how it works](../examples/chain-proof/README.md)) |
 | [planted-mistakes.md](planted-mistakes.md) / [.json](planted-mistakes.json) | Would the checks notice a wrong adapter? 200 small mistakes planted at random, one at a time, and every one that nobody noticed ([how it works](../examples/planted-mistakes/README.md)); [the first run](planted-mistakes-first.md) / [.json](planted-mistakes-first.json), before we asked more questions |

@@ -1,9 +1,11 @@
 """The receipt: how the split of the rewards moved after an update."""
 
 import unittest
+from dataclasses import replace
 
-from auditor.chain import ChainError, storage_key
+from auditor.chain import STANDARD, ChainError, Split, storage_key
 from auditor.update import receipt
+from tests.fake_chain import five
 
 DAY = 7200  # blocks
 START = 1_790_000_000  # the second of block 1,000,000
@@ -17,8 +19,11 @@ def vector(shares: dict[int, int], size: int = 8) -> str:
 class Node:
     """Blocks of 12 seconds up to ``head``; ``split`` says who is paid at a block, ``kept`` which part nobody gets."""
 
-    def __init__(self, split, head=1_000_000, forgotten=0, kept=lambda block: None):
-        self.split, self.head, self.forgotten, self.kept = split, head, forgotten, kept
+    def __init__(
+        self, split, head=1_000_000, forgotten=0, kept=lambda block: None, divided=lambda block: None, born=5
+    ):
+        self.split, self.head, self.forgotten, self.kept, self.divided = split, head, forgotten, kept, divided
+        self.born = born
 
     def __call__(self, method, params):
         if method == "chain_getFinalizedHead":
@@ -32,11 +37,13 @@ class Node:
         if block < self.forgotten:
             raise ChainError("the node gave no answer that can be read: State already discarded")
         time = ((START + (block - 1_000_000) * 12) * 1000).to_bytes(8, "little")
-        kept = self.kept(block)
+        kept, divided = self.kept(block), self.divided(block)
         stored = {
+            storage_key("SubnetEmissionWeights", 11): divided and "0x" + five(*divided).hex(),
             storage_key("MinerBurned", 11): (
                 None if kept is None else "0x" + round(kept * 2**32).to_bytes(16, "little").hex()
             ),
+            storage_key("NetworkRegisteredAt", 11): "0x" + self.born.to_bytes(8, "little").hex(),
             receipt.TIME_KEY: "0x" + time.hex(),
             storage_key("Incentive", 11): vector(self.split(block)),
         }
@@ -55,7 +62,7 @@ class ReceiptTests(unittest.TestCase):
         self.assertIn("In the day after it, 100 % of the miners' rewards went to other neurons", text)
         self.assertIn("On none of the 14 days before was it as much", text)
         self.assertIn("does not prove", text)
-        self.assertNotIn("held back", text)
+        self.assertIn("The chain has no note of what was held back on each of these days.", text)
 
     def test_a_subnet_that_always_moves_says_nothing_about_the_update(self):
         node = Node(lambda block: {(block // 3600) % 8: 65535})
@@ -85,6 +92,61 @@ class ReceiptTests(unittest.TestCase):
             "On the 14 days before it was between 10 % and 40 %, on half of them 10 % or less.",
             receipt.to_markdown(found),
         )
+
+        found = receipt.read(
+            Node(lambda block: {1: 9}, kept=lambda block: 0.4 if block < turn else 1.0), 11, START - 5 * 86400
+        )
+        found = replace(found, withheld_before=(0.4, *(1.0,) * 14))
+        self.assertIn(
+            "On the 14 days before it was between 40 % and 100 %, on half of them or more 100 %.",
+            receipt.to_markdown(found),
+        )
+
+    def test_the_owner_changed_the_split_in_that_day(self):
+        """That is a call on the chain: the update has nothing to do with it."""
+        turn = 1_000_000 - 5 * DAY
+        node = Node(lambda block: {1: 9}, kept=lambda block: 0.3 if block <= turn else 0.0,
+                    divided=lambda block: STANDARD if block <= turn + 99 else Split(0.9446, 0.0, 0.0, 0.0554, 0.0))  # fmt: skip
+        found = receipt.read(node, 11, START - 5 * 86400 + 5)
+        self.assertEqual((found.withheld_before, found.withheld_after), ((0.3,) * 15, (1.0,) * 3))
+        text = receipt.to_markdown(found)
+        self.assertIn(
+            "A day later 100 % of the rewards that neither validators nor owner get were held back.", text
+        )
+        self.assertIn(
+            "In that day the owner changed the split of all rewards: miners from 41 % to 0 %, ", text
+        )
+        self.assertIn("That is a call on the chain, and not a change of the code.", text)
+        node.divided = lambda block: STANDARD
+        self.assertNotIn(
+            "a call on the chain", receipt.to_markdown(receipt.read(node, 11, START - 5 * 86400 + 5))
+        )
+
+    def test_a_young_subnet_is_not_compared_with_the_one_that_had_its_number(self):
+        """The number of a subnet that is gone is given to a new one."""
+        update = 1_000_000 - 5 * DAY
+        node = Node(lambda block: {1: 9} if block > update - 4 * DAY else {2: 9},
+                    kept=lambda block: 0.25 if block > update - 4 * DAY else 1.0, born=update - 4 * DAY + 1)  # fmt: skip
+        found = receipt.read(node, 11, START - 5 * 86400 + 5)
+        self.assertEqual((found.withheld_before, found.usual), ((0.25,) * 4, (0.0,) * 3))
+        self.assertIn(
+            "A day later 25 % of the miners' rewards were held back. On the 3 days before it was 25 %.",
+            receipt.to_markdown(found),
+        )
+        node.born = update - 10
+        text = receipt.to_markdown(receipt.read(node, 11, START - 5 * 86400 + 5))
+        self.assertIn(
+            "were held back. When it was committed it was 25 %; the subnet was not a day old.", text
+        )
+        self.assertIn("There are no days before to compare it with.", text)
+        node.born = update + 1
+        found = receipt.read(node, 11, START - 5 * 86400 + 5)
+        text = receipt.to_markdown(found)
+        self.assertEqual((found.moved, found.withheld_after, found.born), (None, (), update + 1))
+        self.assertIn(
+            "Subnet 11 was registered later, at block 964,001: there are no rewards to compare with.", text
+        )
+        self.assertNotIn("paid no miner", text)
 
     def test_an_update_of_today_has_no_receipt_yet(self):
         found = receipt.read(Node(lambda block: {1: 9}), 11, START - 3600)

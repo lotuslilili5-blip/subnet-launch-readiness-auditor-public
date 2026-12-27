@@ -1,6 +1,6 @@
 """subnet-auditor timeline N: one subnet over months, what it held back of the miners' rewards beside what its code did.
 
-The chain notes which part of the miners' rewards no miner got (see watch.py). Where that moved by a fifth of the
+The chain tells which part of the miners' rewards no miner got (see rewards.py). Where that moved by a fifth of the
 rewards or more and stayed, the block is looked up, what the chain said right before it and at it, and the commits of the
 main branch around it. That one follows the other is all that this shows; it does not say why.
 """
@@ -18,12 +18,12 @@ from bisect import bisect_left
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from secrets import token_hex
 from statistics import median_high, median_low
 
-from auditor.chain import AT_ONCE, Ask, ChainError, node, plain
+from auditor.chain import AT_ONCE, STANDARD, Ask, ChainError, node, plain
 from auditor.invocation import quoted, started_as
 from auditor.launch import _slug
 from auditor.model import AuditError
@@ -33,7 +33,8 @@ from auditor.testsuite import is_test_path
 from auditor.update import versions, watch
 from auditor.update.facts import about_money, scoring_file
 from auditor.update.memory import Memory
-from auditor.update.watch import DAY, Past, between, held, past, turned
+from auditor.update.rewards import CALL, NAMES, Shares, left, part, shared, whose, words
+from auditor.update.watch import DAY, Change, Past, Turn, between, held, past, split_at, turned
 
 SCHEMA = "slra-timeline/1"
 WIDTH = 3  # days on each side of a step
@@ -74,6 +75,8 @@ class Step:
     days_after: float
     others: int  # moves of a fifth or more within these six days, without this one
     lasts: bool  # False: it is less than three days old
+    miners: tuple[float, float]  # what they got of all rewards, the middles of the same days
+    split: tuple[Shares, Shares] | None = None  # of all rewards, where the owner changed it at this block
     commits: int | None = None  # on the main branch in the week before; None: not known
     aside: int = (
         0  # where there are none: those that carry a date of that week and came in with a merge later
@@ -99,6 +102,12 @@ class Timeline:
     short: bool = False  # the chain began to keep this note later than the time that was asked for
     branch: str | None = None  # of a folder: the one that is checked out. None: the main branch
     origin: str = ""  # see watch.origin()
+    split: Shares = shared(STANDARD)  # of all rewards at the last block, as the owner set it
+    paid: Shares | None = None  # and what becomes of them there; None: the subnet pays none
+    splits: tuple[Change, ...] = ()  # the oldest first
+    split_since: int | None = (
+        None  # the first reading with such a split, where there are earlier ones without
+    )
 
 
 def steps(shares: list[float | None], day: int = DAY, least: int = WIDTH) -> list[tuple[int, float]]:
@@ -223,16 +232,19 @@ def moved(ask: Ask, past: Past, netuid: int, memory: Memory, look_up: bool = Tru
     if netuid not in past.known:
         raise ChainError(f"there is no subnet {netuid} on this network")
     shares = held(past, netuid)
+    splits = [None if one is None else split_at(row, netuid) for one, row in zip(shares, past.rows)]
+    got = [None if one is None else left(one, of or STANDARD) for one, of in zip(shares, splits)]
 
     def step(at: int) -> Step:
-        if look_up:
-            block, moment, before, after = turned(ask, past, netuid, at, memory)
+        there = memory.turn(between(past, netuid, at))
+        if look_up or there:
+            turn = turned(ask, past, netuid, at, memory)
         else:
-            there = memory.turn(between(past, netuid, at))
-            block, moment, before, after = there or (None, past.moments[at], shares[at - 1], shares[at])
-        earliest = past.moments[at - 1] if block is None else moment
-        lasts = at + WIDTH * DAY <= len(shares)
-        return Step(block, moment, earliest, before, after, *levels(shares, at), _others(shares, at), lasts)
+            turn = Turn(None, past.moments[at], shares[at - 1], shares[at])
+        earliest = past.moments[at - 1] if turn.block is None else turn.moment
+        days, lasts = (*levels(shares, at), _others(shares, at)), at + WIDTH * DAY <= len(shares)
+        ends = turn.before, turn.after
+        return Step(turn.block, turn.moment, earliest, *ends, *days, lasts, levels(got, at), turn.split)
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
         found = tuple(pool.map(step, _places(shares)))
@@ -240,7 +252,23 @@ def moved(ask: Ask, past: Past, netuid: int, memory: Memory, look_up: bool = Tru
     slug = _slug(written)
     address = f"https://github.com/{slug}" if slug else None
     read_ = past.blocks[-1], past.moments[-1], past.moments, tuple(shares)
-    return Timeline(netuid, name, address, *read_, found, NONE, (), past.short)
+    whole = {at: shared(one) for at, one in enumerate(splits) if one}
+    changes = tuple(
+        Change(past.moments[at - 1], past.moments[at], whole[at - 1], one)
+        for at, one in whole.items()
+        if at - 1 in whole and whole[at - 1] != one
+    )
+    since = next(
+        (
+            past.moments[at]
+            for at, row in enumerate(past.rows)
+            if at and row[2] is not None and past.rows[at - 1][2] is None
+        ),
+        None,
+    )
+    now = whole.get(len(splits) - 1, shared(STANDARD)), past.paid[netuid]
+    told = Timeline(netuid, name, address, *read_, found, NONE, (), past.short)
+    return replace(told, split=now[0], paid=now[1], splits=changes, split_since=since)
 
 
 def look_up(ask: Ask, past: Past, memory: Memory, netuids: list[int], most: int) -> int:
@@ -355,6 +383,8 @@ def to_markdown(found: Timeline, how: Callable[[str, str, str], str] | None = No
     now, since = state(found)
     lines = [f"# Subnet {found.netuid}{name}: {days} days", ""]
     lines += [f"**{now}**, at block {found.block:,}, {watch.when(found.moment)}. {since}".rstrip(), ""]
+    if found.paid is not None:
+        lines += [f"Of all its rewards now: {words(found.paid)}.", ""]
     if found.short:
         lines += [
             f"The chain keeps this note only since {watch.when(found.moments[0])[:10]}: these are {days} days.",
@@ -365,6 +395,7 @@ def to_markdown(found: Timeline, how: Callable[[str, str, str], str] | None = No
         lines += ["No step of a fifth of the rewards or more that lasted.", ""]
     for number, one in enumerate(found.steps, 1):
         lines += [*_step(number, one, found, how or _command), ""]
+    lines += _splits(found)
     return "\n".join([*lines, *_notes(found), ""])
 
 
@@ -372,8 +403,19 @@ def state(found: Timeline) -> tuple[str, str]:
     """What is held back at the last block that was read; and since when, and how many steps there are."""
     shares, moments = found.shares, found.moments
     now, at, days = shares[-1], len(shares) - 1, len(shares) // DAY
+    steps_ = ""
+    if found.steps:
+        count = "was one step" if len(found.steps) == 1 else f"were {len(found.steps)} steps"
+        steps_ = f"In {days} days there {count} of a fifth of the rewards or more."
+    if found.paid is None:
+        return "The subnet pays no rewards now", steps_
     if now is None:
         return "The chain has no note of it yet", ""
+    if found.paid.miners < 0.005:
+        if found.paid.validators > found.split.validators + 0.004:
+            return "Now the miners get nothing: no miner has a part, and the validators get theirs", steps_
+        if now < 0.005:
+            return "Now the miners get nothing: their part of all is 0 %", steps_
     while at and (one := shares[at - 1]) is not None and abs(one - now) < _NEAR:
         at -= 1
     step = next(
@@ -391,14 +433,14 @@ def state(found: Timeline) -> tuple[str, str]:
     elif step:
         since = f"So it is since {watch.when(found.steps[step - 1].moment)[:10]}, step {step}."
     elif at >= len(shares) - DAY:
-        since = f"That is new: on {watch.when(moments[at - 1])} it was {watch.part(shares[at - 1])}."
+        since = f"That is new: on {watch.when(moments[at - 1])} it was {part(shares[at - 1])}."
     else:
         since = f"So it is since {watch.when(moments[at])[:10]}."
-    if found.steps:
-        count = "was one step" if len(found.steps) == 1 else f"were {len(found.steps)} steps"
-        since += f" In {days} days there {count} of a fifth of the rewards or more."
-    return "Now nothing is held back (burned)" if now < 0.005 else (
-        f"Now {watch.part(now)} of the miners' rewards are held back (burned)"), since  # fmt: skip
+    since = f"{since} {steps_}".rstrip()
+    if now < 0.005:
+        return "Now nothing is held back", since
+    kinds = [kind for kind in ("burned", "recycled") if getattr(found.paid, kind) > 0]
+    return f"Now {part(now)} {whose(found.split)} are held back ({' and '.join(kinds)})", since
 
 
 def ends(one: Step) -> tuple[float, float]:
@@ -407,17 +449,23 @@ def ends(one: Step) -> tuple[float, float]:
     return (one.days_before, one.days_after) if small else (one.before, one.after)
 
 
+def direction(one: Step) -> str:
+    """Not what is held back decides that: an owner can burn what was his own."""
+    old, new = one.miners
+    if abs(new - old) < 0.005:
+        return "as much of all as before"
+    return "less" if new < old else "more"
+
+
 def around(one: Step) -> list[str]:
     """What the two values of its title do not tell."""
-    said = []
+    said = [f"At this block {watch.changed(one.split)}"] if one.split else []
     if not one.lasts:
         said.append("It is less than three days old: it may not last.")
-    before, after = watch.part(one.days_before), watch.part(one.days_after)
+    before, after = part(one.days_before), part(one.days_after)
     if ends(one) != (one.before, one.after):
         here = "between these two" if one.block is None else "at this block"
-        said.append(
-            f"It moved in several parts: {here} from {watch.part(one.before)} to {watch.part(one.after)}."
-        )
+        said.append(f"It moved in several parts: {here} from {part(one.before)} to {part(one.after)}.")
     elif abs(one.days_before - one.before) >= _LITTLE:
         said.append(f"The middle of the three days before it is {before}, and of the readings since {after}.")
     elif abs(one.days_after - one.after) >= _LITTLE:
@@ -478,7 +526,7 @@ def _picture(found: Timeline) -> list[str]:
     lines += [f"{'steps' if not at else '':<11}{row}" for at, row in enumerate(rows)]
     first, last = (time.strftime("%Y-%m-%d", time.gmtime(one)) for one in (found.moments[0], found.moment))
     lines += [f"           {first}{last:>{max(0, size - 10)}}", "```", ""]
-    said = f"One character is {each}. Held back: up to █ for all of the miners' rewards, ▒ where it moved by a fifth or more"
+    said = f"One character is {each}. Held back: up to █ where no miner gets any of what neither validators nor owner get, ▒ where it moved by a fifth or more"
     said += f" within {'that day' if wide == DAY else 'these days'}"
     said += ", ? where the chain has no note of it." if None in found.shares else "."
     if found.code == READ:
@@ -509,8 +557,7 @@ def _bar(shares: tuple[float | None, ...]) -> str:
 
 def _step(number: int, one: Step, found: Timeline, how: Callable[[str, str, str], str]) -> list[str]:
     (before, after), where = ends(one), _where(found)
-    lines = [f"## {number}. From {watch.part(before)} to {watch.part(after)}: the miners get "
-             f"{'less' if after > before else 'more'}", ""]  # fmt: skip
+    lines = [f"## {number}. From {part(before)} to {part(after)}: the miners get {direction(one)}", ""]
     place = f"At block {one.block:,}, {watch.when(one.moment)}." if one.block is not None else (
         f"Between {watch.when(one.earliest)} and {watch.when(one.moment)}.")  # fmt: skip
     lines += [" ".join([place, *around(one)]), ""]
@@ -531,6 +578,32 @@ def _step(number: int, one: Step, found: Timeline, how: Callable[[str, str, str]
     if one.week and one.old and found.repository:
         lines += ["", f"What that week changed: {how(found.repository, one.old, one.new)}"]
     return lines
+
+
+def _splits(found: Timeline) -> list[str]:
+    """What the owner set for all rewards, where that changed."""
+    if not found.splits:
+        return []
+    names = [one.name for one in fields(Shares) if any(getattr(a, one.name) or getattr(b, one.name)
+             for a, b in ((change.before, change.after) for change in found.splits))]  # fmt: skip
+    heads = [NAMES.get(name, name).capitalize() for name in names]
+    lines = ["## The owner's split of all rewards", "", f"| After | Until | {' | '.join(heads)} |",
+             "|---|---|" + "---|" * len(names)]  # fmt: skip
+    for one in found.splits:
+        pairs = [(part(getattr(one.before, name)), part(getattr(one.after, name))) for name in names]
+        moved_ = " | ".join(old if old == new else f"{old} → {new}" for old, new in pairs)
+        lines.append(f"| {watch.when(one.earliest)} | {watch.when(one.moment)} | {moved_} |")
+    since = (
+        f" The chain has such a split only since {watch.when(found.split_since)[:10]}."
+        if found.split_since
+        else ""
+    )
+    return [
+        *lines,
+        "",
+        f"It was read every twelve hours, and changed somewhere between the two times. {CALL}{since}",
+        "",
+    ]
 
 
 def _command(repository: str, old: str, new: str) -> str:

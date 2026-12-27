@@ -11,6 +11,11 @@ rewards or powers. As a gate in front of an updater its exit code lets harmless 
 
 **Which subnets hold back their miners' rewards?** `subnet-auditor watch` shows all that do now, and what changed in the
 last weeks. `subnet-auditor timeline N` shows every step of one subnet, with the exact block and the commits before it.
+Both ways are read: by the weights, and by the owner's split of all rewards, which the chain has since October 2026.
+Where an owner gives the miners less without burning it, that is told too. A daily check compares what the tool says is
+burned and recycled with what the chain has booked (`tools/check_ledger.py`).
+
+**The launch board** shows that split too, and says where it leaves the miners nothing, whatever the weights are.
 
 **A public bulletin**, made anew several times a day, with a feed to subscribe to and a page for each subnet that changed.
 Three subnets connected with the contest that this tool takes part in are left out, and the page says so.

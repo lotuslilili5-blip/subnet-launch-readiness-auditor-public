@@ -29,6 +29,7 @@ from auditor.model import AuditError  # noqa: E402
 from auditor.update import leaflet, show, timeline, versions, watch  # noqa: E402
 from auditor.update.memory import Memory  # noqa: E402
 from auditor.update.receipt import HISTORY  # noqa: E402
+from auditor.update.rewards import CALL, part, words  # noqa: E402
 
 SCHEMA = "slra-bulletin/1"
 BROUGHT = Path(__file__).with_name("past.json.gz")
@@ -67,13 +68,23 @@ def gather(ask, only: list[int], memory: Memory | None = None, workers: int = 4)
                 "low": one.low,
                 "high": one.high,
                 "change": watch.change(one),
-                "turned": one.turned and vars(one.turned),
+                "turned": one.turned and asdict(one.turned),
+                "recut": one.recut
+                and asdict(one.recut),  # its owner's split of all rewards a week ago and now
+                "cut": _cut(one),
+                "paid": one.paid and asdict(one.paid),  # what becomes of all its rewards; null: it pays none
+                "words": words(one.paid),
                 "shares": [None if share is None else round(share, 3) for share in one.shares],
                 "code": read.get(where[one.netuid] or ""),
             }
             for one in shown
         ],
     }
+
+
+def _cut(one: watch.Subnet) -> str:
+    said = watch.recut(one)
+    return f"{said[0].upper()}{said[1:]} {CALL}" if said else ""
 
 
 def address(written: str) -> str | None:
@@ -127,7 +138,7 @@ def _page(found: timeline.Timeline) -> dict:
     # the last one of the moments, what is for folders, and what is for those who use this page's own copy
     del told["moment"], told["branch"], told["origin"]
     told["now"], told["since"] = timeline.state(found)
-    told["about"] = timeline.about_code(found)
+    told["about"], told["words"] = timeline.about_code(found), words(found.paid)
     for one, step in zip(told["steps"], found.steps):
         one["from"], one["to"] = timeline.ends(step)
         one["around"], one["listed"] = timeline.around(step), timeline.listed(step)
@@ -146,7 +157,8 @@ def write(found: dict, out: Path, months: dict[int, dict] | None = None) -> None
 
 
 def feed(found: dict) -> str:
-    """One entry for each change that lasts. The same change keeps its id from one bulletin to the next."""
+    """One entry for each change of the last week, in what is held back or in the owner's split of all rewards. The same
+    change keeps its id from one bulletin to the next."""
     top = ElementTree.Element("feed", xmlns="http://www.w3.org/2005/Atom")
 
     def add(parent: ElementTree.Element, tag: str, text: str = "", **marks: str) -> ElementTree.Element:
@@ -160,17 +172,26 @@ def feed(found: dict) -> str:
     add(top, "link", rel="self", href=f"{PAGE}bulletin.xml")
     add(top, "link", href=f"{PAGE}bulletin.html")
     add(add(top, "author"), "name", "Subnet Launch Readiness Auditor")
-    turned = [one for one in found["subnets"] if one["turned"]]
-    for one in sorted(turned, key=lambda one: -one["turned"]["moment"]):
-        turn, page = one["turned"], f"{PAGE}bulletin.html?subnets={one['netuid']}"
-        was = watch.part(one["low"]) if one["change"] < 0 else watch.part(one["high"])
+    entries = []  # when, what it is known by, its title, and what comes first in its text
+    for one in found["subnets"]:
+        turn, cut, name = one["turned"], one["recut"], f"Subnet {one['netuid']}, {one['name']}"
+        if turn:
+            was, since = part(one["low"] if one["change"] < 0 else one["high"]), watch.when(turn["moment"])
+            entries.append((turn["moment"], one, f"block-{turn['block']}", f"{name}: {part(one['day'])} held back, before {was}",
+                            f"Since block {turn['block']:,}, {since}. "))  # fmt: skip
+        if cut and not (turn and turn["split"] and cut["earliest"] <= turn["moment"] <= cut["moment"]):
+            old, new = (part(cut[one]["miners"]) for one in ("before", "after"))
+            miners = "" if old == new else f", miners from {old} to {new}"
+            title = f"{name}: its owner changed the split of all rewards{miners}"
+            entries.append((cut["moment"], one, f"split-{cut['earliest']}", title, ""))
+    for moment, one, known, title, first in sorted(entries, key=lambda one: -one[0]):
         entry = add(top, "entry")
-        add(entry, "title", f"Subnet {one['netuid']}, {one['name']}: {watch.part(one['day'])} of the miners' rewards "
-                            f"held back, before {was}")  # fmt: skip
-        add(entry, "id", f"{PAGE}bulletin.html#subnet-{one['netuid']}-block-{turn['block']}")
-        add(entry, "updated", _stamp(turn["moment"]))
-        add(entry, "link", href=page)
-        add(entry, "summary", f"Since block {turn['block']:,}, {watch.when(turn['moment'])}. {watch.NOTE}")
+        add(entry, "title", title)
+        add(entry, "id", f"{PAGE}bulletin.html#subnet-{one['netuid']}-{known}")
+        add(entry, "updated", _stamp(moment))
+        add(entry, "link", href=f"{PAGE}bulletin.html?subnets={one['netuid']}")
+        said = f"{first}Of all its rewards now: {one['words']}. {one['cut']}".rstrip()
+        add(entry, "summary", f"{said} {watch.NOTE}")
     ElementTree.indent(top)
     return ElementTree.tostring(top, encoding="unicode", xml_declaration=True) + "\n"
 

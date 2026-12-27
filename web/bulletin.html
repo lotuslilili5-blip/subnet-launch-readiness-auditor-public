@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
 <title>Which subnets hold back their miners' rewards</title>
-<meta name="description" content="Every Bittensor subnet: the part of the miners' rewards that the chain withholds, since which block, and what the public code says about it.">
+<meta name="description" content="Every Bittensor subnet: the part of the miners' rewards that is burned or recycled, since which block, and what the public code says about it.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html">
 <meta property="og:title" content="Which subnets hold back their miners' rewards">
-<meta property="og:description" content="The part of the miners' rewards that the chain withholds, since which block, and what the public code says about it.">
+<meta property="og:description" content="The part of the miners' rewards that is burned or recycled, since which block, and what the public code says about it.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="alternate" href="bulletin.xml" type="application/atom+xml" title="Changes that last">
 <link rel="preload" href="recursive.woff2" as="font" type="font/woff2" crossorigin>
@@ -46,14 +46,21 @@
   <section id="about">
     <h2>What you see, and what you do not</h2>
     <p>
-      A subnet can send miners' rewards to neurons of its own owner; miners call that burning. No miner gets that part: the
-      chain destroys or recycles it, and notes how much it was. The dark part of each strip is that note: for all subnets
-      every twelve hours of four weeks, and on the page of one subnet of ninety days.
+      Miners call it burning: rewards that no miner gets, and no validator and no owner either. There are two ways. The
+      owner can have a part of all rewards burned or recycled before anybody gets one. And the miners' part can go to
+      neurons of the owner; there the chain burns or recycles it. The dark part of each strip counts both, as a share of
+      what neither the validators nor the owner get: for all subnets every twelve hours of four weeks, and on the page of
+      one subnet of ninety days. What is burned is gone; what is recycled can be paid out again later.
+    </p>
+    <p>
+      Until 27 December 2026 this page read only the second way, and for about ten subnets it said wrongly that nothing was
+      held back. Since then a check compares it every day with
+      <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/main/docs/updates.md#checked-against-the-chains-own-books">what the chain has booked as burned and recycled</a>.
     </p>
     <p>
       The chain does not say why. It can be the design, a pause, a new competition or a mistake. "More than before" means:
-      the part held back on the last day is higher, by a tenth of all rewards or more, than at any time in the two weeks
-      that ended a week ago. How large the rewards themselves are is another matter, and not shown here.
+      the part held back on the last day is higher, by ten points or more, than at any time in the two weeks that ended a
+      week ago. How much the rewards are worth is another matter, and not shown here.
     </p>
     <p>
       The code is the main branch of the repository that the subnet's owner wrote on the chain, compared with the version

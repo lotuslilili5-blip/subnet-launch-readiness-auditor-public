@@ -17,6 +17,7 @@ from auditor.chain import (
     AT_ONCE,
     NETWORKS,
     ChainError,
+    Split,
     Subnet,
     endpoint,
     node,
@@ -65,6 +66,17 @@ class ReadTests(unittest.TestCase):
         self.assertEqual((found.version_key, found.commit_reveal, found.tempo), (0, True, 360))
         self.assertEqual((found.rate_limit, found.places, found.mechanisms), (100, 256, 1))
         self.assertEqual((found.name, found.repository, found.announced), ("", "", ()))
+
+    def test_who_gets_the_rewards(self) -> None:
+        burning = Split(0.9446, 0.0, 0.0, 0.0554, 0.0)
+        found = read_subnet(Chain(7, split=burning, withheld=0.25, recycles=True), 7)
+        self.assertEqual((found.split, found.withheld, found.recycles), (burning, 0.25, True))
+        self.assertEqual(found.to_dict()["split"]["burned"], 0.9446)
+        self.assertEqual(Subnet.from_dict(json.loads(json.dumps(found.to_dict()))), found)
+        self.assertIsNone(read_subnet(Chain(7, split=None), 7).split)  # a chain that does not have it yet
+        for name, value in (("SubnetEmissionWeights", b"\x10" + bytes(32)), ("MinerBurned", bytes(8))):
+            with self.assertRaisesRegex(ChainError, f"{name} has another shape"):
+                read_subnet(Chain(7, raw={storage_key(name, 7): value}), 7)
 
     def test_a_subnet_that_is_not_there(self) -> None:
         self.assertFalse(read_subnet(Chain(7), 8).exists)

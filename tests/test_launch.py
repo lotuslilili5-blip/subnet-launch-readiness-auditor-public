@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from auditor.__main__ import main
-from auditor.chain import ChainError
+from auditor.chain import STANDARD, ChainError, Split
 from auditor.launch import (
     GO,
     GO_LOOK,
@@ -128,8 +128,39 @@ class OtherPointTests(BoardCase):
 
     def test_before_the_start(self) -> None:
         self.assertEqual(self.point(self.board(started_at=None), "started").state, LOOK)
-        self.assertEqual(self.point(self.board(emission=0), "started").state, LOOK)
+        one = self.point(self.board(emission=0), "started")
+        self.assertEqual(one.state, LOOK)
+        # as the chain's own source has it: "alpha_out, owner cut, ... are intentionally left unchanged"
+        self.assertIn("no TAO and no alpha go into the subnet's pool", one.detail)
+        self.assertIn("are still paid", one.detail)
         self.assertEqual(self.point(self.board(), "started").state, OK)
+
+    def test_a_split_that_leaves_the_miners_nothing(self) -> None:
+        """Weights go in, the board said GO, and every miner got nothing: the owner had all of it burned."""
+        one = self.point(self.board(split=Split(0.9446, 0.0, 0.0, 0.0554, 0.0)), "rewards")
+        self.assertEqual(
+            (one.state, one.title), (LOOK, "The subnet's split of all rewards gives the miners nothing")
+        )
+        self.assertIn("Of all rewards: miners 0 %, validators 6 %, burned 94 %. ", one.detail)
+        self.assertIn("whatever weights the validators set", one.detail)
+        self.assertIn("btcli subnets emission", one.next)
+        board = self.board(split=Split(0.0, 0.21, 0.33, 0.28, 0.1))
+        one = self.point(board, "rewards")
+        self.assertEqual(
+            (one.state, one.title), (LOOK, "21 % of all rewards are recycled before anybody gets a part")
+        )
+        self.assertIn("| Split of all rewards | miners 10 %, validators 28 %, owner 33 %, recycled 21 %, credits with other "
+                      "subnets 8 % |", to_markdown(board))  # fmt: skip
+
+    def test_the_usual_split(self) -> None:
+        for split in (STANDARD, Split(0.0, 0.0, 0.0, 0.5, 0.5), None):
+            board = self.board(split=split, withheld=0.75, recycles=True)
+            self.assertEqual([one for one in board.points if one.id == "rewards"], [], split)
+            text = to_markdown(board)
+            self.assertIn("| Of the miners' part, held back at the last payout | 75 %, recycled |", text)
+            self.assertEqual("| Split of all rewards |" in text, split is not None)
+        text = to_markdown(self.board(withheld=0.0001))
+        self.assertIn("| Of the miners' part, held back at the last payout | 0 % |", text)
 
     def test_registration(self) -> None:
         self.assertEqual(self.point(self.board(registration=0), "registration").state, LOOK)

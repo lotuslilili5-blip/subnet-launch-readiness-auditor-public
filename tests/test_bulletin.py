@@ -15,17 +15,19 @@ sys.path.insert(0, str(ROOT / "web"))
 
 import bulletin  # noqa: E402
 
-from auditor.chain import ChainError  # noqa: E402
+from auditor.chain import STANDARD, ChainError, Split  # noqa: E402
 from auditor.model import AuditError  # noqa: E402
 from auditor.update import watch  # noqa: E402
 from auditor.update.memory import Memory  # noqa: E402
+from auditor.update.rewards import Shares  # noqa: E402
 from tests.test_update import Versions  # noqa: E402
 from tests.test_watch import DAY, HEAD, Node  # noqa: E402
 
 
 def subnet(netuid: int, now: float, name: str = "A", repository: str = "https://github.com/a/b", turned=None):
     before = turned.before if turned else now
-    return watch.Subnet(netuid, name, repository, now, now, before, before, turned, (None, before, now))
+    paid = Shares(round(0.41 * (1 - now), 4), 0.41, 0.18, round(0.41 * now, 4), 0.0, 0.0)
+    return watch.Subnet(netuid, name, repository, now, now, before, before, turned, (None, before, now), paid)
 
 
 class BulletinTests(Versions):
@@ -89,8 +91,10 @@ class BulletinTests(Versions):
         self.assertEqual((later[1]["steps"][0]["block"], later[1]["code"]), (HEAD - 30 * DAY, "unread"))
         self.assertEqual((two["name"], two["shares"][0], len(two["moments"])), ("Two (b)", 0.7, 180))
         self.assertEqual(set(two), {"schema", "netuid", "name", "repository", "block", "moments", "shares", "steps",
-                                    "code", "commits", "short", "now", "since", "about"})  # fmt: skip
-        self.assertEqual(two["now"], "Now nothing is held back (burned)")
+                                    "code", "commits", "short", "now", "since", "about", "split", "splits",
+                                    "split_since", "paid", "words"})  # fmt: skip
+        self.assertEqual(two["words"], "miners 41 %, validators 41 %, owner 18 %")
+        self.assertEqual(two["now"], "Now nothing is held back")
         self.assertRegex(
             two["since"], r"^So it is since 2026-09-12, step 1\. In 90 days there was one step of "
         )
@@ -99,7 +103,57 @@ class BulletinTests(Versions):
         self.assertEqual((two["steps"][0]["from"], two["steps"][0]["to"]), (0.7004, 0.0))
         self.assertIn("does not reach back", two["steps"][0]["listed"])
         self.assertEqual(two["commits"], [])  # those of today are younger than this chain
-        self.assertLess(len(json.dumps(found)), 12_000)
+        self.assertLess(len(json.dumps(found)), 13_500)
+
+    def test_what_the_owner_burns_at_once(self):
+        """The page said "nothing held back" of a subnet that burned 94 % of all its rewards."""
+        burning = Split(0.9446, 0.0, 0.0, 0.0554, 0.0)
+        chain = Node(
+            {
+                22: (
+                    5,
+                    "Burns",
+                    lambda block: 0.0,
+                    lambda block: burning if block >= HEAD - 3 * DAY else STANDARD,
+                ),
+                23: (5, "Silent", lambda block: 0.0),
+            }
+        )
+        chain.silent = (23,)
+        found = bulletin.gather(chain, [], workers=0)
+        one, silent = found["subnets"]
+        self.assertEqual((one["now"], one["change"], one["turned"]["block"]), (1.0, 1, HEAD - 3 * DAY))
+        self.assertEqual((one["paid"]["burned"], one["paid"]["miners"]), (0.9446, 0.0))
+        self.assertEqual(one["words"], "miners 0 %, validators 6 %, burned 94 %")
+        self.assertEqual((silent["now"], silent["paid"], silent["words"]), (0.0, None, "none are paid now"))
+        json.dumps(found)
+        text = bulletin.feed(found)
+        self.assertIn("Subnet 22, Burns: 100 % held back, before 0 %", text)
+        self.assertIn("its owner's split of all rewards changed: miners from 41 % to 0 %", text)
+        self.assertIn("a call on the chain", text)
+        months = bulletin.timelines(chain, [22], Memory(), workers=1)[22]
+        self.assertEqual([one["after"]["burned"] for one in months["splits"]], [0.9446])
+        self.assertEqual(months["steps"][0]["miners"], (0.41, 0.0))
+
+    def test_the_owner_takes_from_the_miners_and_burns_nothing(self):
+        """The page called that "about as much as before", since nothing of it was held back."""
+        less, turn = Split(0.0, 0.0, 0.3, 0.5, 0.2), HEAD - 3 * DAY - 5
+        divided = lambda block: less if block >= turn else STANDARD  # noqa: E731
+        chain = Node({31: (5, "Cut", lambda block: 0.0, divided), 50: (5, "Same", lambda block: 0.0)})
+        found = bulletin.gather(chain, [], workers=0)
+        cut, same = found["subnets"]
+        self.assertEqual((cut["change"], cut["turned"], same["recut"], same["cut"]), (0, None, None, ""))
+        self.assertEqual((cut["recut"]["before"]["miners"], cut["recut"]["after"]["miners"]), (0.41, 0.2))
+        self.assertRegex(cut["cut"], r"^In the last week its owner changed the split of all rewards, last between .*: "
+                         r"miners from 41 % to 20 %, .* That is a call on the chain, and not a change of the code\.$")  # fmt: skip
+        feed = ElementTree.fromstring(bulletin.feed(found))
+        entry = "{http://www.w3.org/2005/Atom}entry"
+        told = [[part.text for part in one][:2] for one in feed.findall(entry)]
+        self.assertEqual(told, [["Subnet 31, Cut: its owner changed the split of all rewards, miners from 41 % to 20 %",
+                                 f"{bulletin.PAGE}bulletin.html#subnet-31-split-{cut['recut']['earliest']}"]])  # fmt: skip
+        both = Node({31: (5, "Cut", lambda block: 0.0 if block < turn else 1.0, divided)})
+        feed = ElementTree.fromstring(bulletin.feed(bulletin.gather(both, [], workers=0)))
+        self.assertEqual(len(feed.findall(entry)), 1)  # one step, one entry
 
     def test_the_whole_bulletin(self):
         turn = watch.Turn(100, 1_790_000_000, 0.0, 1.0)
@@ -128,7 +182,7 @@ class BulletinTests(Versions):
         self.assertEqual(len(entries), 1)
         self.assertEqual(
             entries[0].find(f"{atom}title").text,
-            "Subnet 1, One & (two): 100 % of the miners' rewards held back, before 0 %",
+            "Subnet 1, One & (two): 100 % held back, before 0 %",
         )
         self.assertIn("subnet-1-block-100", entries[0].find(f"{atom}id").text)
 
@@ -139,20 +193,24 @@ class BulletinTests(Versions):
             brought = bulletin.remembered(place)
             self.assertGreater(len(brought.blocks), 360)
             self.assertGreater(len(brought.turns), 370)
+            burning = [one for one in brought.blocks.values() if (one[2] or {}).get("22", [0])[0] == 0.9446]
+            self.assertGreater(len(burning), 5)  # the split of all rewards is in it
             at, of = next(iter(brought.blocks)), next(iter(brought.turns))
-            brought.blocks = {"0x1": [5, {"1": 0.5}], at: [6, {"1": 0.25}]}
-            brought.turns = {of: [7, 8, 0.0, 1.0]}
+            brought.blocks = {"0x1": [5, {"1": 0.5}, None], at: [6, {"1": 0.25}, {}]}
+            brought.turns = {of: [7, 8, 0.0, 1.0, None]}
             brought.keep()
             again = bulletin.remembered(place)
-        self.assertEqual((again.blocks["0x1"], again.blocks[at]), ([5, {"1": 0.5}], [6, {"1": 0.25}]))
-        self.assertEqual(again.turns[of], [7, 8, 0.0, 1.0])  # what the page read itself is newer
+        self.assertEqual(
+            (again.blocks["0x1"], again.blocks[at]), ([5, {"1": 0.5}, None], [6, {"1": 0.25}, {}])
+        )
+        self.assertEqual(again.turns[of], [7, 8, 0.0, 1.0, None])  # what the page read itself is newer
         self.assertGreater(len(again.turns), 370)
 
     def test_a_node_that_gives_out_no_more_does_not_cost_the_bulletin(self):
         seen = watch.Watch(200, 1_790_100_000, 1800, (subnet(1, 1.0, "One"),))
 
         def half(ask, past, memory, *_):
-            memory.turns["1 0x1 0x2"] = [5, 6, 0.0, 1.0]
+            memory.turns["1 0x1 0x2"] = [5, 6, 0.0, 1.0, None]
             raise ChainError("the node gave no answer that can be read: rate limit exceeded")
 
         with (
@@ -165,7 +223,7 @@ class BulletinTests(Versions):
             self.assertEqual(bulletin.main([folder]), 0)
             self.assertTrue(Path(folder, "bulletin.json").exists())
             self.assertEqual(list(Path(folder, "timeline").iterdir()), [])
-            self.assertEqual(Memory(Path(folder, "past.json")).turns["1 0x1 0x2"], [5, 6, 0.0, 1.0])
+            self.assertEqual(Memory(Path(folder, "past.json")).turns["1 0x1 0x2"], [5, 6, 0.0, 1.0, None])
         self.assertIn("no timelines this time: the node gave no answer", said.getvalue())
 
 

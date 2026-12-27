@@ -53,9 +53,9 @@ INSTRUCTIONS = (
     "11.3. To rewrite it for 11's own API, `list_migration_tasks` gives the work in steps. `verify_migration` checks "
     "the result. `audit_launch_readiness` is about documentation, structure, tests and security, and `check_launch` "
     "holds a subnet's code against the live settings of its number on the chain. For whoever runs a miner or a "
-    "validator, `explain_update` tells what a new version of a repository changes, and `check_miner_rewards` which "
-    "part of the miners' rewards a subnet holds back; `show_subnet_timeline` puts months of that beside the commits of "
-    "its repository. Everything is read and "
+    "validator, `explain_update` tells what a new version of a repository changes, and `check_miner_rewards` who gets "
+    "a subnet's rewards and which part is burned or recycled; `show_subnet_timeline` puts months of that beside the "
+    "commits of its repository. Everything is read and "
     "nothing of the repository is run, so run its tests afterwards. Only `apply_migration` writes, and only where git "
     "can undo it."
 )
@@ -674,8 +674,8 @@ TOOLS = {
         Tool(
             "check_miner_rewards",
             "Miners' rewards that are held back",
-            "Which part of the miners' rewards goes to the subnet's own owner and so to no miner, whether that "
-            "changed in the last week, and since which block. Read from the chain.",
+            "Which part of the miners' rewards a subnet burns or recycles, by its weights or by its owner's split; what "
+            "miners, validators and the owner get of all; and the block of a change in the last week.",
             _takes(
                 (),
                 netuids={
@@ -690,9 +690,9 @@ TOOLS = {
         Tool(
             "show_subnet_timeline",
             "One subnet over months",
-            "When a subnet began or stopped to hold back its miners' rewards, with the block of each step, and what was "
-            "committed to its public main branch in the week before it. Read from the chain and from GitHub; takes up to "
-            "a minute.",
+            "When a subnet began or stopped to hold back its miners' rewards, the block of each step, changes of its "
+            "owner's split, and what was committed to its public main branch in the week before a step. Read from the "
+            "chain and from GitHub; takes up to a minute.",
             _takes(
                 ("netuid",),
                 netuid={

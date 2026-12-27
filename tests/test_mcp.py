@@ -545,7 +545,8 @@ class ToolTests(unittest.TestCase):
 
             burn = timeline.Commit("c" * 40, 50, "Burn", (), True)
             step = timeline.Step(
-                9, 100, 100, 0.0, 0.9, 0.0, 0.9, 0, True, 1, 0, (burn,), None, "a" * 40, "c" * 40
+                *(9, 100, 100, 0.0, 0.9, 0.0, 0.9, 0, True, (0.41, 0.04), None, 1, 0, (burn,), None),
+                *("a" * 40, "c" * 40),
             )
             told = timeline.read(chain, 3, 14, str(self.root))
             told = replace(told, steps=(step,), repository="https://github.com/a/b")

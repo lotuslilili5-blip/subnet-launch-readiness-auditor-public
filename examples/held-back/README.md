@@ -3,7 +3,8 @@
 How often does a subnet begin to hold back its miners' rewards, and could the public code have told? [`study.py`](study.py)
 counts it over 90 days for every subnet of the main network, in totals:
 
-1. From the chain: every twelve hours, which part of the miners' rewards each subnet held back (`MinerBurned`).
+1. From the chain: every twelve hours, which part of the miners' rewards each subnet held back, by its weights
+   (`MinerBurned`) and by its owner's split of all rewards (`SubnetEmissionWeights`).
 2. A step counts when the middle of three days and the middle of the next three differ by a fifth of the rewards or more.
 3. For each step up: did the main branch of the repository that the subnet names on the chain have a commit in the week
    before? Only the history is fetched, without a single file. The block of a step is not looked up here, so a commit up

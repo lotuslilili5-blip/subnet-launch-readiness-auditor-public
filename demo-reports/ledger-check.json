@@ -1,0 +1,16 @@
+{
+  "schema": "slra-ledger-check/2",
+  "network": "finney",
+  "from_block": 9814517,
+  "to_block": 9815957,
+  "subnets": 135,
+  "same": 135,
+  "points": 1,
+  "closer": 12,
+  "left_out": {
+    "paid less often": 3,
+    "pays nobody": 5,
+    "another split than before": 1,
+    "too young": 1
+  }
+}

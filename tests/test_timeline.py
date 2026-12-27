@@ -9,10 +9,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auditor.__main__ import main
+from auditor.chain import STANDARD, Split
 from auditor.invocation import quoted
 from auditor.model import AuditError
 from auditor.update import timeline
 from auditor.update.memory import Memory, usual_place
+from auditor.update.rewards import Shares
 from tests.test_update import Versions, git
 from tests.test_watch import FETCHED, DAY, HEAD, START, Node
 
@@ -312,6 +314,78 @@ class TimelineTests(Versions):
         self.assertIn("The chain keeps this note only since ", text)
         self.assertNotIn("registered", text)
 
+    def test_a_step_that_the_owner_made_with_a_call_on_the_chain(self):
+        """The split of all rewards changes at any block, and no commit has to do with it."""
+        burning, less = Split(0.9446, 0.0, 0.0, 0.0554, 0.0), Split(0.0, 0.0, 0.2, 0.6, 0.2)
+        self.node.subnets[7] = (5, "Seven", lambda block: 0.3 if block < UP + 300 else 0.0,
+                                lambda block: burning if UP <= block < DOWN else STANDARD if block < UP else less)  # fmt: skip
+        self.grown()
+        found = self.read()
+        up, down = found.steps
+        self.assertEqual((up.block, up.before, up.after), (UP, 0.3, 1.0))
+        self.assertEqual(
+            up.split, (Shares(0.41, 0.41, 0.18, 0.0, 0.0, 0.0), Shares(0.0, 0.0554, 0.0, 0.9446, 0.0, 0.0))
+        )
+        self.assertEqual((up.miners, down.miners), ((0.287, 0.0), (0.0, 0.2)))  # of all rewards
+        self.assertEqual(found.paid, Shares(0.2, 0.6, 0.2, 0.0, 0.0, 0.0))
+        self.assertEqual([one.after.miners for one in found.splits], [0.0, 0.2])
+        text = timeline.to_markdown(found)
+        self.assertIn("## 1. From 30 % to 100 %: the miners get less", text)
+        self.assertIn("At this block its owner's split of all rewards changed: miners from 41 % to 0 %, validators from 41 % "
+                      "to 6 %, owner from 18 % to 0 %, burned from 0 % to 94 %. That is a call on the chain, and not a "
+                      "change of the code.", text)  # fmt: skip
+        self.assertIn("Of all its rewards now: miners 20 %, validators 60 %, owner 20 %.", text)
+        self.assertIn("## The owner's split of all rewards", text)
+        self.assertRegex(
+            text,
+            r"\n\| \d{4}-\d\d-\d\d \d\d:\d\d UTC \| \d{4}-\d\d-\d\d \d\d:\d\d UTC \| 41 % → 0 % \| 41 % → 6 % \|",
+        )
+        self.assertRegex(text, "The chain has such a split only since 20..-..-..")
+
+    def test_more_is_held_back_and_the_miners_get_no_less(self):
+        """The owner burns his own part: that is not "the miners get less"."""
+        self.node.subnets[7] = (5, "Seven", lambda block: 0.0,
+                                lambda block: Split(0.18, 0.0, 0.0, 0.41, 0.41) if block >= UP else STANDARD)  # fmt: skip
+        found = self.read()
+        self.assertEqual(
+            [(one.before, one.after, one.miners) for one in found.steps], [(0.0, 0.3051, (0.41, 0.41))]
+        )
+        self.assertIn(
+            "## 1. From 0 % to 31 %: the miners get as much of all as before", timeline.to_markdown(found)
+        )
+
+    def test_the_drawing_is_not_of_the_miners_part_alone(self):
+        text = timeline.to_markdown(self.read())
+        self.assertIn(
+            "Held back: up to █ where no miner gets any of what neither validators nor owner get", text
+        )
+
+    def test_what_is_said_of_now(self):
+        def now(noted, divided=STANDARD, **more):
+            self.node.subnets[7] = (5, "Seven", lambda block: noted, lambda block: divided)
+            self.node.recycling, self.node.idle, self.node.silent = (
+                more.get(one, ()) for one in ("recycling", "idle", "silent")
+            )
+            return timeline.state(self.read())[0]
+
+        self.assertEqual(now(0.5), "Now 50 % of the miners' rewards are held back (burned)")
+        self.assertEqual(now(0.5, recycling=(7,)), "Now 50 % of the miners' rewards are held back (recycled)")
+        self.assertEqual(now(0.5, Split(0.0, 0.3, 0.0, 0.4, 0.3)), "Now 75 % of the rewards that neither validators nor "
+                         "owner get are held back (burned and recycled)")  # fmt: skip
+        self.assertEqual(now(0.0), "Now nothing is held back")
+        self.assertEqual(
+            now(0.0, Split(0.0, 0.0, 0.5, 0.5, 0.0)), "Now the miners get nothing: their part of all is 0 %"
+        )
+        self.assertEqual(
+            now(0.0, idle=(7,)),
+            "Now the miners get nothing: no miner has a part, and the validators get theirs",
+        )
+        self.assertEqual(
+            now(0.0, Split(0.45, 0.0, 0.0, 0.12, 0.43), idle=(7,)),
+            "Now the miners get nothing: no miner has a part, and the validators get theirs",
+        )
+        self.assertEqual(now(0.0, silent=(7,)), "The subnet pays no rewards now")
+
     def test_the_page(self):
         self.grown()
         text = timeline.to_markdown(self.read())
@@ -481,7 +555,7 @@ class TimelineTests(Versions):
 
         self.assertRegex(
             state(self.node.subnets[7][2]),
-            r"^Now nothing is held back \(burned\) So it is since 2026-08-22, step 2\. In 90 days there were 2 steps ",
+            r"^Now nothing is held back So it is since 2026-08-22, step 2\. In 90 days there were 2 steps ",
         )
         self.assertRegex(state(lambda block: 0.35 if block > HEAD - 400 else 0.0),
                          r"^Now 35 % of the miners' rewards are held back \(burned\) That is new: on 2026-09-21 \d\d:\d\d UTC it was 0 %\.$")  # fmt: skip

@@ -90,26 +90,55 @@ of code does. Holding has a price: a validator that stays behind can lose weight
 
 ## What the chain says of every subnet
 
-A subnet can send miners' rewards to neurons of its own owner. The chain destroys or recycles that part, so no miner
-gets it, and notes how large it was. Many subnets do so by design. For a miner it decides what the work is worth, and it
-can change within an hour, with or without a commit.
+There are two ways in which miners' rewards reach no miner, and both are read:
+
+- **By the weights.** A subnet can send them to neurons of its own owner. The chain burns what arrives there, or recycles
+  it where the subnet is set to that, and notes how large the part was.
+- **By the split.** Since 19 October 2026 the owner can set how all rewards of the subnet are divided, and have a part
+  burned or recycled before anybody gets one. That is a call on the chain, and no repository shows it.
+
+"Held back" is what both take, as a part of all that neither the validators nor the owner get. Beside it stands what
+becomes of all rewards, because a subnet can also give its validators or its owner more. Many subnets do these things by
+design. For a miner they decide what the work is worth, and they can change within an hour, with or without a commit.
+What is burned is gone; what is recycled can be paid out again later.
 
 ```bash
 subnet-auditor watch                          # where it changed in the last week, and since which block
-subnet-auditor watch --netuid 50 --netuid 11  # yours; exit code 1 if it changed there
+subnet-auditor watch --netuid 50 --netuid 11  # yours; exit code 1 if what is held back or the split changed there
 ```
 
 It looks at every twelfth hour of the last four weeks.
-"Changed" means that the middle of the last day is outside of everything seen in the two weeks that ended a week ago, by a
-tenth of all rewards or more. The step is then located to the block.
+"Changed" means that the middle of the last day is outside of everything seen in the two weeks that ended a week ago, by
+ten points of a hundred or more. The step is then located to the block.
 
-[A study of 90 days](../demo-reports/held-back.md) counted 96 steps up by a fifth of the rewards or more. Of the 44 subnets
-with such a step whose public history could be read, **17 had one without a commit on the main branch in the week before**:
-whoever follows only the code misses it.
+An owner can also give the miners less and burn nothing, by giving the validators or himself more. Nothing is held back
+then, so every other split of all rewards in the last week is told as well, with each part before and after.
+
+[A study of 90 days](../demo-reports/held-back.md) counted 104 steps up by a fifth of the rewards or more. Of the 49 subnets
+with such a step whose public history could be read, **19 had one without a commit on the main branch in the week before**:
+whoever follows only the code misses it. 9 of the steps came with another split, one that burns or recycles more.
 
 The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows both for more than 140 subnets, made anew up to eight times a day: the rewards held back over
 four weeks, and what the public code changed. It comes with a
 [feed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.xml), and `?subnets=11,50` shows only yours.
+
+### Checked against the chain's own books
+
+The chain also books how much of each subnet's own coin was burned so far, and how much recycled.
+[`tools/check_ledger.py`](../tools/check_ledger.py) compares both with what this tool says, over 1,440 blocks: four
+payouts. [On 27 December 2026](../demo-reports/ledger-check.json) they were the same on 135 of 135 subnets, to 1 % of all rewards.
+Two things in the books are no rewards that are held back, and are taken apart:
+
+- The chain recycles a small tax on each subnet's trading pool, with every block, and notes how much.
+- Anybody can burn coins of his own by a call, to pay for a service for example. Where that made a difference, the blocks
+  of a payout were read alone. This tool does not count it either: a miner can be paid first and burn it then.
+
+Left out are subnets that pay nobody or less often, are too young, or got another split in these hours; the report counts
+them.
+
+**A correction.** Until that day only the first way was read, and for about ten subnets the bulletin said that nothing was
+held back, although their owner's split burned or recycled a part. A reader found it. With the old reading, the comparison
+fails on more than twenty subnets; it runs [every day](../.github/workflows/early-warning.yml), so that one more way to burn or recycle rewards would be seen.
 
 ## One subnet over months
 
@@ -146,6 +175,8 @@ speak of burning, scores, weights or pay, and says how many it left out.
 - **It asks for every twelfth hour.** What came and went in between is not seen, and of two steps in the same direction
   within three days only the larger one gets a number.
 - The chain keeps this note since June 2026; a longer time than that is cut, and the page says so.
+
+Below the steps it lists every change of the owner's split of all rewards, also those that moved less than a fifth.
 
 On the bulletin, [the page of one subnet](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html?subnets=50) draws the same.
 

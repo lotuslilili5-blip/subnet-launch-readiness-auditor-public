@@ -91,6 +91,12 @@ class DocsTests(unittest.TestCase):
                 self.assertRegex(_flat(text), rf"{most['missed']} of (the )?{sum(most.values())}\b")
                 wrong = exam["third"]
                 self.assertIn(f"{wrong['leaflets with a wrong statement']} of {wrong['updates']} leaflets", _flat(text))
+        books = json.loads(_text(ROOT / "demo-reports" / "ledger-check.json"))
+        for name in ("README.md", "docs/updates.md"):
+            text = _flat(_text(ROOT / name))
+            self.assertIn(f"on {books['same']} of {books['subnets']} subnets", text)
+            self.assertIn(f"to {books['points']} % of all rewards", text)
+            self.assertRegex(text, rf"\b{study['steps']['up_by_split']} (of the )?steps came with")
         text = _text(ROOT / "demo-reports" / "held-back.md")
         self.assertIn(f"**{silent['subnets']} of {silent['of_subnets']}**", text)
 

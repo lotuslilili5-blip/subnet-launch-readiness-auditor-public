@@ -2,6 +2,7 @@
 # newest builds of the chain for the development, the test and the main network? A change of the chain
 # usually reaches them in this order, so it can turn up here before it is live. An early warning, not
 # a guarantee: a change can also go through all three within hours.
+# And does the tool still read every way in which the chain burns rewards? The chain's own books say it.
 name: early-warning
 
 on:
@@ -9,6 +10,7 @@ on:
     paths:
       - ".github/workflows/early-warning.yml"
       - "tools/newest_sdk.py"
+      - "tools/check_ledger.py"
   schedule:
     - cron: "37 3 * * *"
   workflow_dispatch:
@@ -27,6 +29,18 @@ jobs:
           python-version: "3.12"
       - name: Is there a bittensor that the adapter has not been tried with?
         run: python3 tools/newest_sdk.py
+
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Here too: what fails once can be a server on the way.
+      - name: Is what the tool says is burned what the chain has booked as burned?
+        run: python3 tools/check_ledger.py || { sleep 90; python3 tools/check_ledger.py; }
 
   chain:
     runs-on: ubuntu-latest
@@ -66,7 +80,7 @@ jobs:
           done
 
   tell:
-    needs: [sdk, chain]
+    needs: [sdk, ledger, chain]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -75,7 +89,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TITLE: "Early warning: the adapter and a newer bittensor or chain"
+      TITLE: "Early warning: a newer bittensor or chain is different"
       TEXT: "The daily check found something: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (its summary lists what is different)."
     steps:
       - name: Open an issue, or add to the one that is open

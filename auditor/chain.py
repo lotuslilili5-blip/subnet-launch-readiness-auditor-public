@@ -18,6 +18,7 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from auditor.model import AuditError
@@ -80,8 +81,28 @@ _ITEMS = {
     "registration": Item("NetworkRegistrationAllowed", 1, 1),
     "price": Item("Burn", 8, 100_000_000),
     "mechanisms": Item("MechanismCountCurrent", 1, 1, "twox64"),
+    "recycles": Item("RecycleOrBurn", 1, 0),
 }
-_FLAGS = ("exists", "trading", "emission", "commit_reveal", "registration")
+_FLAGS = ("exists", "trading", "emission", "commit_reveal", "registration", "recycles")
+_ALL = (1 << 64) - 1
+
+
+class Split(NamedTuple):
+    """The parts of all that a subnet pays, as its owner set them; in the order of the chain."""
+
+    burned: float
+    recycled: float
+    owner: float
+    validators: float
+    miners: float
+
+    @property
+    def others(self) -> float:
+        """What is missing to one: it becomes the owner's credit for services of other subnets (their gamma)."""
+        return max(0.0, round(1 - sum(self), 4))
+
+
+STANDARD = Split(0.0, 0.0, 0.18, 0.41, 0.41)
 
 
 @dataclass(frozen=True)
@@ -113,13 +134,19 @@ class Subnet:
     name: str
     repository: str  # as the owner wrote it on the chain
     announced: tuple[tuple[int, int], ...]  # (version, nodes) that serve an address, the most frequent first
+    recycles: bool = False  # what goes to neurons of the owner is recycled, and not burned
+    withheld: float = 0.0  # the part of the miners' part that went there at the last payout
+    split: Split | None = None  # of all rewards; None: this chain does not have it
 
     def to_dict(self) -> dict:
-        return asdict(self) | {"announced": [{"version": v, "nodes": n} for v, n in self.announced]}
+        announced = [{"version": v, "nodes": n} for v, n in self.announced]
+        return asdict(self) | {"announced": announced, "split": self.split and self.split._asdict()}
 
     @classmethod
     def from_dict(cls, told: dict) -> Subnet:
-        return cls(**told | {"announced": tuple((one["version"], one["nodes"]) for one in told["announced"])})
+        announced = tuple((one["version"], one["nodes"]) for one in told["announced"])
+        split = told.get("split") and Split(**told["split"])
+        return cls(**told | {"announced": announced, "split": split})
 
 
 # --------------------------------------------------------------------------
@@ -348,7 +375,8 @@ def read_subnet(ask: Ask, netuid: int, network: str = "finney") -> Subnet:
         runtime = int(ask("state_getRuntimeVersion", [at])["specVersion"])
         keys = {field: storage_key(item.name, netuid, item.hasher) for field, item in _ITEMS.items()}
         identity = storage_key("SubnetIdentitiesV3", netuid, "blake2")
-        found = _values(ask, [*keys.values(), identity], at)
+        noted, whole = storage_key("MinerBurned", netuid), storage_key("SubnetEmissionWeights", netuid)
+        found = _values(ask, [*keys.values(), identity, noted, whole], at)
         values = {field: _number(item, found[keys[field]], runtime) for field, item in _ITEMS.items()}
         name, repository = _identity(found[identity])
         served = storage_key("Axons", netuid)
@@ -369,6 +397,8 @@ def read_subnet(ask: Ask, netuid: int, network: str = "finney") -> Subnet:
         name=name,
         repository=repository,
         announced=tuple(sorted(versions.items(), key=lambda one: (-one[1], one[0]))),
+        withheld=withheld(found[noted], runtime) or 0.0,
+        split=split(found[whole], runtime),
     )
 
 
@@ -385,11 +415,32 @@ def _values(ask: Ask, keys: list[str], at: str) -> dict[str, bytes | None]:
 # --------------------------------------------------------------------------
 
 
-def _other_shape(name: str, runtime: int) -> ChainError:
+def _other_shape(name: str, runtime: int | None) -> ChainError:
+    here = "" if runtime is None else f" (runtime {runtime})"
     return ChainError(
-        f"{name} has another shape on this chain (runtime {runtime}) than this version of the tool knows "
+        f"{name} has another shape on this chain{here} than this version of the tool knows "
         f"(runtime {KNOWN_RUNTIME}): nothing about the subnet was checked"
     )
+
+
+def split(data: bytes | None, runtime: int | None = None) -> Split | None:
+    """SubnetEmissionWeights: five numbers in parts of 2^64 - 1. None: the chain does not have it, or not yet."""
+    if data is None:
+        return None
+    if len(data) == 41 and data[0] == 5 << 2:
+        parts = struct.unpack("<5Q", data[1:])
+        if sum(parts) <= _ALL:
+            return Split(*(round(part / _ALL, 4) for part in parts))
+    raise _other_shape("SubnetEmissionWeights", runtime)
+
+
+def withheld(data: bytes | None, runtime: int | None = None) -> float | None:
+    """MinerBurned, a number with 32 bits behind the point: a part of the miners' part, and not of all."""
+    if data is None:
+        return None
+    if len(data) != 16:
+        raise _other_shape("MinerBurned", runtime)
+    return min(1.0, round(int.from_bytes(data, "little") / 2**32, 4))
 
 
 def _number(item: Item, value: bytes | None, runtime: int) -> int | None:
@@ -455,7 +506,6 @@ def storage_key(name: str, netuid: int, hasher: str = "identity") -> str:
 
 _P1, _P2, _P3 = 0x9E3779B185EBCA87, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9
 _P4, _P5 = 0x85EBCA77C2B2AE63, 0x27D4EB2F165667C5
-_ALL = (1 << 64) - 1
 
 
 def twox(data: bytes, words: int) -> bytes:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 from auditor.chain import node
@@ -51,7 +52,7 @@ def main(argv: list[str]) -> int:
     paid = None if given.netuid is None else receipt.read(node(given.network), given.netuid, moment)
     if given.json:
         text = show.to_json(found)
-        print(text if paid is None else json.dumps({**json.loads(text), "receipt": vars(paid)}, indent=2))
+        print(text if paid is None else json.dumps({**json.loads(text), "receipt": asdict(paid)}, indent=2))
     else:
         print(
             show.to_markdown(found, given.all) + ("" if paid is None else "\n" + receipt.to_markdown(paid)),

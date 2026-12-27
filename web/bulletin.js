@@ -22,15 +22,28 @@ function formatted(text) {
 const range = (one) => (percent(one.low) === percent(one.high) ? percent(one.low) : `between ${percent(one.low)} and ${percent(one.high)}`);
 
 function pay(one) {
-  const held = (share) => (share < 0.005 ? "Nothing held back" : `${percent(share)} held back`);
+  return [make("p", {}, ...held(one)), make("p", { class: "quiet" }, one.paid ? `Of all its rewards now: ${one.words}.` : "It pays no rewards now."), cut(one)];
+}
+
+/** What its owner did to the split of all rewards in the last week: the miners can get less without anything held back. */
+const cut = (one) => (one.cut ? make("p", {}, one.cut) : null);
+const WEEK = 15; // samples
+
+const FREE = 0.005; // less than that is shown as 0 %
+
+function held(one) {
+  const held = (share) => (share < FREE ? "Nothing held back" : `${percent(share)} held back`);
   const blink = Math.abs(one.now - one.day) >= 0.1; // the last block says something else than most of the last day
   if (one.turned) {
     const since = ` since ${on(minute, one.turned.moment)} UTC, block ${one.turned.block.toLocaleString("en")}. Before: ${range(one)}.`;
-    if (!blink) return make("p", {}, make("strong", {}, held(one.now)), since);
-    return make("p", {}, make("strong", {}, `${held(one.now)} at the last block read.`), ` ${held(one.day)} for most of the last day, and mostly so${since}`);
+    if (!blink) return [make("strong", {}, held(one.now)), since];
+    return [make("strong", {}, `${held(one.now)} at the last block read.`), ` ${held(one.day)} for most of the last day, and mostly so${since}`];
   }
-  const before = one.low === null ? " The subnet is too young to compare." : one.high - one.low < 0.1 ? ` So it was in the weeks before${blink ? `: ${range(one)}` : ""}.` : ` In the weeks before: ${range(one)}.`;
-  return make("p", {}, make("strong", {}, `${held(one.now)}${blink ? " at the last block read" : ""}.`), blink ? ` ${held(one.day)} for most of the last day.` : "", before);
+  const week = one.shares.slice(-WEEK, blink ? -1 : undefined).filter((share) => share !== null);
+  const [low, high] = [Math.min(...week), Math.max(...week)];
+  const swing = high - low < 0.1 ? "" : `; in the last week it was ${range({ low, high })}`;
+  const before = one.low === null ? " The subnet is too young to compare." : one.high - one.low < 0.1 ? ` So it was in the weeks before${blink ? `: ${range(one)}` : ""}${swing}.` : ` In the weeks before: ${range(one)}${swing}.`;
+  return [make("strong", {}, `${held(one.now)}${blink ? " at the last block read" : ""}.`), blink ? ` ${held(one.day)} for most of the last day.` : "", before];
 }
 
 function strip(one, all) {
@@ -207,7 +220,29 @@ function history(found) {
     if (asked) asked.open = true;
   });
   return [drawing, make("p", { class: "quiet" }, found.about),
-    all ? list : make("p", { class: "steps" }, "No step of a fifth of the rewards or more that lasted.")];
+    all ? list : make("p", { class: "steps" }, "No step of a fifth of the rewards or more that lasted."), splits(found)];
+}
+
+const NAMES = { miners: "Miners", validators: "Validators", owner: "Owner", burned: "Burned", recycled: "Recycled", others: "Credits with other subnets" };
+
+/** What the owner set for all rewards, where that changed: a call on the chain, which no commit shows. */
+function splits(found) {
+  if (!found.splits.length) return null;
+  const names = Object.keys(NAMES).filter((name) => found.splits.some(({ before, after }) => before[name] || after[name]));
+  const cell = (before, after) => (percent(before) === percent(after) ? percent(after) : `${percent(before)} to ${percent(after)}`);
+  const rows = found.splits.toReversed().map((one) => make("tr", {}, make("th", { scope: "row" }, `${on(minute, one.earliest)} to ${on(minute, one.moment)}`),
+    ...names.map((name) => make("td", {}, cell(one.before[name], one.after[name])))));
+  const since = found.split_since ? ` The chain has such a split only since ${on(day, found.split_since)}.` : "";
+  return make("details", { class: "splits" }, make("summary", {}, `The owner changed the split of all rewards ${found.splits.length === 1 ? "once" : `${found.splits.length} times`}`),
+    make("p", {}, `Somewhere between the two times: it was read every twelve hours. That is a call on the chain, and not a change of the code.${since}`),
+    make("div", { class: "wide", tabindex: "0", role: "group", "aria-label": "The owner's split of all rewards" }, make("table", {},
+      make("thead", {}, make("tr", {}, make("th", { scope: "col" }, "UTC"), ...names.map((name) => make("th", { scope: "col" }, NAMES[name])))), make("tbody", {}, ...rows))));
+}
+
+/** What the figure alone would hide. */
+function besides(one) {
+  if (!one.paid) return ", pays no rewards";
+  return one.now < FREE && one.paid.miners < FREE ? ", and the miners get nothing" : "";
 }
 
 function code(one, all, open) {
@@ -233,7 +268,7 @@ function subnet(one, all, found = undefined) {
   const inside = what.tagName === "DETAILS";
   return make("article", { class: "subnet", id: `subnet-${one.netuid}` },
     make("h3", {}, make("span", { class: "number" }, String(one.netuid)), make("span", { class: "title" }, found === undefined ? make("a", { href: `?subnets=${one.netuid}` }, one.name || "Without a name") : one.name || "Without a name")),
-    make("div", { class: "told" }, found ? make("p", {}, make("strong", {}, `${found.now}.`), ` ${found.since}`) : pay(one), inside ? null : what),
+    make("div", { class: "told" }, ...(found ? [make("p", {}, make("strong", {}, `${found.now}.`), ` ${found.since}`), found.paid ? make("p", {}, `Of all its rewards now: ${found.words}.`) : null, cut(one)] : pay(one)), inside ? null : what),
     ...(found ? history(found) : [strip(one, all)]),
     inside ? what : null);
 }
@@ -246,17 +281,20 @@ function board(all) {
   const by = (size) => (a, b) => size(b) - size(a) || a.netuid - b.netuid;
   const less = all.subnets.filter((one) => one.change > 0).sort(by((one) => one.day - one.high));
   const more = all.subnets.filter((one) => one.change < 0).sort(by((one) => one.low - one.day));
-  const same = all.subnets.filter((one) => !one.change);
+  const recut = all.subnets.filter((one) => !one.change && one.recut).sort(by((one) => one.recut.before.miners - one.recut.after.miners));
+  const same = all.subnets.filter((one) => !one.change && !one.recut);
   const touched = same.filter((one) => one.code?.weighty).sort(by((one) => one.code.weighty));
   const rest = same.filter((one) => !one.code?.weighty);
   const silent = less.filter((one) => one.code && one.code.commits === 0).length;
   const summary = `${count(less.length, "subnet")} ${less.length === 1 ? "holds" : "hold"} back more than before, ${more.length} less.`
+    + (recut.length ? ` On ${recut.length} more, the owner changed the split of all rewards in the last week.` : "")
     + (silent ? ` In the ${silent === 1 ? "repository" : "repositories"} of ${silent} of the ${less.length}, nothing was committed in the last ${all.days} days.` : "");
-  const list = make("ul", { class: "rest" }, ...rest.map((one) => make("li", {}, make("a", { href: `?subnets=${one.netuid}` }, `${one.netuid} ${one.name || "without a name"}`), ` ${percent(one.now)}`)));
+  const list = make("ul", { class: "rest" }, ...rest.map((one) => make("li", {}, make("a", { href: `?subnets=${one.netuid}` }, `${one.netuid} ${one.name || "without a name"}`), ` ${percent(one.now)}${besides(one)}`)));
   return [summary, [
     section("More held back than before", "The dark part is what no miner gets.", less, all),
     section("Less held back than before", "The dark part is what no miner gets.", more, all),
-    section("Code that may touch rewards or powers changed", "The part held back stayed as it was.", touched, all),
+    section("Another split of all rewards", "Its owner divides them in another way than a week ago. What is held back is within the range of the weeks before.", recut, all),
+    section("Code that may touch rewards or powers changed", "What is held back is within the range of the weeks before.", touched, all),
     rest.length ? make("section", {}, make("h2", {}, "The others"), make("p", {}, "With the part held back now."), list) : null,
   ]];
 }
@@ -270,13 +308,21 @@ async function of(netuid) {
   }
 }
 
+function alone(one) {
+  if (one.change) return `Subnet ${one.netuid} changed how much it holds back.`;
+  if (one.recut) return `The owner of subnet ${one.netuid} changed the split of all rewards in the last week.`;
+  if (one.low === null) return `Subnet ${one.netuid} is too young to compare.`;
+  return `What subnet ${one.netuid} holds back is within the range of the weeks before.`;
+}
+
 async function mine(all, numbers) {
   const found = all.subnets.filter((one) => numbers.includes(one.netuid));
   const missing = numbers.filter((number) => !found.some((one) => one.netuid === number));
   const changed = found.filter((one) => one.change).length;
+  const recut = found.filter((one) => one.recut).length;
   const summary = (found.length === 1
-    ? `Subnet ${found[0].netuid} ${changed ? "changed how much it holds back" : "holds back about as much as before"}.`
-    : `Of these ${found.length} subnets, ${changed || "none"} changed how much is held back.`)
+    ? alone(found[0])
+    : `Of these ${found.length} subnets, ${changed || "none"} changed how much is held back.${recut ? ` On ${recut}, the owner changed the split of all rewards in the last week.` : ""}`)
     + (missing.length ? ` Not in the bulletin: ${missing.join(", ")}.` : "");
   return [summary, [make("section", {}, ...(await Promise.all(found.map(async (one) => subnet(one, all, await of(one.netuid))))), make("p", {}, make("a", { href: "bulletin.html" }, "Show all subnets")))]];
 }

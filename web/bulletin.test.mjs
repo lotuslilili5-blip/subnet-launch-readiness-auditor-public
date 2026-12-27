@@ -12,8 +12,10 @@ const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
 const HOSTILE = '<img src=x onerror="document.title=1">';
 const subnet = (netuid, now, old, change, code, name = `Subnet ${netuid}`, day = now) => ({
   netuid, name, repository: code && "https://github.com/a/b", now, day, low: old, high: old, change, code,
+  recut: null, cut: "",
   turned: change ? { block: 9000 + netuid, moment: 1_790_000_000, before: old, after: day } : null,
   shares: [null, ...Array(100).fill(old), ...Array(11).fill(day), now],
+  paid: { miners: 0.41 * (1 - now), validators: 0.41, owner: 0.18, burned: 0.41 * now, recycled: 0, others: 0 }, words: `miners ${Math.round(41 * (1 - now))} %, and so on`,
 });
 const changed = {
   commits: 2, files: 3, weighty: 1, compare: "https://github.com/a/b/compare/1...2", said: [`Faster ${HOSTILE}`],
@@ -41,6 +43,11 @@ const MONTHS = {
     step(178, 0.9, 0.1, { lasts: false, commits: null, around: ["It is less than three days old: it may not last."], listed: "The public history begins 5 hours after it.", next: commit(moments[178], "Begin") }),
   ],
   commits: [[moments[99] + HOUR, 0, "Tidy"], [moments[100] - 7 * HOUR, 1, `Burn ${HOSTILE}`], [moments[102], 0, "Tell why"]],
+  paid: { miners: 0.37 }, words: "miners 37 %, validators 41 %, owner 18 %, burned 4 %", split_since: moments[40],
+  splits: [
+    { earliest: moments[50], moment: moments[51], before: { miners: 0.41, validators: 0.41, owner: 0.18, burned: 0, recycled: 0, others: 0 }, after: { miners: 0, validators: 0.0554, owner: 0, burned: 0.9446, recycled: 0, others: 0 } },
+    { earliest: moments[60], moment: moments[61], before: { miners: 0, validators: 0.0554, owner: 0, burned: 0.9446, recycled: 0, others: 0 }, after: { miners: 0.41, validators: 0.41, owner: 0.18, burned: 0, recycled: 0, others: 0 } },
+  ],
 };
 let browser, server, home, page, data;
 
@@ -48,7 +55,7 @@ before(async () => {
   server = createServer((request, response) => {
     const name = new URL(request.url, "http://localhost").pathname.slice(1);
     try {
-      const months = { "timeline/2.json": MONTHS, "timeline/4.json": { ...MONTHS, netuid: 4, code: "unread", steps: [], commits: [], about: "Its repository could not be read." } }[name];
+      const months = { "timeline/2.json": MONTHS, "timeline/4.json": { ...MONTHS, netuid: 4, code: "unread", steps: [], splits: [], paid: null, commits: [], about: "Its repository could not be read." } }[name];
       const body = name === "bulletin.json" ? data : months ? JSON.stringify(months) : readFileSync(join(import.meta.dirname, name));
       if (!body) throw new Error("not there");
       response.writeHead(200, { "content-type": TYPES[extname(name)] ?? "application/octet-stream" }).end(body);
@@ -78,7 +85,7 @@ test("the largest changes stand first, and each subnet stands once", async () =>
   assert.match(await text("#summary"), /^2 subnets hold back more than before, 1 less\. In the repository of 1 of the 2, nothing was committed in the last 9 days\. Read at block 9,808,531/);
   assert.deepEqual(await page.locator("#board h2").allInnerTexts(), ["More held back than before", "Less held back than before", "Code that may touch rewards or powers changed", "The others"]);
   assert.deepEqual(await page.locator(".subnet .number").allInnerTexts(), ["3", "2", "1", "4"]);
-  assert.match(await text("#subnet-3 .told"), /^100 % held back since .* UTC, block 9,003\. Before: 0 %\. No commit in its repository in 9 days\.$/);
+  assert.match(await text("#subnet-3 .told"), /^100 % held back since .* UTC, block 9,003\. Before: 0 %\. Of all its rewards now: miners 0 %, and so on\. No commit in its repository in 9 days\.$/);
   assert.match(await text("#subnet-1 .told"), /^Nothing held back since .* The chain names no repository/);
   assert.match(await text(".rest"), /^5 Subnet 5 100 % 6 without a name 0 %$/);
   assert.match(await text("#left-out"), /3 subnets/);
@@ -88,8 +95,51 @@ test("now is the last block, and not most of a day", async () => {
   data = JSON.stringify({ ...BULLETIN, subnets: [subnet(1, 0.35, 0.55, -1, null, "Again", 0), subnet(2, 0.5, 0.2, 0, changed, "Up", 0.2)] });
   await page.goto(home);
   await page.waitForSelector(".subnet");
-  assert.match(await text("#subnet-1 .told"), /^35 % held back at the last block read\. Nothing held back for most of the last day, and mostly so since .* UTC, block 9,001\. Before: 55 %\./);
-  assert.match(await text("#subnet-2 .told"), /^50 % held back at the last block read\. 20 % held back for most of the last day\. So it was in the weeks before: 20 %\.$/);
+  assert.match(await text("#subnet-1 .told"), /^35 % held back at the last block read\. Nothing held back for most of the last day, and mostly so since .* UTC, block 9,001\. Before: 55 %\. Of all its rewards now: miners 27 %, and so on\./);
+  assert.match(await text("#subnet-2 .told"), /^50 % held back at the last block read\. 20 % held back for most of the last day\. So it was in the weeks before: 20 %\. Of all its rewards now: /);
+});
+
+test("a zero does not hide that the miners get nothing", async () => {
+  const nothing = { paid: { miners: 0, validators: 0.82, owner: 0.18, burned: 0, recycled: 0, others: 0 }, words: "miners 0 %, validators 82 %, owner 18 %" };
+  data = JSON.stringify({ ...BULLETIN, subnets: [{ ...subnet(7, 0, 0, 0, null), ...nothing }, { ...subnet(8, 0, 0, 0, null), paid: null, words: "none are paid now" }] });
+  await page.goto(home);
+  await page.waitForSelector(".rest");
+  assert.match(await text(".rest"), /^7 Subnet 7 0 %, and the miners get nothing 8 Subnet 8 0 %, pays no rewards$/);
+  await page.goto(`${home}?subnets=7,8`);
+  await page.waitForSelector(".subnet");
+  assert.match(await text("#subnet-7 .told"), /Of all its rewards now: miners 0 %, validators 82 %, owner 18 %\./);
+  assert.match(await text("#subnet-8 .told"), /It pays no rewards now\./);
+});
+
+test("an owner who takes from the miners and burns nothing is no small thing", async () => {
+  const cut = "In the last week its owner changed the split of all rewards, last between A and B: miners from 41 % to 20 %, owner from 18 % to 39 %.";
+  const recut = { earliest: 1_790_000_000, moment: 1_790_043_200, before: { miners: 0.41 }, after: { miners: 0.2 } };
+  data = JSON.stringify({ ...BULLETIN, subnets: [{ ...subnet(31, 0, 0, 0, changed), cut, recut }, { ...subnet(9, 1, 0, 1, null), cut, recut }, subnet(4, 0.5, 0.5, 0, null)] });
+  await page.goto(home);
+  await page.waitForSelector(".subnet");
+  assert.deepEqual(await page.locator("#board h2").allInnerTexts(), ["More held back than before", "Another split of all rewards", "The others"]);
+  assert.match(await text("#summary"), /^1 subnet holds back more than before, 0 less\. On 1 more, the owner changed the split of all rewards in the last week\./);
+  assert.match(await text("#subnet-31 .told"), /^Nothing held back\. .* Of all its rewards now: .*\. In the last week its owner changed .* miners from 41 % to 20 %/);
+  assert.match(await text("#subnet-9 .told"), /In the last week its owner changed/);
+  await page.goto(`${home}?subnets=31`);
+  await page.waitForSelector(".subnet");
+  assert.match(await text("#summary"), /^The owner of subnet 31 changed the split of all rewards in the last week\. Read at/);
+  await page.goto(`${home}?subnets=31,4`);
+  await page.waitForSelector(".subnet");
+  assert.match(await text("#summary"), /^Of these 2 subnets, none changed how much is held back\. On 1, the owner changed the split of all rewards in the last week\. Read at/);
+});
+
+test("a week that went to and fro is not called the same as before", async () => {
+  const wild = subnet(120, 0.7, 0, 0, null);
+  wild.high = 1;
+  wild.shares = [...Array(99).fill(0), 1, ...Array(6).fill(0), ...Array(6).fill(1), 0.7];
+  const back = subnet(8, 0, 0, 0, changed);
+  back.shares = [...Array(103).fill(0), 1, 1, ...Array(8).fill(0)];
+  data = JSON.stringify({ ...BULLETIN, subnets: [wild, back] });
+  await page.goto(home);
+  await page.waitForSelector(".subnet");
+  assert.match(await text("#board > section:first-child > p"), /^What is held back is within the range of the weeks before\.$/);
+  assert.match(await text("#subnet-8 .told"), /^Nothing held back\. So it was in the weeks before; in the last week it was between 0 % and 100 %\./);
 });
 
 test("what others wrote stays text", async () => {
@@ -111,7 +161,7 @@ test("the address keeps the subnets that were asked for", async () => {
   assert.match(await text("#summary"), /^Of these 2 subnets, 1 changed how much is held back\. Not in the bulletin: 77\./);
   assert.ok(await page.locator("#subnet-4 details").evaluate((one) => one.open));
   assert.equal(await page.inputValue("#numbers"), "4, 3, 77");
-  for (const [number, words] of [[3, /^Subnet 3 changed how much it holds back\. Read at/], [4, /^Subnet 4 holds back about as much as before\. Read at/]]) {
+  for (const [number, words] of [[3, /^Subnet 3 changed how much it holds back\. Read at/], [4, /^What subnet 4 holds back is within the range of the weeks before\. Read at/]]) {
     await page.goto(`${home}?subnets=${number}`);
     await page.waitForSelector(".subnet");
     assert.match(await text("#summary"), words);
@@ -129,7 +179,7 @@ test("one subnet over months: each step beside what the code did", async () => {
   const drawing = await page.locator("#subnet-2 .lanes svg path").evaluateAll((all) => all.map((one) => one.getAttribute("d")));
   assert.match(drawing[1], /M98\d\S* 0H1000\S*V10H98/); // what is held back now has its own place at the end
   assert.match(told[0], /^From 0 % to 90 % held back at block 8,000,100, .* UTC$/); // the older ones are one line
-  assert.match(await text("#subnet-2 .told"), /^Now 10 % of the miners' rewards are held back \(burned\)\. So it is since 2026-09-24, step 4\./);
+  assert.match(await text("#subnet-2 .told"), /^Now 10 % of the miners' rewards are held back \(burned\)\. So it is since 2026-09-24, step 4\. Of all its rewards now: miners 37 %, validators 41 %, owner 18 %, burned 4 %\./);
   await page.locator("#subnet-2 .flags a").first().click();
   assert.match(page.url(), /#subnet-2-step-1$/);
   told = await read();
@@ -141,6 +191,8 @@ test("one subnet over months: each step beside what the code did", async () => {
   assert.equal(await page.locator("#board img").count(), 0);
   assert.equal(await steps.nth(3).locator("a", { hasText: "All changes of that week" }).getAttribute("href"), `https://github.com/a/b/compare/${"1".repeat(40)}...${"2".repeat(40)}`);
   assert.match(await text("#subnet-2 .months + p"), /commits on 2 of the 90 days/);
+  await page.locator("#subnet-2 .splits summary").click();
+  assert.match(await text("#subnet-2 .splits"), /^The owner changed the split of all rewards 2 times Somewhere .* a call on the chain, .* only since \d+ \w+\. UTC Miners Validators Owner Burned .* 41 % to 0 % 41 % to 6 % 18 % to 0 % 0 % to 94 %$/);
   assert.equal(await page.locator("#subnet-2 .months svg").count(), 2);
   assert.equal(await page.locator("#subnet-2 figure:not(.months)").count(), 0);
 });
@@ -186,6 +238,7 @@ test("it fits a phone", async () => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`${home}?subnets=2,3`);
   await page.waitForSelector("#subnet-2 .months");
+  await page.locator("#subnet-2 .splits summary").click();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
   const boxes = await page.locator("#subnet-2 .flags a").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
   assert.equal(boxes.length, 4);

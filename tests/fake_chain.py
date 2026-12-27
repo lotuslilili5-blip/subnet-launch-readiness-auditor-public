@@ -5,10 +5,11 @@ from __future__ import annotations
 import contextlib
 import http.server
 import json
+import struct
 import threading
 from collections.abc import Iterator
 
-from auditor.chain import _ITEMS, read_subnet, storage_key
+from auditor.chain import _ITEMS, STANDARD, read_subnet, storage_key
 
 BLOCK = 9_805_951
 HASH = "0x" + "ab" * 32
@@ -21,6 +22,13 @@ def text(value: str) -> bytes:
     return (bytes([size]) if len(data) < 64 else (size | 1).to_bytes(2, "little")) + data
 
 
+def five(*parts: float) -> bytes:
+    """SubnetEmissionWeights: burned, recycled, the owner's, the validators', the miners' part of all."""
+    return bytes([20]) + struct.pack(
+        "<5Q", *(round(part * 10_000) * ((2**64 - 1) // 10_000) for part in parts)
+    )
+
+
 def axon(version: int) -> bytes:
     return bytes(8) + version.to_bytes(4, "little") + bytes(22)
 
@@ -29,7 +37,18 @@ class Chain:
     """``ask`` for one subnet with these settings; ``asked`` holds what was asked."""
 
     def __init__(
-        self, netuid=7, *, name="Reverse", repository="", nodes=(), runtime=602, raw=None, **settings
+        self,
+        netuid=7,
+        *,
+        name="Reverse",
+        repository="",
+        nodes=(),
+        runtime=602,
+        raw=None,
+        split=STANDARD,
+        withheld=0.0,
+        recycles=False,
+        **settings,
     ):
         self.runtime, self.asked = runtime, []
         self.stored: dict[str, bytes] = {}
@@ -39,6 +58,11 @@ class Chain:
                 self.stored[storage_key(item.name, netuid, item.hasher)] = number.to_bytes(
                     item.size, "little"
                 )
+        for item, value in (("SubnetEmissionWeights", split and five(*split)),
+                            ("MinerBurned", round(withheld * 2**32).to_bytes(16, "little")),
+                            ("RecycleOrBurn", bytes([recycles]))):  # fmt: skip
+            if value is not None:
+                self.stored[storage_key(item, netuid)] = value
         if name or repository:
             key = storage_key("SubnetIdentitiesV3", netuid, "blake2")
             self.stored[key] = text(name) + text(repository) + text("")

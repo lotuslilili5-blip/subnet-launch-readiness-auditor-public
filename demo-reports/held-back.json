@@ -1,31 +1,36 @@
 {
-  "schema": "slra-held-back/1",
-  "block": 9812111,
+  "schema": "slra-held-back/2",
+  "block": 9815954,
   "date": "2026-12-27",
   "days": 90,
   "now": {
     "subnets": 144,
-    "nothing": 90,
-    "half": 46,
-    "all": 27
+    "silent": 5,
+    "nothing": 75,
+    "half": 56,
+    "no_miner": 34,
+    "by_split": 13
   },
   "steps": {
-    "up": 96,
-    "up_subnets": 59,
+    "up": 104,
+    "up_subnets": 65,
     "down": 100,
-    "down_subnets": 64
+    "down_subnets": 64,
+    "up_by_split": 9,
+    "up_by_split_subnets": 8,
+    "up_same_for_miners": 1
   },
   "week_before": {
-    "no public repository": 11,
-    "some commit": 49,
-    "the repository is younger": 11,
-    "no commit": 25
+    "no public repository": 12,
+    "some commit": 53,
+    "the repository is younger": 12,
+    "no commit": 27
   },
   "without_a_commit": {
-    "steps": 25,
-    "of": 74,
-    "subnets": 17,
-    "of_subnets": 44,
+    "steps": 27,
+    "of": 80,
+    "subnets": 19,
+    "of_subnets": 49,
     "most": 7
   }
 }

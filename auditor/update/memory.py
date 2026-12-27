@@ -14,7 +14,7 @@ import zlib
 from collections.abc import Iterable
 from pathlib import Path
 
-SCHEMA = "slra-past/1"
+SCHEMA = "slra-past/2"  # the first one did not know the split of all rewards
 COPY = "https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/past.json"
 _MOST = 1000  # blocks, a year and a half of every twelfth hour
 _LARGEST = 20_000_000  # bytes
@@ -32,23 +32,34 @@ def _share(value: object) -> bool:
     return value is None or type(value) in (int, float) and 0 <= value <= 1
 
 
+def _split(value: object) -> bool:
+    return isinstance(value, list) and len(value) == 5 and None not in value and all(map(_share, value))
+
+
 def _block(kept: object) -> bool:
     match kept:
-        case [int(), dict() as held]:
-            return all(map(_share, held.values()))
+        case [int(), dict() as noted, None]:
+            return all(map(_share, noted.values()))
+        case [int(), dict() as noted, dict() as divided]:
+            return all(map(_share, noted.values())) and all(map(_split, divided.values()))
     return False
 
 
 def _turn(kept: object) -> bool:
     match kept:
-        case [int(), int(), before, after]:
-            return None not in (before, after) and _share(before) and _share(after)
+        case [int(), int(), before, after, changed]:
+            shares = None not in (before, after) and _share(before) and _share(after)
+            return shares and (changed is None or len(changed) == 2 and all(map(_split, changed)))
     return False
 
 
 class Memory:
-    """``blocks``: the hash of a block -> [its second, {netuid: the part held back}]; ``turns``: "netuid", and the hashes
-    of the two samples around a step -> [its block, its second, the part at the block before it, and at this one].
+    """What the chain said, and not what follows from it, so that a better rule can be applied to it later.
+
+    ``blocks``: the hash of a block -> [its second, {netuid: the chain's note of the miners' part}, {netuid: the split of
+    all rewards, where it is not the standard one}, or None where the chain did not have it yet].
+    ``turns``: "netuid", and the hashes of the two samples around a step -> [its block, its second, the part held back at
+    the block before it, and at this one, and None or the two splits, where that changed there].
     """
 
     def __init__(self, path: Path | None = None, text: str | None = None, copy: Memory | None = None):

@@ -41,8 +41,9 @@ subnet-auditor update . --from HEAD --to origin/main && git merge --ff-only orig
 ```
 
 **Why the chain is a witness.** Which part of the miners' rewards no miner gets can change without any commit. In
-[90 days](demo-reports/held-back.md) we counted 96 steps up by a fifth or more; of the 44 subnets with such a step whose
-public history could be read, 17 had one without a commit on the main branch in the week before.
+[90 days](demo-reports/held-back.md) we counted 104 steps up by a fifth or more; of the 49 subnets with such a step whose
+public history could be read, 19 had one without a commit on the main branch in the week before. 9 steps came with a call
+of the subnet's owner, which no repository shows.
 `watch` finds the newest for all subnets in seconds, with the block. [`timeline 50`](docs/updates.md#one-subnet-over-months)
 puts the last 90 days of one subnet beside its commits. The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows both without an
 installation, and has a [feed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.xml) to subscribe to.
@@ -173,7 +174,7 @@ browser tab, for a [subnet's number](https://lotuslilili5-blip.github.io/subnet-
 
 | Criterion | Look at |
 |---|---|
-| Relevance | whoever mines or validates runs code that others change: in 90 days, [96 steps](demo-reports/held-back.md) that took rewards from miners; a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); bittensor 11 breaks [78 of 107](demo-reports/census.md) public repositories |
+| Relevance | whoever mines or validates runs code that others change: in 90 days, [104 steps](demo-reports/held-back.md) up in what no miner gets; a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); bittensor 11 breaks [78 of 107](demo-reports/census.md) public repositories |
 | Practical value | [the bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) for every miner without an installation; [one line](docs/updates.md#in-front-of-an-automatic-update) in front of an updater; [GO or NO-GO](#before-a-launch-your-code-against-the-live-subnet) for a subnet's number; [one command](#try-it) to bittensor 11 |
 | Technical execution | [three blind exams](demo-reports/update-exam.md), with what it failed; [3,915 comparisons on a chain](demo-reports/chain-proof.md); [the table of checks](#how-it-was-checked); [the limits](#what-it-does-not-do) |
 | Originality | an update's authors, its code and the chain held against each other; a board that holds code against the live chain; an adapter that lets old and new neurons share a subnet |
@@ -186,12 +187,13 @@ browser tab, for a [subnet's number](https://lotuslilili5-blip.github.io/subnet-
 |---|---|
 | [The update leaflet, in three blind exams](demo-reports/update-exam.md) on 200 real updates, with AI readers and judges | of the 32 most important changes in 75 updates it told 23, named the place of 8 and missed 1; before a rebuild it had missed 44%. Then 12 of 36 leaflets held a wrong statement, more than our bar: the page claims less now, and has not been examined again |
 | [Rewards held back](demo-reports/held-back.md): every subnet, every twelve hours of 90 days | a script counts them again in less than a minute, from [published readings](docs/updates.md#where-the-readings-come-from) that anybody can check |
+| What is said to be burned or recycled, against [the chain's own books](docs/updates.md#checked-against-the-chains-own-books) | on 135 of 135 subnets the same, to 1 % of all rewards; checked again every day |
 | [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,915 comparisons: 3,888 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
 | The main network, read only: subnet 1 at block 9,807,205 (2026-12-26), blocking and async client | 1,349 questions, the same answers, 3 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
 | [The official template's own miner and validator](demo-reports/template-trial.md), migrated with one command and started on that local chain | on bittensor 10 and on 11, all in one subnet: the scores, the weights on the chain and the miner's address are as expected on both. No line was changed by hand. As it is, the template does not start on 10.5.0 either: it uses names that only older releases have |
 | [The launch board](demo-reports/launch-board.md) on that local chain: four validators, two subnets, two version keys | right in 16 of 16 cases about whose weights are counted |
-| The board's own reading of the main network, against bittensor 11.3.16's | 2,920 values of 145 subnets at one block, [0 different](demo-reports/board-check.json) |
+| The board's own reading of the main network, against bittensor 11.3.16's | 3,358 values of 145 subnets at one block, [0 different](demo-reports/board-check.json) |
 | [Rehearsal](examples/rehearsal): the example subnet's own tests, before and after | the same 7 pass, among them real requests between a miner and a validator; without the migration all 7 fail on 11.3 |
 | [Real subnets' own tests](demo-reports/real-rehearsals.md), before and after, on throwaway machines | four public repositories: 5,586 tests pass on both; 12 fail after it, all tests of bittensor 10 itself or of its absence, at places that the tool had named. A fifth's tests never load bittensor and show nothing. No team has operated a migrated subnet |
 | [Would these checks notice a wrong adapter?](demo-reports/planted-mistakes.md) 200 small mistakes planted at random, one at a time | they noticed 157 of 200; the others are listed with the reason. In [the first run](demo-reports/planted-mistakes-first.md) it was 120 of 200. We added questions, which also found two real mistakes, now fixed, and drew 200 new ones |

@@ -12,8 +12,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auditor.__main__ import main
+from auditor.chain import STANDARD, Split
 from auditor.model import AuditError
-from auditor.update import leaflet, show
+from auditor.update import leaflet, receipt, show
+from auditor.update.rewards import shared
 
 
 def git(root: Path, *args: str) -> str:
@@ -383,6 +385,17 @@ class LeafletTests(Versions):
             leaflet.read(self.root, "0" * 40, "HEAD")
         with self.assertRaisesRegex(AuditError, "no commit"):
             leaflet.read(self.root, "--output=x", "HEAD")
+
+    def test_the_receipt_as_json(self):
+        """It ended in an error where the owner had changed the split of all rewards in that day."""
+        old = self.commit({"reward.py": "SHARE = 0.4\n"})
+        self.commit({"reward.py": "SHARE = 0.25\n"})
+        both = shared(STANDARD), shared(Split(0.5, 0.0, 0.0, 0.5, 0.0))
+        paid = receipt.Receipt(66, 1, 2, 1, 0.5, (0.1,), ((3, 0.5, 0.0, 0.0),), (0.0, 0.0), (1.0,), both)
+        with patch("auditor.update.command.receipt.read", return_value=paid):
+            self.run_with("--from", old, "--netuid", "66", "--json")
+        found = json.loads(self.out.getvalue())["receipt"]
+        self.assertEqual((found["netuid"], found["split"][1]["burned"]), (66, 0.5))
 
     def run_with(self, *args: str) -> int:
         with redirect_stdout(io.StringIO()) as self.out:
