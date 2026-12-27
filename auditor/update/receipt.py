@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from statistics import median
 
-from auditor.chain import BLOCK_SECONDS, Ask, ChainError, _compact, _values, storage_key, twox
+from auditor.chain import AT_ONCE, BLOCK_SECONDS, Ask, ChainError, _compact, _values, storage_key, twox
 
 HISTORY = "https://archive.chain.opentensor.ai"  # the public node that keeps every block's state
 TIME_KEY = "0x" + (twox(b"Timestamp", 2) + twox(b"Now", 2)).hex()
@@ -44,7 +44,7 @@ def read(ask: Ask, netuid: int, moment: int) -> Receipt:
         head = int(ask("chain_getHeader", [ask("chain_getFinalizedHead", [])])["number"], 16)
         block = _block(ask, head, moment)
         days = min(_AFTER, (head - block) // _DAY)
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(AT_ONCE) as pool:
             read_ = pool.map(lambda day: _day(ask, netuid, block + day * _DAY), range(-_BEFORE, days + 1))
             splits, parts = zip(*read_)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError):

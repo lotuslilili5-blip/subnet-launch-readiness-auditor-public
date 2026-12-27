@@ -11,7 +11,6 @@ import argparse
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -25,8 +24,8 @@ from pathlib import Path
 from secrets import token_hex
 from statistics import median_high, median_low
 
-from auditor.chain import Ask, ChainError, _values, node, plain, storage_key
-from auditor.invocation import started_as
+from auditor.chain import AT_ONCE, Ask, ChainError, _values, node, plain, storage_key
+from auditor.invocation import quoted, started_as
 from auditor.launch import _slug
 from auditor.model import AuditError
 from auditor.remote import is_url, validate_github_url
@@ -262,7 +261,7 @@ def past(ask: Ask, days: int, memory: Memory, without: tuple[int, ...] = ()) -> 
         return any(share is not None for share in (now.get(at) or memory.blocks[at])[1].values())
 
     left, begins = list(zip(blocks, hashes)), 0
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(AT_ONCE) as pool:
         while left:  # the newest month first: the chain does not keep this note since it began
             left, part = left[:-_MONTH], left[-_MONTH:]
             list(pool.map(sample, part))
@@ -291,7 +290,7 @@ def moved(ask: Ask, past: Past, netuid: int, memory: Memory, look_up: bool = Tru
         lasts = at + WIDTH * DAY <= len(shares)
         return Step(block, moment, earliest, before, after, *levels(shares, at), _others(shares, at), lasts)
 
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(AT_ONCE) as pool:
         found = tuple(pool.map(step, _places(shares)))
     _, name, written = past.known[netuid]
     slug = _slug(written)
@@ -308,7 +307,7 @@ def look_up(ask: Ask, past: Past, memory: Memory, netuids: list[int], most: int)
         for at in _places(held(past, netuid))
         if _between(past, netuid, at) not in memory.turns
     ]
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(AT_ONCE) as pool:
         list(pool.map(lambda one: _looked_up(ask, past, one[1], -one[0], memory), sorted(left)[:most]))
     return max(0, len(left) - most)
 
@@ -609,9 +608,7 @@ def _step(number: int, one: Step, found: Timeline, how: Callable[[str, str, str]
 
 
 def _command(repository: str, old: str, new: str) -> str:
-    return (
-        f"`{started_as()} update {shlex.quote(repository)} --from {old} --to {new}`"  # GitHub wants whole ids
-    )
+    return f"`{started_as()} update {quoted(repository)} --from {old} --to {new}`"  # GitHub wants whole ids
 
 
 def _said(one: Commit) -> str:

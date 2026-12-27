@@ -426,7 +426,9 @@ class LeafletTests(Versions):
         self.commit({"a.py": "x = 1\n"})
         self.commit({"a.py": "x = 2\n"})
         blob = git(self.root, "rev-parse", "HEAD:a.py")
-        (self.root / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        kept = self.root / ".git/objects" / blob[:2] / blob[2:]
+        kept.chmod(0o600)  # Windows does not delete what is read-only
+        kept.unlink()
         with self.assertRaisesRegex(AuditError, "does not have all files"):
             leaflet.read(self.root, "HEAD~1")
 
@@ -508,7 +510,9 @@ class AccountTests(Versions):
             'Of the 13 changed files, 10 are named above and 3 stand behind "more": `f10.py`, `f11.py` and `f12.py`.',
             text,
         )
-        self.assertIn("Of the 13 changed files, 13 are named above.", show.to_markdown(found, everything=True))
+        self.assertIn(
+            "Of the 13 changed files, 13 are named above.", show.to_markdown(found, everything=True)
+        )
 
     def test_why_a_function_counts_as_one_of_rewards(self):
         after = "def forward(s):\n    s.set_weights(netuid=1, uids=[], weights=[1])\n"

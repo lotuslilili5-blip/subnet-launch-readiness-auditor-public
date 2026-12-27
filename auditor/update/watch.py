@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from statistics import median
 
-from auditor.chain import Ask, ChainError, _identity, _values, node, storage_key
+from auditor.chain import AT_ONCE, Ask, ChainError, _identity, _values, node, storage_key
 from auditor.invocation import started_as
 from auditor.update.receipt import HISTORY, TIME_KEY, withheld
 
@@ -99,13 +99,13 @@ def sampled(
         kept = {netuid: withheld(found[key]) for netuid, key in keys.items() if known[netuid][0] <= block}
         return _second(found[TIME_KEY]), kept
 
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(AT_ONCE) as pool:
         return head, known, list(pool.map(sample, blocks, hashes))
 
 
 def of(ask: Ask, head: int, known: dict[int, tuple[int, str, str]], samples: list[Sample]) -> Watch:
     samples = samples[:SAMPLES]
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(AT_ONCE) as pool:
         subnets = pool.map(lambda one: _subnet(ask, head, one, known[one], samples), known)
         return Watch(head, samples[0][0], EVERY, tuple(one for one in subnets if one is not None))
 

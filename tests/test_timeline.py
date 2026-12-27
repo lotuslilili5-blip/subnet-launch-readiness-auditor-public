@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auditor.__main__ import main
+from auditor.invocation import quoted
 from auditor.model import AuditError
 from auditor.update import timeline
 from auditor.update.memory import Memory, usual_place
@@ -257,7 +258,7 @@ class TimelineTests(Versions):
         branch = git(self.root, "branch", "--show-current")
         self.assertEqual((len(self.asked), found.steps[0].commits, found.branch), (2, 1, branch))
         text = timeline.to_markdown(found)
-        self.assertIn(f"update {self.root} --from ", text)
+        self.assertIn(f"update {quoted(str(self.root))} --from ", text)
         self.assertNotIn(URL, text)
 
     def test_a_folder_says_which_branch_is_read(self):
