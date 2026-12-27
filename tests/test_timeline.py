@@ -14,7 +14,7 @@ from auditor.model import AuditError
 from auditor.update import timeline
 from auditor.update.memory import Memory, usual_place
 from tests.test_update import Versions, git
-from tests.test_watch import DAY, HEAD, START, Node
+from tests.test_watch import FETCHED, DAY, HEAD, START, Node
 
 HOUR = 3600
 URL = "https://github.com/a/b"
@@ -528,6 +528,8 @@ class TimelineTests(Versions):
         self.grown()
         with (
             patch("auditor.update.timeline.node", lambda network: self.node),
+            patch(FETCHED, side_effect=OSError),
+            redirect_stderr(io.StringIO()),
             patch("auditor.update.timeline.history", self.history),
         ):
             with redirect_stdout(io.StringIO()) as out:

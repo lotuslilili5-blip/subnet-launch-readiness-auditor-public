@@ -12,7 +12,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 from bisect import bisect_left
@@ -24,7 +23,7 @@ from pathlib import Path
 from secrets import token_hex
 from statistics import median_high, median_low
 
-from auditor.chain import AT_ONCE, Ask, ChainError, _values, node, plain, storage_key
+from auditor.chain import AT_ONCE, Ask, ChainError, node, plain
 from auditor.invocation import quoted, started_as
 from auditor.launch import _slug
 from auditor.model import AuditError
@@ -33,17 +32,14 @@ from auditor.secrets import has_key_material
 from auditor.testsuite import is_test_path
 from auditor.update import versions, watch
 from auditor.update.facts import about_money, scoring_file
-from auditor.update.memory import Memory, usual_place
-from auditor.update.receipt import TIME_KEY, withheld
+from auditor.update.memory import Memory
+from auditor.update.watch import DAY, Past, between, held, past, turned
 
 SCHEMA = "slra-timeline/1"
-EVERY = 3600  # blocks, twelve hours: the archive node gives out only so much of the past
-DAY = 2  # samples
 WIDTH = 3  # days on each side of a step
 LEAST = 0.2  # of the rewards
 DAYS = 90
 WEEK = 7 * 86400
-_MONTH = 30 * DAY
 READ, UNREAD, NONE = "read", "unread", "none"
 _WIDEST = 100  # characters of the picture
 _FILES = 5  # of one commit
@@ -102,20 +98,7 @@ class Timeline:
     commits: tuple[Commit, ...]  # of the main branch in this time, the oldest first
     short: bool = False  # the chain began to keep this note later than the time that was asked for
     branch: str | None = None  # of a folder: the one that is checked out. None: the main branch
-
-
-@dataclass(frozen=True)
-class Past:
-    """What was held back on all subnets, the oldest first. To ask for one or for all is the same work for a node."""
-
-    known: dict[
-        int, tuple[int, str, str]
-    ]  # netuid -> the block of its registration, its name, its repository
-    blocks: tuple[int, ...]
-    hashes: tuple[str, ...]
-    moments: tuple[int, ...]
-    held: tuple[dict[str, float | None], ...]  # with the netuid as text, as JSON keeps it
-    short: bool  # the chain began to keep this note later than the time that was asked for
+    origin: str = ""  # see watch.origin()
 
 
 def steps(shares: list[float | None], day: int = DAY, least: int = WIDTH) -> list[tuple[int, float]]:
@@ -204,11 +187,9 @@ def read(
         f"https://github.com/{_slug(validate_github_url(repository))}" if repository and not folder else None
     )
     memory = memory or Memory()
-    try:
-        with watch.readable():
-            found = moved(ask, past(ask, days, memory), netuid, memory)
-    finally:
-        memory.keep()  # whatever was read before an error does not have to be read again
+    with watch.reading(memory):
+        found = moved(ask, past(ask, days, memory), netuid, memory)
+        found = replace(found, origin=watch.origin(ask, memory))
     if folder:
         return beside(replace(found, repository=str(folder), branch=branch), folder)
     if address:
@@ -237,43 +218,6 @@ def with_code(found: Timeline) -> Timeline:
         return replace(found, code=UNREAD)
 
 
-def past(ask: Ask, days: int, memory: Memory, without: tuple[int, ...] = ()) -> Past:
-    """The newest final block, and before it the same blocks whenever it is asked."""
-    head = int(ask("chain_getHeader", [ask("chain_getFinalizedHead", [])])["number"], 16)
-    grid = range(head - head % EVERY, 0, -EVERY)[: days * DAY]
-    blocks = tuple(sorted({head, *grid})[-days * DAY :])
-    hashes = tuple(watch._hashes(ask, blocks))
-    known = {one: told for one, told in watch._subnets(ask, [], hashes[-1]).items() if one not in without}
-    keys = {netuid: storage_key("MinerBurned", netuid) for netuid in known}
-
-    now: dict[str, list] = {}  # the newest block is not on the grid: nobody asks for it again
-
-    def sample(one: tuple[int, str]) -> None:
-        block, at = one
-        wanted = {netuid: key for netuid, key in keys.items() if known[netuid][0] <= block}
-        if at in memory.blocks and all(str(netuid) in memory.blocks[at][1] for netuid in wanted):
-            return
-        found = _values(ask, [TIME_KEY, *wanted.values()], at)
-        held = {str(netuid): withheld(found[key]) for netuid, key in wanted.items()}
-        (now if block % EVERY else memory.blocks)[at] = [watch._second(found[TIME_KEY]), held]
-
-    def noted(at: str) -> bool:
-        return any(share is not None for share in (now.get(at) or memory.blocks[at])[1].values())
-
-    left, begins = list(zip(blocks, hashes)), 0
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        while left:  # the newest month first: the chain does not keep this note since it began
-            left, part = left[:-_MONTH], left[-_MONTH:]
-            list(pool.map(sample, part))
-            if not noted(part[0][1]):
-                begins = len(left) + next((at for at, (_, one) in enumerate(part) if noted(one)), 0)
-                break
-    blocks, hashes = blocks[begins:], hashes[begins:]
-    read_ = [now.get(at) or memory.blocks[at] for at in hashes]
-    moments, held = tuple(one for one, _ in read_), tuple(held for _, held in read_)
-    return Past(known, blocks, hashes, moments, held, bool(begins))
-
-
 def moved(ask: Ask, past: Past, netuid: int, memory: Memory, look_up: bool = True) -> Timeline:
     """What the chain says of one subnet. Without ``look_up`` only blocks that the memory knows are given."""
     if netuid not in past.known:
@@ -281,11 +225,11 @@ def moved(ask: Ask, past: Past, netuid: int, memory: Memory, look_up: bool = Tru
     shares = held(past, netuid)
 
     def step(at: int) -> Step:
-        block, moment, before, after = memory.turns.get(_between(past, netuid, at)) or (
-            _looked_up(ask, past, netuid, at, memory)
-            if look_up
-            else (None, past.moments[at], shares[at - 1], shares[at])
-        )
+        if look_up:
+            block, moment, before, after = turned(ask, past, netuid, at, memory)
+        else:
+            there = memory.turn(between(past, netuid, at))
+            block, moment, before, after = there or (None, past.moments[at], shares[at - 1], shares[at])
         earliest = past.moments[at - 1] if block is None else moment
         lasts = at + WIDTH * DAY <= len(shares)
         return Step(block, moment, earliest, before, after, *levels(shares, at), _others(shares, at), lasts)
@@ -305,33 +249,15 @@ def look_up(ask: Ask, past: Past, memory: Memory, netuids: list[int], most: int)
         (-at, netuid)
         for netuid in netuids
         for at in _places(held(past, netuid))
-        if _between(past, netuid, at) not in memory.turns
+        if memory.turn(between(past, netuid, at)) is None
     ]
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        list(pool.map(lambda one: _looked_up(ask, past, one[1], -one[0], memory), sorted(left)[:most]))
+        list(pool.map(lambda one: turned(ask, past, one[1], -one[0], memory), sorted(left)[:most]))
     return max(0, len(left) - most)
-
-
-def held(past: Past, netuid: int) -> list[float | None]:
-    born = past.known[netuid][0]
-    return [held.get(str(netuid)) if block >= born else None for block, held in zip(past.blocks, past.held)]
 
 
 def _places(shares: list[float | None]) -> list[int]:
     return [at for at, _ in steps(shares, DAY, 1)]
-
-
-def _between(past: Past, netuid: int, at: int) -> str:
-    return f"{netuid} {past.hashes[at - 1]} {past.hashes[at]}"
-
-
-def _looked_up(ask: Ask, past: Past, netuid: int, at: int, memory: Memory) -> list:
-    shares = held(past, netuid)
-    known = [turn[0] for of, turn in list(memory.turns.items()) if of.startswith(f"{netuid} ")]
-    between = past.blocks[at - 1], past.blocks[at], shares[at - 1], shares[at]
-    turn = watch._turn(ask, netuid, *between, known[0] if known else None)
-    found = memory.turns[_between(past, netuid, at)] = [turn.block, turn.moment, turn.before, turn.after]
-    return found
 
 
 def beside(found: Timeline, root: Path) -> Timeline:
@@ -642,7 +568,7 @@ def about_code(found: Timeline) -> str:
 
 def _notes(found: Timeline) -> list[str]:
     other = " `--repository` takes one." if found.code == NONE else ""
-    return [about_code(found) + other, "", watch.NOTE]
+    return [about_code(found) + other, "", watch.NOTE, *(["", found.origin] if found.origin else [])]
 
 
 def main(argv: list[str]) -> int:
@@ -662,15 +588,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--network", default=watch.HISTORY, metavar="NODE", help="a node that keeps the history"
     )
+    parser.add_argument("--fresh", action="store_true", help=watch.FRESH)
     parser.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     given = parser.parse_args(argv)
     if not 0 < given.netuid <= 0xFFFF:
         parser.error("the subnet must be a number from 1 to 65535")
     if not 14 <= given.days <= 365:
         parser.error("--days must be a number from 14 to 365")
-    if sys.stderr.isatty():
-        long = "a minute or two" if given.days <= DAYS else "some minutes"
-        print(f"Reading {given.days} days of the chain. The first time takes {long} ...", file=sys.stderr)
-    found = read(node(given.network), given.netuid, given.days, given.repository, Memory(usual_place()))
+    memory = watch.remembered(given.fresh)
+    found = read(node(given.network), given.netuid, given.days, given.repository, memory)
     print((to_json if given.json else to_markdown)(found), end="")
     return 0

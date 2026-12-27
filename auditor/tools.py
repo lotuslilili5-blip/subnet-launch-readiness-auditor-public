@@ -41,7 +41,7 @@ from auditor.remote import cloned_repo, is_url
 from auditor.report import to_markdown as audit_to_markdown
 from auditor.update import receipt, show, timeline, watch
 from auditor.update.command import compare
-from auditor.update.memory import Memory, usual_place
+from auditor.update.memory import usual
 
 LONGEST = 30_000  # characters of an answer, about 9,000 tokens: some clients complain about more than 10,000
 INSTRUCTIONS = (
@@ -323,11 +323,11 @@ def explain_update(
 
 
 def check_miner_rewards(netuids: list[int] | None = None) -> str:
-    return watch.to_markdown(watch.read(node(watch.HISTORY), netuids or ()), bool(netuids))
+    return watch.to_markdown(watch.read(node(watch.HISTORY), netuids or (), usual()), bool(netuids))
 
 
 def show_subnet_timeline(netuid: int, days: int = timeline.DAYS) -> str:
-    found = timeline.read(node(watch.HISTORY), netuid, days, memory=Memory(usual_place()))
+    found = timeline.read(node(watch.HISTORY), netuid, days, memory=usual())
     return _in_tools(timeline.to_markdown(found, _explain))
 
 

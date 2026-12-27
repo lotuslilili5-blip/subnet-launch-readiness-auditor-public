@@ -31,7 +31,6 @@ from auditor.chain import node  # noqa: E402
 from auditor.launch import _slug  # noqa: E402
 from auditor.model import AuditError  # noqa: E402
 from auditor.update import timeline, watch  # noqa: E402
-from auditor.update.memory import Memory, usual_place  # noqa: E402
 from auditor.update.versions import run  # noqa: E402
 
 SCHEMA = "slra-held-back/1"
@@ -175,17 +174,16 @@ def main(arguments: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--update", action="store_true", help="write demo-reports/held-back.json and .md")
+    parser.add_argument("--fresh", action="store_true", help=watch.FRESH)
     given = parser.parse_args(arguments)
-    memory = Memory(usual_place())
-    try:
-        with watch.readable():
-            past = timeline.past(node(watch.HISTORY), DAYS, memory)
-    finally:
-        memory.keep()
+    ask, memory = node(watch.HISTORY), watch.remembered(given.fresh)
+    with watch.reading(memory):
+        past = watch.past(ask, DAYS, memory)
+        print(watch.origin(ask, memory), file=sys.stderr)
     moments = past.moments
     rows, now = [], []
     for netuid, (_, _, repository) in past.known.items():
-        shares = timeline.held(past, netuid)
+        shares = watch.held(past, netuid)
         slug = _slug(repository)
         rows += [
             Step(netuid, f"https://github.com/{slug}" if slug else None, size, moments[at - 1], moments[at])

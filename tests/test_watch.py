@@ -1,14 +1,19 @@
 """Whose miners get less than before: read from the chain for all subnets at once."""
 
+import gzip
 import io
 import json
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
+from pathlib import Path
 from unittest.mock import patch
 
 from auditor.__main__ import main
 from auditor.chain import ChainError, storage_key
-from auditor.update import watch
+from auditor.update import timeline, watch
+from auditor.update.memory import COPY, SCHEMA, Memory, usual
 from auditor.update.receipt import TIME_KEY
 
 DAY = 7200
@@ -51,10 +56,17 @@ class Node:
 
 
 TURN = HEAD - 3 * DAY - 77
+FETCHED = "auditor.update.memory._fetched"  # the published copy: no test asks for the real one
 
 
 class WatchTests(unittest.TestCase):
     def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        kept = patch.dict("os.environ", {"XDG_CACHE_HOME": folder.name})
+        kept.start()
+        self.addCleanup(kept.stop)
+        self.place = Path(folder.name, "slra", "held-back.json")
         self.node = Node(
             {
                 1: (5, "Even | [a](b)", lambda block: 0.3),
@@ -76,7 +88,8 @@ class WatchTests(unittest.TestCase):
         self.assertEqual((less.turned.before, less.turned.after), (0.0, 0.8757))
         self.assertEqual(less.turned.moment, START - (HEAD - TURN) * 12)
         self.assertEqual((less.name, less.repository), ("Less", "github.com/a/b"))
-        self.assertEqual((found.block, found.moment, len(less.shares)), (HEAD, START, watch.SAMPLES))
+        self.assertEqual((found.block, found.moment, len(less.shares)), (HEAD, START, 56))
+        self.assertEqual(found.moments[-3:], (START - 12 * (2800 + 3600), START - 12 * 2800, START))
 
     def test_now_is_the_last_block_and_not_the_middle_of_a_day(self):
         """A page that said "nothing held back" of a subnet with 35 % at that block was wrong."""
@@ -113,7 +126,7 @@ class WatchTests(unittest.TestCase):
         """What stood there before the registration was somebody else's."""
         young = watch.read(self.node, [300]).subnets[0]
         self.assertEqual((young.low, young.turned), (None, None))
-        self.assertEqual([one for one in young.shares if one is not None], [1.0] * 21)
+        self.assertEqual([one for one in young.shares if one is not None], [1.0] * 11)
         self.assertEqual(young.shares[0], None)
 
     def test_the_page(self):
@@ -125,7 +138,11 @@ class WatchTests(unittest.TestCase):
         self.assertIn("does not say why", text)
 
     def test_one_subnet(self):
-        with patch("auditor.update.watch.node", lambda network: self.node):
+        with (
+            patch("auditor.update.watch.node", lambda network: self.node),
+            patch(FETCHED, side_effect=OSError),
+            redirect_stderr(io.StringIO()),
+        ):
             for asked, code in (("2", 1), ("1", 0), ("300", 0)):
                 with redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(main(["watch", "--netuid", asked]), code)
@@ -140,6 +157,83 @@ class WatchTests(unittest.TestCase):
             with redirect_stderr(io.StringIO()) as said:
                 self.assertEqual(main(["watch", "--netuid", "4"]), 3)
             self.assertIn("no subnet 4", said.getvalue())
+
+    def lent(self, change=lambda kept: kept, **more):
+        """What another computer read before, as it is published."""
+        there = Memory()
+        timeline.read(self.node, 2, memory=there)
+        watch.read(self.node, memory=there)
+        kept = {"schema": SCHEMA, "blocks": there.blocks, "turns": there.turns}
+        packed = gzip.compress(json.dumps(change(json.loads(json.dumps(kept)))).encode())
+        self.node.asked = 0
+        return patch("urllib.request.urlopen", return_value=io.BytesIO(packed), **more)
+
+    def test_the_first_run_borrows_what_is_published(self):
+        """The public node answers ninety questions about the past, and then four in a minute."""
+        alone, months = watch.read(self.node), timeline.read(self.node, 2)
+        for read, own in ((lambda memory: watch.read(self.node, (), memory), alone),
+                          (lambda memory: timeline.read(self.node, 2, memory=memory), months)):  # fmt: skip
+            with self.lent() as opened:
+                memory = usual()
+            self.assertEqual(opened.call_args.args[0].full_url, COPY)
+            found = read(memory)
+            self.assertEqual(replace(found, origin=""), own)
+            self.assertLess(self.node.asked, 20)
+            self.assertRegex(
+                found.origin, r"^\d+ of the readings come from the copy .* \d of them, picked at random"
+            )
+            kept = json.loads(self.place.read_text("utf-8"))
+            self.assertEqual(
+                (kept["blocks"], kept["turns"]), ({}, {})
+            )  # what is lent does not become one's own
+            self.assertEqual(own.origin, "")
+        self.assertIn("picked at random", watch.to_markdown(watch.read(self.node, (), memory)))
+        self.assertIn("picked at random", timeline.to_markdown(found))
+
+    def test_a_copy_that_says_something_else_than_the_chain(self):
+        def blocks(kept):
+            for one in kept["blocks"].values():
+                one[1]["3"] = 0.123
+            return kept
+
+        def turns(kept):
+            for one in kept["turns"].values():
+                one[0] -= 5
+            return kept
+
+        for change in (blocks, turns):
+            with self.lent(change):
+                memory = usual()
+            with self.assertRaisesRegex(ChainError, "does not agree with the chain: use --fresh"):
+                watch.read(self.node, (), memory)
+            self.assertFalse(self.place.exists())  # and nothing that was worked out from it stays
+
+    def test_a_copy_that_lacks_a_subnet(self):
+        def without(kept):
+            for one in kept["blocks"].values():
+                del one[1]["3"]
+            return kept
+
+        with self.lent(without):
+            memory = usual()
+        self.assertEqual(watch.read(self.node, (), memory).subnets, watch.read(self.node).subnets)
+        self.assertEqual(memory.lent[0], set())
+
+    def test_without_a_copy_everything_is_asked_of_the_chain(self):
+        for reply in (
+            OSError(),
+            io.BytesIO(b"<html>"),
+            io.BytesIO(b"\x1f\x8bbroken"),
+            io.BytesIO(gzip.compress(b"{}")[:10] + b"\xff" * 20),
+            io.BytesIO(b"\xff\xfe"),
+        ):
+            with patch("urllib.request.urlopen", side_effect=[reply]), redirect_stderr(io.StringIO()) as said:
+                self.assertIsNone(watch.remembered(False).copy)
+            self.assertIn("cannot be had. What was not read before is asked", said.getvalue())
+        with patch("urllib.request.urlopen") as opened, redirect_stderr(io.StringIO()) as said:
+            self.assertIsNone(watch.remembered(True).copy)
+        opened.assert_not_called()
+        self.assertTrue(said.getvalue().startswith("What was not read before is asked of the chain."))
 
     def test_a_node_without_history_is_named(self):
         with self.assertRaisesRegex(ChainError, "history"):

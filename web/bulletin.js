@@ -54,8 +54,7 @@ function strip(one, all) {
   });
   draw("path", { d: path });
   const line = draw("line", { y1: 0, y2: 100, x1: 0, x2: 0, visibility: "hidden" });
-  const first = all.moment - (width - 1) * all.every;
-  const from = make("span", {}, on(day, first));
+  const from = make("span", {}, on(day, all.moments[0]));
   const middle = make("span", {});
   const point = (event) => {
     const box = svg.getBoundingClientRect();
@@ -64,7 +63,7 @@ function strip(one, all) {
     line.setAttribute("x2", at + 0.5);
     line.setAttribute("visibility", "visible");
     const share = one.shares[at];
-    middle.textContent = `${on(minute, first + at * all.every)}: ${share === null ? "not known" : percent(share)}`;
+    middle.textContent = `${on(minute, all.moments[at])}: ${share === null ? "not known" : percent(share)}`;
   };
   svg.addEventListener("pointermove", point);
   svg.addEventListener("pointerdown", point);

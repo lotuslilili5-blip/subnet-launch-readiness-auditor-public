@@ -81,7 +81,8 @@ class BulletinTests(Versions):
             history.gone = True
             later = bulletin.timelines(chain, [1, 2, 3], memory, most=1, workers=1)
         self.assertEqual(list(found), [1, 2, 3])
-        self.assertNotIn("44", next(iter(memory.blocks.values()))[1])
+        # that file is what others start from, for any subnet
+        self.assertIn("44", next(iter(memory.blocks.values()))[1])
         one, two = found[1], found[2]
         self.assertEqual((one["schema"], one["netuid"], one["code"]), ("slra-timeline/1", 1, "read"))
         self.assertEqual((one["steps"][0]["block"], two["steps"][0]["block"]), (None, HEAD - 9 * DAY))
@@ -109,7 +110,7 @@ class BulletinTests(Versions):
             subnet(44, 1.0, turned=turn),
         ))  # fmt: skip
         with (
-            patch("bulletin.watch.read", lambda ask, only: seen),
+            patch("bulletin.watch.read", lambda *_: seen),
             patch("bulletin.code", lambda url: {"commits": 0}),
         ):
             found = bulletin.gather(None, [], workers=0)
@@ -134,14 +135,15 @@ class BulletinTests(Versions):
     def test_a_node_that_gives_out_no_more_does_not_cost_the_bulletin(self):
         seen = watch.Watch(200, 1_790_100_000, 1800, (subnet(1, 1.0, "One"),))
 
-        def half(ask, shown, memory):
+        def half(ask, past, memory, *_):
             memory.turns["1 0x1 0x2"] = [5, 6, 0.0, 1.0]
             raise ChainError("the node gave no answer that can be read: rate limit exceeded")
 
         with (
             tempfile.TemporaryDirectory() as folder,
-            patch("bulletin.watch.read", lambda ask, only: seen),
-            patch("bulletin.timelines", half),
+            patch("bulletin.watch.read", lambda *_: seen),
+            patch("bulletin.node", lambda network: Node({1: (5, "One", lambda block: 1.0)})),
+            patch("bulletin.timeline.look_up", half),
             redirect_stdout(io.StringIO()) as said,
         ):
             self.assertEqual(bulletin.main([folder]), 0)

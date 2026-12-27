@@ -20,7 +20,7 @@ const changed = {
   sections: [{ title: "Rewards", lines: [{ text: `\`SHARE\`: \`0.4\` -> \`0.2\` ${HOSTILE}`, told: false }], more: 3 }],
 };
 const BULLETIN = {
-  schema: "slra-bulletin/1", block: 9_808_531, moment: 1_790_300_000, every: 21600, days: 9, left_out: 3,
+  schema: "slra-bulletin/1", block: 9_808_531, moment: 1_790_300_000, moments: Array.from({ length: 113 }, (_, at) => 1_790_300_000 - (112 - at) * 43200), days: 9, left_out: 3,
   subnets: [
     subnet(1, 0.0, 0.65, -1, null), subnet(2, 0.3, 0.0, 1, changed, HOSTILE), subnet(3, 1.0, 0.0, 1, { commits: 0 }),
     subnet(4, 0.5, 0.5, 0, changed), subnet(5, 1.0, 1.0, 0, { unread: true }), subnet(6, 0.0, 0.0, 0, null, ""),

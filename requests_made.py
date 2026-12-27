@@ -16,6 +16,8 @@ def opened(request, *a, **k):
     return real(request, *a, **k)
 chain.urllib.request.urlopen = opened
 from auditor.__main__ import main
+import auditor.update.memory as memory
+memory.COPY = os.environ.get('COPY', memory.COPY)
 import faulthandler, threading
 TRACE = os.environ.get('TRACE')
 if TRACE: faulthandler.dump_traceback_later(float(TRACE), exit=True)
@@ -25,3 +27,5 @@ try:
 except SystemExit as e: code = e.code
 most = max((sum(t <= x < t + 60 for x in when) for t in when), default=0)
 print(sys.argv[1:], "exit", code, f"{time.monotonic()-began:.0f} s;", sum(sizes), "questions in", len(sizes), "requests; most in 60 s:", most, dict(bad), collections.Counter(sizes).most_common(5), err.getvalue()[-200:], flush=True)
+
+print('   ', [line for line in out.getvalue().splitlines() if 'picked at random' in line], len(out.getvalue()))

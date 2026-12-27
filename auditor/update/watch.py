@@ -1,7 +1,7 @@
 """subnet-auditor watch [--netuid N ...]: which part of the miners' rewards is held back on each subnet, and since when.
 
 A subnet can send rewards to neurons of its own owner. The chain then destroys or recycles them and notes the part
-that no miner got (MinerBurned). This is read for all subnets at once, every six hours of the last four weeks.
+that no miner got (MinerBurned). This is read for all subnets at once, every twelve hours of the last four weeks.
 Nothing here says why: a design, a pause before the launch and a mistake look the same on the chain.
 """
 
@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
+import sys
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -18,14 +20,18 @@ from statistics import median
 
 from auditor.chain import AT_ONCE, Ask, ChainError, _identity, _values, node, storage_key
 from auditor.invocation import started_as
+from auditor.update.memory import Memory, usual
 from auditor.update.receipt import HISTORY, TIME_KEY, withheld
 
-EVERY = 1800  # blocks, six hours
-SAMPLES = 113  # four weeks
-_DAY = 4  # samples
-_WEEK = 7 * _DAY
+EVERY = 3600  # blocks, twelve hours: a node gives out only so much of the past
+DAY = 2  # samples
+DAYS = 28
+_LAST = 3  # samples, the last day or a little less
+_WEEK = 7 * DAY
+_MONTH = 30 * DAY
 _STEP = 0.1  # of the rewards; less than that is no news
-_AT_ONCE = 200  # keys
+_KEYS = 200  # at once
+_AGAIN = 2  # of the lent blocks, and of the lent steps
 _BEAT = 360  # blocks from one payout of a subnet to the next: only there the part is noted anew
 _FIRST = 107  # and this is where most subnets have theirs: (block + netuid) % 360, as seen in December 2026
 
@@ -57,18 +63,40 @@ class Subnet:
 class Watch:
     block: int
     moment: int
-    every: int
+    moments: tuple[int, ...]  # of the shares, the oldest first
     subnets: tuple[Subnet, ...]
+    origin: str = ""  # see origin()
 
 
-def read(ask: Ask, only: Iterable[int] = ()) -> Watch:
-    with readable():
-        return of(ask, *sampled(ask, sorted(set(only)), SAMPLES))
+@dataclass(frozen=True)
+class Past:
+    """What was held back on all subnets, the oldest first. To ask for one or for all is the same work for a node."""
+
+    known: dict[
+        int, tuple[int, str, str]
+    ]  # netuid -> the block of its registration, its name, its repository
+    blocks: tuple[int, ...]
+    hashes: tuple[str, ...]
+    moments: tuple[int, ...]
+    held: tuple[dict[str, float | None], ...]  # with the netuid as text, as JSON keeps it
+    short: bool  # the chain began to keep this note later than the time that was asked for
+
+
+def read(ask: Ask, only: Iterable[int] = (), memory: Memory | None = None) -> Watch:
+    memory, only = memory or Memory(), sorted(set(only))
+    with reading(memory):
+        found = past(ask, DAYS, memory)
+        if missing := [one for one in only if one not in found.known]:
+            raise ChainError(f"there is no subnet {missing[0]} on this network")
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            subnets = tuple(pool.map(lambda one: _subnet(ask, found, one, memory), only or found.known))
+        there = tuple(one for one in subnets if one is not None)
+        return Watch(found.blocks[-1], found.moments[-1], found.moments, there, origin(ask, memory))
 
 
 @contextmanager
-def readable() -> Iterator[None]:
-    """Whatever a node says that cannot be read becomes one error."""
+def reading(memory: Memory) -> Iterator[None]:
+    """Whatever a node says that cannot be read becomes one error, and what was read before it is kept."""
     try:
         yield
     except (KeyError, TypeError, ValueError, IndexError, AttributeError):
@@ -79,67 +107,127 @@ def readable() -> Iterator[None]:
                 "this node does not keep the history of the chain: leave out --network"
             ) from None
         raise
+    finally:
+        memory.keep()
 
 
-Sample = tuple[int, dict[int, "float | None"]]  # when, and netuid -> the part held back
-
-
-def sampled(
-    ask: Ask, only: list[int], count: int
-) -> tuple[int, dict[int, tuple[int, str, str]], list[Sample]]:
-    """The newest final block, what is known of each subnet, and the samples up to there, the newest first."""
+def past(ask: Ask, days: int, memory: Memory) -> Past:
+    """The newest final block, and before it the same blocks whenever it is asked."""
     head = int(ask("chain_getHeader", [ask("chain_getFinalizedHead", [])])["number"], 16)
-    blocks = [head - back * EVERY for back in range(count) if head > back * EVERY]
-    hashes = _hashes(ask, blocks)
-    known = _subnets(ask, only, hashes[0])
+    grid = range(head - head % EVERY, 0, -EVERY)[: days * DAY]
+    blocks = tuple(sorted({head, *grid})[-days * DAY :])
+    hashes = tuple(_hashes(ask, blocks))
+    known = _subnets(ask, hashes[-1])
     keys = {netuid: storage_key("MinerBurned", netuid) for netuid in known}
+    rows: dict[str, list] = {}
 
-    def sample(block: int, at: str) -> tuple[int, dict[int, float | None]]:
-        found = _values(ask, [TIME_KEY, *keys.values()], at)
-        kept = {netuid: withheld(found[key]) for netuid, key in keys.items() if known[netuid][0] <= block}
-        return _second(found[TIME_KEY]), kept
+    def sample(one: tuple[int, str]) -> None:
+        block, at = one
+        wanted = {netuid: key for netuid, key in keys.items() if known[netuid][0] <= block}
+        rows[at] = memory.block(at, wanted) or _row(ask, wanted, at)
+        if block % EVERY == 0 and at not in memory.lent[0]:  # nobody asks for the newest block again
+            memory.blocks[at] = rows[at]
 
+    def noted(at: str) -> bool:
+        return any(share is not None for share in rows[at][1].values())
+
+    left, begins = list(zip(blocks, hashes)), 0
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        return head, known, list(pool.map(sample, blocks, hashes))
+        while left:  # the newest month first: the chain does not keep this note since it began
+            left, part = left[:-_MONTH], left[-_MONTH:]
+            list(pool.map(sample, part))
+            if not noted(part[0][1]):
+                begins = len(left) + next((at for at, (_, one) in enumerate(part) if noted(one)), 0)
+                break
+    blocks, hashes = blocks[begins:], hashes[begins:]
+    moments, held = zip(*(rows[at] for at in hashes))
+    return Past(known, blocks, hashes, moments, held, bool(begins))
 
 
-def of(ask: Ask, head: int, known: dict[int, tuple[int, str, str]], samples: list[Sample]) -> Watch:
-    samples = samples[:SAMPLES]
+def _row(ask: Ask, keys: dict[int, str], at: str) -> list:
+    """As the memory keeps it: the second of a block, and what was held back there."""
+    found = _values(ask, [TIME_KEY, *keys.values()], at)
+    return [_second(found[TIME_KEY]), {str(netuid): withheld(found[key]) for netuid, key in keys.items()}]
+
+
+def held(past: Past, netuid: int) -> list[float | None]:
+    born = past.known[netuid][0]
+    return [held.get(str(netuid)) if block >= born else None for block, held in zip(past.blocks, past.held)]
+
+
+def between(past: Past, netuid: int, at: int) -> str:
+    return f"{netuid} {past.hashes[at - 1]} {past.hashes[at]}"
+
+
+def turned(ask: Ask, past: Past, netuid: int, at: int, memory: Memory) -> list:
+    """The block of the step between a sample and the one before it, its second, and the parts before it and at it."""
+    if known := memory.turn(between(past, netuid, at)):
+        return known
+    shares = held(past, netuid)
+    ends = past.blocks[at - 1], past.blocks[at], shares[at - 1], shares[at]
+    turn = _turn(ask, netuid, *ends, memory.beat(netuid))
+    found = memory.turns[between(past, netuid, at)] = [turn.block, turn.moment, turn.before, turn.after]
+    return found
+
+
+def origin(ask: Ask, memory: Memory) -> str:
+    """Where the readings come from that nobody made here, said after some of them were asked for again."""
+    blocks, turns = map(sorted, memory.lent)
+    if memory.copy is None or not blocks + turns:
+        return ""
+    some = [(_row_again, at, memory.copy.blocks[at]) for at in _any(blocks)]
+    some += [(_turn_again, at, memory.copy.turns[at]) for at in _any(turns)]
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        subnets = pool.map(lambda one: _subnet(ask, head, one, known[one], samples), known)
-        return Watch(head, samples[0][0], EVERY, tuple(one for one in subnets if one is not None))
+        if not all(pool.map(lambda one: one[0](ask, *one[1:]) == one[2], some)):
+            memory.path = None  # what was worked out from it is not kept
+            raise ChainError(
+                "the published copy of earlier readings does not agree with the chain: use --fresh"
+            )
+    return (f"{len(blocks) + len(turns)} of the readings come from the copy that this project publishes with its bulletin. "
+            f"{len(some)} of them, picked at random, were asked of the chain again now, and it says the same.")  # fmt: skip
 
 
-def _subnets(ask: Ask, only: list[int], at: str) -> dict[int, tuple[int, str, str]]:
+def _any(some: list[str]) -> list[str]:
+    return random.sample(some, min(_AGAIN, len(some)))
+
+
+def _row_again(ask: Ask, at: str, told: list) -> list:
+    return _row(ask, {int(netuid): storage_key("MinerBurned", int(netuid)) for netuid in told[1]}, at)
+
+
+def _turn_again(ask: Ask, at: str, told: list) -> list:
+    netuid = int(at.split()[0])
+    keys = {netuid: storage_key("MinerBurned", netuid)}
+    (_, before), (second, after) = (_row(ask, keys, one) for one in _hashes(ask, [told[0] - 1, told[0]]))
+    return [told[0], second, before[str(netuid)] or 0.0, after[str(netuid)] or 0.0]
+
+
+def _subnets(ask: Ask, at: str) -> dict[int, tuple[int, str, str]]:
     """netuid -> the block of its registration, its name and its repository."""
     found: dict[int, tuple[int, str, str]] = {}
-    for first in range(0, len(only) or 1 << 16, _AT_ONCE):
-        some = only[first : first + _AT_ONCE] or range(max(1, first), first + _AT_ONCE)
+    for first in range(0, 1 << 16, _KEYS):
+        some = range(max(1, first), first + _KEYS)
         there = _values(ask, [storage_key("NetworksAdded", one) for one in some], at)
         some = [one for one in some if (there[storage_key("NetworksAdded", one)] or b"\0") != b"\0"]
-        if not some and not only:
+        if not some:
             break  # numbers are given in order
         names = {one: storage_key("SubnetIdentitiesV3", one, "blake2") for one in some}
         born = {one: storage_key("NetworkRegisteredAt", one) for one in some}
         told = _values(ask, [*names.values(), *born.values()], at)
         for one in some:
             found[one] = int.from_bytes(told[born[one]] or b"", "little"), *_identity(told[names[one]])
-    if missing := [one for one in only if one not in found]:
-        raise ChainError(f"there is no subnet {missing[0]} on this network")
     return found
 
 
-def _subnet(
-    ask: Ask, head: int, netuid: int, known: tuple[int, str, str], samples: list[Sample]
-) -> Subnet | None:
-    shares = [kept.get(netuid) for _, kept in samples]
-    day = [one for one in shares[:_DAY] if one is not None]
+def _subnet(ask: Ask, past: Past, netuid: int, memory: Memory) -> Subnet | None:
+    shares = held(past, netuid)[::-1]
+    day = [one for one in shares[:_LAST] if one is not None]
     if not day:
         return None
     now = median(day)  # one reading alone can be a blink
-    past = [one for one in shares[_WEEK : 3 * _WEEK] if one is not None]
-    low, high = (min(past), max(past)) if len(past) >= _WEEK else (None, None)
-    turned = None
+    before = [one for one in shares[_WEEK : 3 * _WEEK] if one is not None]
+    low, high = (min(before), max(before)) if len(before) >= _WEEK else (None, None)
+    turn = None
     if low is not None and high is not None and not low - _STEP < now < high + _STEP:
         up = 1 if now > high else -1
         week = shares[: _WEEK + 1]
@@ -149,10 +237,8 @@ def _subnet(
             if None not in (new, old)
         ]
         _, back = max(steps)
-        turned = _turn(
-            ask, netuid, head - (back + 1) * EVERY, head - back * EVERY, shares[back + 1], shares[back]
-        )
-    return Subnet(netuid, *known[1:], day[0], now, low, high, turned, tuple(reversed(shares)))
+        turn = Turn(*turned(ask, past, netuid, len(shares) - 1 - back, memory))
+    return Subnet(netuid, *past.known[netuid][1:], day[0], now, low, high, turn, tuple(reversed(shares)))
 
 
 def _turn(
@@ -222,7 +308,7 @@ def to_markdown(found: Watch, asked: bool = False) -> str:
         nothing = sum(one.now > 0.995 for one in found.subnets)
         lines += [f"On {everything} of {len(found.subnets)} subnets the miners get all of their rewards; on {nothing} they "
                   "get none.", ""]  # fmt: skip
-    lines += [NOTE, ""]
+    lines += [NOTE, "", *([found.origin, ""] if found.origin else [])]
     return "\n".join(lines)
 
 
@@ -273,6 +359,18 @@ def when(moment: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(moment))
 
 
+FRESH = "ask the chain for all that this computer did not read before, and use no published copy; this can take half an hour"
+
+
+def remembered(fresh: bool) -> Memory:
+    memory = usual(fresh)
+    if memory.copy is None:
+        why = "" if fresh else "The published copy of earlier readings cannot be had. "
+        print(f"{why}What was not read before is asked of the chain. Its public node answers about ninety such questions, and "
+              "then four in a minute: the first time can take half an hour. What was read is kept.", file=sys.stderr)  # fmt: skip
+    return memory
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{started_as()} watch",
@@ -288,11 +386,12 @@ def main(argv: list[str]) -> int:
         help="only this subnet; can be given several times",
     )
     parser.add_argument("--network", default=HISTORY, metavar="NODE", help="a node that keeps the history")
+    parser.add_argument("--fresh", action="store_true", help=FRESH)
     parser.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     given = parser.parse_args(argv)
     if any(not 0 < one <= 0xFFFF for one in given.netuid or ()):
         parser.error("--netuid must be a number from 1 to 65535")
-    found = read(node(given.network), given.netuid or ())
+    found = read(node(given.network), given.netuid or (), remembered(given.fresh))
     print(
         json.dumps(asdict(found), indent=2) if given.json else to_markdown(found, bool(given.netuid)), end=""
     )

@@ -34,7 +34,7 @@ _PALLET = "SubtensorModule"
 _SECONDS = 20
 _PAUSES = (1, 3, 9)  # seconds before a node that is busy is asked again
 # The public archive node takes about a hundred requests in a minute from one address, and then none for 60 seconds. Apart
-# from that it gives out a few hundred answers about the past at once, and then about two in a second.
+# from that it answers about ninety questions about the past, and then four in a minute (seen in December 2026).
 _LANES, _TOGETHER = 4, 8  # the most requests at the same time, and the most questions in one
 AT_ONCE = _LANES * _TOGETHER  # so many threads can be answered at the same time
 _REST, _FEW, _APART = 2.0, 4, 2.0  # after a refusal: a rest, and then so few questions every two seconds

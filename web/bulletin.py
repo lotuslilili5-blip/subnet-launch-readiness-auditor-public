@@ -33,13 +33,13 @@ SCHEMA = "slra-bulletin/1"
 DAYS = 9  # of code: the week that is watched, and the two days before it
 LEFT_OUT = (44, 80, 114)  # connected with the contest that this tool takes part in; the page says so
 PAGE = "https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/"
-LOOK_UP = 60  # blocks of older steps with each reading: a node gives out only so much of the past at once
+LOOK_UP = 6  # blocks of older steps with each reading: a node gives out only so much of the past at once
 _LINES = 8  # of one section
 _SAID = 6  # commit messages
 
 
-def gather(ask, only: list[int], workers: int = 4) -> dict:
-    seen = watch.read(ask, only)
+def gather(ask, only: list[int], memory: Memory | None = None, workers: int = 4) -> dict:
+    seen = watch.read(ask, only, memory)
     shown = [one for one in seen.subnets if one.netuid not in LEFT_OUT]
     where = {one.netuid: address(one.repository) for one in shown}
     urls = sorted({url for url in where.values() if url})
@@ -52,7 +52,7 @@ def gather(ask, only: list[int], workers: int = 4) -> dict:
         "schema": SCHEMA,
         "block": seen.block,
         "moment": seen.moment,
-        "every": seen.every * 12,
+        "moments": seen.moments,
         "days": DAYS,
         "left_out": len(seen.subnets) - len(shown),
         "subnets": [
@@ -110,8 +110,8 @@ def timelines(
     ask, shown: list[int], memory: Memory, most: int = LOOK_UP, workers: int = 6
 ) -> dict[int, dict]:
     """The last 90 days of each subnet, beside the commits of its repository."""
-    with watch.readable():
-        past = timeline.past(ask, timeline.DAYS, memory, LEFT_OUT)
+    with watch.reading(memory):
+        past = watch.past(ask, timeline.DAYS, memory)
         there = [one for one in shown if one in past.known]
         timeline.look_up(ask, past, memory, there, most)
         found = [timeline.moved(ask, past, one, memory, look_up=False) for one in there]
@@ -122,7 +122,8 @@ def timelines(
 def _page(found: timeline.Timeline) -> dict:
     """With the sentences of the command, so that the page does not say it in another way."""
     told = {"schema": timeline.SCHEMA, **asdict(found)}
-    del told["moment"], told["branch"]  # the last one of the moments; and that is for folders
+    # the last one of the moments, what is for folders, and what is for those who use this page's own copy
+    del told["moment"], told["branch"], told["origin"]
     told["now"], told["since"] = timeline.state(found)
     told["about"] = timeline.about_code(found)
     for one, step in zip(told["steps"], found.steps):
@@ -184,14 +185,12 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--only", type=int, nargs="+", default=[], metavar="NETUID")
     given = parser.parse_args(arguments)
     ask, memory = node(HISTORY), Memory(given.out / "past.json")
-    found = gather(ask, given.only)
+    found = gather(ask, given.only, memory)
     try:
         months = timelines(ask, [one["netuid"] for one in found["subnets"]], memory)
     except ChainError as error:
         months = {}  # the page then draws the four weeks of the bulletin
         print(f"no timelines this time: {error}")
-    finally:
-        memory.keep()
     write(found, given.out, months)
     unread = sum(bool((one["code"] or {}).get("unread")) for one in found["subnets"])
     print(

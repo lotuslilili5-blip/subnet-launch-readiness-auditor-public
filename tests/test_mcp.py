@@ -24,6 +24,7 @@ from auditor.migrate.deps import V10, V11
 from auditor.model import AuditError
 from auditor.update import timeline, watch
 from tests.fake_chain import Chain
+from tests.test_watch import FETCHED
 from tests.test_watch import Node as Held
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -529,14 +530,15 @@ class ToolTests(unittest.TestCase):
         self.assertIn("`old` or `days`", self.talk.refused("explain_update", path=".", old="a", days=3))
         self.assertIn("does not go back 7 days", self.talk.refused("explain_update", path=str(self.root)))
         chain = Held({3: (5, "Three", lambda block: 0.25)})
-        with mock.patch("auditor.tools.node", return_value=chain) as node:
+        with (
+            mock.patch("auditor.tools.node", return_value=chain) as node,
+            mock.patch(FETCHED, side_effect=OSError),
+            mock.patch.dict("os.environ", {"XDG_CACHE_HOME": str(self.root)}),
+        ):
             said = self.talk.call("check_miner_rewards", netuids=[3])
             node.assert_called_once_with(watch.HISTORY)
             self.assertRegex(said, r"3 \| Three \| 25 %")
-            with (
-                mock.patch("auditor.update.timeline.history", side_effect=AuditError("not there")),
-                mock.patch.dict("os.environ", {"XDG_CACHE_HOME": str(self.root)}),
-            ):
+            with mock.patch("auditor.update.timeline.history", side_effect=AuditError("not there")):
                 said = self.talk.call("show_subnet_timeline", netuid=3, days=20)
             self.assertIn("# Subnet 3, Three: 20 days", said)
             self.assertIn("could not be read", said)

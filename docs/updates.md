@@ -99,7 +99,7 @@ subnet-auditor watch                          # where it changed in the last wee
 subnet-auditor watch --netuid 50 --netuid 11  # yours; exit code 1 if it changed there
 ```
 
-It asks a public node that keeps the history, every six hours of the last four weeks, and takes about half a minute.
+It looks at every twelfth hour of the last four weeks.
 "Changed" means that the middle of the last day is outside of everything seen in the two weeks that ended a week ago, by a
 tenth of all rewards or more. The step is then located to the block.
 
@@ -146,10 +146,18 @@ speak of burning, scores, weights or pay, and says how many it left out.
 - **It asks for every twelfth hour.** What came and went in between is not seen, and of two steps in the same direction
   within three days only the larger one gets a number.
 - The chain keeps this note since June 2026; a longer time than that is cut, and the page says so.
-- The public node gives out only so much of the past in a minute, so the first run takes about half a minute, and longer
-  on a subnet with many steps. What was read of the chain is kept in `~/.cache/slra`, and the next subnet takes seconds.
 
 On the bulletin, [the page of one subnet](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html?subnets=50) draws the same.
+
+## Where the readings come from
+
+Ninety days of the chain are some two hundred questions. The public node that keeps its history answers about ninety to
+one address, and then about four a minute. So the bulletin publishes [what it read](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/past.json), and
+`watch` and `timeline` start from that copy: the first run takes seconds and not half an hour.
+
+A copy is not the chain. Each run therefore picks some of the readings that it borrowed at random, asks the chain for them
+again, and stops if one is different; the page says how many came from the copy and how many were asked again. With
+`--fresh` no copy is used. What your own computer read is kept in `~/.cache/slra` and not asked twice.
 
 ## In other places
 
