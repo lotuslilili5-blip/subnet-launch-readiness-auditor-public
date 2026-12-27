@@ -10,9 +10,9 @@
 
 `bittensor_v10.py` becomes part of this repository. It keeps bittensor 10's names, arguments and results, on bittensor 10 and on 11.3, so the code that uses them stays as it is.
 
-- `docs/stream_tutorial/bittensor_v10.py`: new, 11,010 lines, SHA-256 `e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6`
+- `docs/stream_tutorial/bittensor_v10.py`: new, 11,029 lines, SHA-256 `b498592730eebc908d6b386d2899eeff6b80ae09e101ee1c65da7c4e3bc2f4a8`
 - `docs/stream_tutorial/bittensor_v10_net.py`: new, 1,812 lines, SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`
-- `template/bittensor_v10.py`: new, 11,010 lines, SHA-256 `e2105ea68fb050d9459beab1ce7ec08e66775508861f126add72b11c70ade6e6`
+- `template/bittensor_v10.py`: new, 11,029 lines, SHA-256 `b498592730eebc908d6b386d2899eeff6b80ae09e101ee1c65da7c4e3bc2f4a8`
 - `template/bittensor_v10_net.py`: new, 1,812 lines, SHA-256 `d05413c0a596ad9ea730e1e319069421a976a1e868e75b4d410cf6437b468ea9`
 
 An image or a package that lists its files one by one has to list these too.

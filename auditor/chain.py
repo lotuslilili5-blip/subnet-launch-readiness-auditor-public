@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import struct
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -31,6 +32,9 @@ RAO = 1_000_000_000
 _PALLET = "SubtensorModule"
 _SECONDS = 20
 _PAUSES = (1, 3, 9)  # seconds before a node that is busy is asked again
+# A node that says "rate limit" gets a rest from all threads, and then one question after the other: the archive node
+# gives out a few hundred answers about the past at once, and then about two in a second.
+_REST, _APART, _PATIENCE = 2.0, 0.5, 45.0
 _LONGEST_ANSWER = 5_000_000
 _MOST_NODES = 1000
 _LONGEST_TEXT = 200
@@ -140,25 +144,57 @@ def endpoint(network: str) -> str:
 def node(network: str) -> Ask:
     """What asks the node of this network."""
     address = endpoint(network)
+    lock, free, paced = threading.Lock(), 0.0, False
+    since: float | None = None  # when it began to refuse without one answer to anybody
+
+    def turn() -> None:
+        nonlocal free
+        if not paced:
+            return
+        with lock:
+            now = time.monotonic()
+            pause = max(0.0, free - now)
+            free = now + pause + _APART
+        time.sleep(pause)
+
+    def rest() -> bool:
+        """After a refusal. False: it has refused everything for so long that nobody asks again."""
+        nonlocal free, paced, since
+        with lock:
+            now = time.monotonic()
+            since = now if since is None else since
+            free, paced = max(free, now + _REST), True
+            return now - since < _PATIENCE
+
+    def answered(result: object) -> object:
+        nonlocal since
+        with lock:
+            since = None
+        return result
 
     def ask(method: str, params: list) -> object:
         body = question(method, params).encode()
         headers = {"Content-Type": "application/json", "User-Agent": "subnet-auditor"}
         request = urllib.request.Request(address, body, headers)
-        for pause in (*_PAUSES, None):
+        pauses = list(_PAUSES)
+        while True:
+            turn()
             try:
                 with urllib.request.urlopen(request, timeout=_SECONDS) as answer:
-                    return result_of(answer.read(_LONGEST_ANSWER + 1))
+                    return answered(result_of(answer.read(_LONGEST_ANSWER + 1)))
+            except ChainError as error:
+                if "rate limit" not in str(error).lower() or not rest():
+                    raise
+                continue
             except urllib.error.HTTPError as error:
                 error.close()
-                if pause is not None and (error.code == 429 or error.code >= 500):
-                    time.sleep(pause)
+                if pauses and (error.code == 429 or error.code >= 500):
+                    time.sleep(pauses.pop(0))
                     continue
                 why = f"the node at {address} answers with an error ({error.code})"
             except (OSError, ValueError):
                 why = f"the chain cannot be reached at {address}"
             raise ChainError(f"{why}: nothing about it was checked") from None
-        raise AssertionError("the last round returns or raises")
 
     return ask
 

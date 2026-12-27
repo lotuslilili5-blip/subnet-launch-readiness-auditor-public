@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -21,7 +22,9 @@ from auditor.migrate.adapter import CORE
 from auditor.migrate.apply import apply_repo
 from auditor.migrate.deps import V10, V11
 from auditor.model import AuditError
+from auditor.update import timeline, watch
 from tests.fake_chain import Chain
+from tests.test_watch import Node as Held
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples" / "v10-subnet"
@@ -272,7 +275,9 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(set(self.tools) - reading, {"apply_migration"})
         near = {name for name, tool in self.tools.items() if not tool["annotations"]["openWorldHint"]}
         self.assertEqual(near, {"lookup_bittensor_name", "check_bittensor_code", "apply_migration"})
-        for name in set(self.tools) - near:  # the others also take the address of a repository
+        for name in (
+            set(self.tools) - near - {"check_miner_rewards", "show_subnet_timeline"}
+        ):  # the others take the address of a repository
             self.assertIn(
                 "https://github.com/", self.tools[name]["inputSchema"]["properties"]["path"]["description"]
             )
@@ -511,6 +516,45 @@ class ToolTests(unittest.TestCase):
             self.assertIn("no subnet 8", self.talk.refused("check_launch", netuid=8))
         self.assertIn("`netuid` must be at most 65535", self.talk.refused("check_launch", netuid=65536))
         self.assertIn("network must be one of", self.talk.refused("check_launch", netuid=1, network="x"))
+
+    def test_an_update_and_what_the_miners_get(self) -> None:
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "first", "--allow-empty"]):
+            subprocess.run([*GIT, "-C", str(self.root), *args], check=True)
+        self.write({"reward.py": "BURN_SHARE = 0.9\n"})
+        for args in (["add", "-A"], ["commit", "-q", "-m", "Faster"]):
+            subprocess.run([*GIT, "-C", str(self.root), *args], check=True)
+        said = self.talk.call("explain_update", path=str(self.root), old="HEAD~1")
+        self.assertIn("# Update leaflet: LOOK FIRST", said)
+        self.assertIn("new: `BURN_SHARE` = `0.9`", said)
+        self.assertIn("`old` or `days`", self.talk.refused("explain_update", path=".", old="a", days=3))
+        self.assertIn("does not go back 7 days", self.talk.refused("explain_update", path=str(self.root)))
+        chain = Held({3: (5, "Three", lambda block: 0.25)})
+        with mock.patch("auditor.tools.node", return_value=chain) as node:
+            said = self.talk.call("check_miner_rewards", netuids=[3])
+            node.assert_called_once_with(watch.HISTORY)
+            self.assertRegex(said, r"3 \| Three \| 25 %")
+            with (
+                mock.patch("auditor.update.timeline.history", side_effect=AuditError("not there")),
+                mock.patch.dict("os.environ", {"XDG_CACHE_HOME": str(self.root)}),
+            ):
+                said = self.talk.call("show_subnet_timeline", netuid=3, days=20)
+            self.assertIn("# Subnet 3, Three: 20 days", said)
+            self.assertIn("could not be read", said)
+
+            burn = timeline.Commit("c" * 40, 50, "Burn", (), True)
+            step = timeline.Step(
+                9, 100, 100, 0.0, 0.9, 0.0, 0.9, 0, True, 1, 0, (burn,), None, "a" * 40, "c" * 40
+            )
+            told = timeline.read(chain, 3, 14, str(self.root))
+            told = replace(told, steps=(step,), repository="https://github.com/a/b")
+            with mock.patch("auditor.update.timeline.read", return_value=told):
+                said = self.talk.call("show_subnet_timeline", netuid=3)
+            self.assertIn(
+                f"`explain_update` with `path` `https://github.com/a/b`, `old` `{'a' * 40}` and `new` `{'c' * 40}`",
+                said,
+            )
+            self.assertNotIn("update https", said)
+            self.assertIn("must be at least 14", self.talk.refused("show_subnet_timeline", netuid=3, days=2))
 
     def test_a_path_that_is_not_there(self) -> None:
         for name in (

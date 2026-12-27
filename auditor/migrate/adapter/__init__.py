@@ -25,7 +25,7 @@ MARKER = "# slra-adapter/1"
 # The same files as a package, for `migrate apply --adapter --package`: `pyproject.toml` is beside them. The commit is
 # one of the public repository that has both files as they are here; `tools/check_package.py` installs and compares them.
 PACKAGE = "bittensor-v10-adapter"
-PACKAGE_COMMIT = "404bd2d4011e74361fb629144ee6c41b52493022"
+PACKAGE_COMMIT = "672a108560b707fa713d420fe00f67082537c0b5"
 PACKAGE_URL = (
     "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/archive/"
     f"{PACKAGE_COMMIT}.zip#subdirectory=auditor/migrate/adapter"

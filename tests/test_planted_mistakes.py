@@ -193,6 +193,22 @@ class ReportTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 planted.merge(parts, {})
 
+    def test_the_published_report_is_about_this_adapter_and_explains_every_miss(self):
+        folder = ROOT / "demo-reports"
+        report = json.loads((folder / "planted-mistakes.json").read_text(encoding="utf-8"))
+        first = json.loads((folder / "planted-mistakes-first.json").read_text(encoding="utf-8"))
+        shipped = {name: planted.adapter.sha256(name) for name in planted.adapter.FILES}
+        self.assertEqual(report["adapter"], shipped)
+        self.assertEqual((report["seed"], report["count"]), (planted.SEED, 200))
+        self.assertEqual(report["checks"], list(planted.CHECKS))
+        self.assertEqual([row["where"] for row in report["mistakes"] if row.get("why") == ""], [])
+        text = (folder / "planted-mistakes.md").read_text(encoding="utf-8")
+        self.assertEqual(text, planted.to_markdown(report))
+        self.assertEqual(report["earlier"], {name: first[name] for name in ("seed", "count", "missed")})
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for run in (report, first):
+            self.assertIn(f"{200 - run['missed']} of 200", readme)
+
     def test_the_command_explains_itself(self):
         command = [sys.executable, str(FOLDER / "run.py"), "--help"]
         done = subprocess.run(command, capture_output=True, text=True, timeout=60)

@@ -1,11 +1,11 @@
 name: "Subnet Launch Readiness Auditor"
-description: "Audit a Bittensor subnet repository for launch readiness, or list its bittensor 10 to 11 migration work."
+description: "Audit a Bittensor subnet repository for launch readiness, list its bittensor 10 to 11 migration work, or tell what an update changes."
 branding:
   icon: "check-circle"
   color: "blue"
 inputs:
   command:
-    description: "audit, migrate-scan or migrate-tasks"
+    description: "audit, migrate-scan, migrate-tasks or update"
     required: false
     default: "audit"
   path:
@@ -24,6 +24,10 @@ inputs:
     description: "with netuid: finney, test, or the address of a node"
     required: false
     default: "finney"
+  from:
+    description: "update only: the version to compare with, such as the base commit of a pull request"
+    required: false
+    default: ""
   fail:
     description: "false: report only; the step then fails only on a tool or input error"
     required: false
@@ -66,6 +70,7 @@ runs:
         INPUT_THRESHOLD: ${{ inputs.threshold }}
         INPUT_NETUID: ${{ inputs.netuid }}
         INPUT_NETWORK: ${{ inputs.network }}
+        INPUT_FROM: ${{ inputs.from }}
         INPUT_FAIL: ${{ inputs.fail }}
         INPUT_REPORT: ${{ inputs.report }}
         SLRA_PYTHON: ${{ steps.setup.outputs.python-path }}

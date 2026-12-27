@@ -37,6 +37,29 @@ The examples below use a copy of the code from before the migration:
 cp -r path/to/subnet /tmp/before
 ```
 
+## Two ways
+
+| | Keep the code | Move to the API of 11 |
+|---|---|---|
+| Command | `migrate apply --adapter` | `migrate apply --scaffold`, then `migrate tasks` |
+| Changes in your files | import lines, patched paths in tests, requirements | logging calls by the tool; chain, network and command line by a person or an AI coding tool |
+| Added files | the adapter | request and response models, a server that checks every signature, a signing client |
+| Unmigrated miners and validators | work with the migrated ones | do not: bittensor 11 signs requests in another format |
+| What is left of bittensor 10 | the adapter | nothing |
+
+The two combine: with the adapter in place, a repository can move to bittensor 11's own API file by
+file. The [example subnet](../examples/v10-subnet-demo/README.md) goes both ways, step by step.
+
+### What is left, and what it costs
+
+On [nine public repositories](../demo-reports/real-subnets.md) the adapter leaves 60 of 2,293 places. 32 of the 60 are in one repository; another had nothing to
+move. In the official template 17 are left, all of names that bittensor 10.5.0 had already
+dropped. With the adapter, 241 lines in 185 files changed: imports, requirements and, in
+tests, the paths that they patch. It also adds one or two files that you now carry, about 12,800 lines
+together, most of them bittensor 10.5.0's own code. When this tool ships a fix for them, the same command
+puts the new version in place. On the other way, 1,705 of the 1,707 rewrites are `bt.logging`
+calls moved to Python's `logging`, and the signed network layer is generated.
+
 ## scan
 
 ```bash
@@ -139,7 +162,7 @@ subnet-auditor migrate apply path/to/subnet --adapter            # dry run: prin
 subnet-auditor migrate apply path/to/subnet --adapter --write    # needs a clean git work tree
 ```
 
-The adapter is `bittensor_v10.py` (11,010 lines) and, for code that uses Axon, Dendrite or
+The adapter is `bittensor_v10.py` (11,029 lines) and, for code that uses Axon, Dendrite or
 Synapse, `bittensor_v10_net.py` (1,812 lines). It carries bittensor 10.5.0's names,
 arguments and results over to bittensor 11.3: `Subtensor` and `AsyncSubtensor`,
 `Metagraph`, `Wallet` and `Keypair`, `Balance`, `Config`, `logging`, the weight helpers,

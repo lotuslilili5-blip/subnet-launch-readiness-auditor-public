@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 from typing import Mapping
 
-COMMANDS = ("audit", "migrate-scan", "migrate-tasks")
+COMMANDS = ("audit", "migrate-scan", "migrate-tasks", "update")
 SUMMARY_LIMIT = 1_000_000  # bytes; GitHub accepts 1 MiB of summary per step
 MAX_ANNOTATIONS = 10  # GitHub shows 10 warning annotations per step
 PACKAGE_PARENT = Path(__file__).resolve().parents[1]
@@ -24,8 +24,10 @@ _TITLES = {
     "audit": "Subnet launch readiness",
     "migrate-scan": "Bittensor 11 migration scan",
     "migrate-tasks": "Bittensor 11 migration tasks",
+    "update": "What this update changes",
 }
-_TOOL_EXITS = {"audit": (0, 1, 2), "migrate-scan": (0, 1), "migrate-tasks": (0, 1)}
+_TOOL_EXITS = {"audit": (0, 1, 2), "migrate-scan": (0, 1), "migrate-tasks": (0, 1),
+               "update": (0, 1, 2)}
 
 
 class InputError(Exception):
@@ -123,6 +125,9 @@ def _run(env: Mapping[str, str]) -> int:
         raise InputError(f"netuid must be a subnet's number, not {netuid!r}")
     if netuid and command != "audit":
         raise InputError("netuid belongs to the command audit")
+    old = _input(env, "from", "")
+    if (command == "update") != bool(old) or old.startswith("-"):
+        raise InputError("the command update needs from, the version to compare with; the others do not take it")
     report_input = _input(env, "report", "")
 
     workspace = Path(os.path.abspath(env.get("GITHUB_WORKSPACE") or os.getcwd()))
@@ -141,10 +146,14 @@ def _run(env: Mapping[str, str]) -> int:
             args += ["--netuid", netuid, f"--network={network}"]
     elif command == "migrate-scan":
         args = ["migrate", "scan", str(target), "--output", str(report), "--sarif", sarif]
+    elif command == "update":
+        args = ["update", str(target), "--from", old]
     else:
         args = ["migrate", "tasks", str(target), "--out", str(report)]
     result = _tool(args)
     code = result.returncode
+    if command == "update":
+        report.write_text(result.stdout, encoding="utf-8")
     outputs = env.get("GITHUB_OUTPUT")
     _set_output(outputs, "exit-code", str(code))
     if code not in _TOOL_EXITS[command]:
@@ -159,7 +168,7 @@ def _run(env: Mapping[str, str]) -> int:
     _set_output(outputs, "report", str(report))
     if command == "migrate-tasks":
         _set_output(outputs, "json", str(report.parent / "migration_tasks.json"))
-    else:
+    elif command != "update":
         _set_output(outputs, "sarif", sarif)
     print(f"slra {command} {path}: exit {code}; report {report}")
     if env.get("GITHUB_STEP_SUMMARY"):

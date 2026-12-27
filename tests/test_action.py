@@ -5,6 +5,7 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,6 +71,26 @@ class ActionRunTests(unittest.TestCase):
             code, said = self.run_action(path="examples/fixtures/complete", **wrong)
             self.assertEqual(code, 3)
             self.assertIn("netuid", said)
+
+    def test_an_update_is_explained(self):
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(self.tmp / "repo")]
+        (self.tmp / "repo").mkdir()
+        subprocess.run([*git, "init", "-q"], check=True)
+        for text in ("SHARE = 0.4\n", "SHARE = 0.2\n"):
+            (self.tmp / "repo" / "reward.py").write_text(text, encoding="utf-8")
+            subprocess.run([*git, "add", "-A"], check=True)
+            subprocess.run([*git, "commit", "-q", "-m", "Faster"], check=True)
+        code, _ = self.run_action(self.tmp / "repo", command="update", **{"from": "HEAD~1"})
+        self.assertEqual((code, self.outputs()["exit-code"]), (1, "1"))
+        text = self.summary.read_text(encoding="utf-8")
+        self.assertIn("# Update leaflet: LOOK FIRST", text)
+        self.assertIn("`SHARE`: `0.4` -> `0.2`", text)
+        self.assertEqual(Path(self.outputs()["report"]).read_text(encoding="utf-8").strip() in text, True)
+        self.assertNotIn("sarif", self.outputs())
+        for wrong in ({"command": "update"}, {"command": "audit", "from": "HEAD~1"}, {"command": "update", "from": "--all"}):
+            code, said = self.run_action(self.tmp / "repo", **wrong)
+            self.assertEqual(code, 3, said)
+            self.assertIn("from", said)
 
     def test_below_threshold_fails_the_step(self):
         code, _ = self.run_action(path="examples/fixtures/below")

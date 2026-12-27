@@ -18,7 +18,8 @@ python3 examples/planted-mistakes/run.py --part 1/20 --out 1.json # a twentieth 
 ```
 
 It needs Linux, Python 3.11 or newer and, for the chain, Docker. [CI](../../.github/workflows/planted-mistakes.yml) does all
-200 on 20 machines. The mistakes are drawn by chance from a fixed seed, so everybody gets the same ones; another `--seed`
+200 on 20 machines. In the second run one of them was lost on the way, with a mistake that made a loop without an end; its
+ten were done again, now with a limit of memory for each program. The mistakes are drawn by chance from a fixed seed, so everybody gets the same ones; another `--seed`
 gives others. Each machine also runs all checks on a copy without a mistake, where none may raise an alarm.
 
 [`notes.json`](notes.json) holds what we found when we read the ones that nobody noticed.

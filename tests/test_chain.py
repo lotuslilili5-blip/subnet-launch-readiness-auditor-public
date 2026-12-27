@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import unittest
 from unittest import mock
@@ -152,6 +153,49 @@ class NodeTests(unittest.TestCase):
                 with served(Chain(7), busy=list(busy)) as address:
                     with self.assertRaisesRegex(ChainError, rf"answers with an error \({busy[0]}\): nothing"):
                         node(address)("chain_getFinalizedHead", [])
+
+    def test_a_node_that_counts_what_it_gives_out_is_given_time(self) -> None:
+        """The public archive node answers "rate limit exceeded" with a status of 200."""
+        chain, clock, naps, refusals = Chain(7, version_key=9), [1000.0], [], [2]
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+        def sleep(pause: float) -> None:
+            naps.append(pause)
+            clock[0] += pause
+
+        def opened(request, timeout):
+            asked = json.loads(request.data)
+            if refusals[0]:
+                refusals[0] -= 1
+                return Answer(b'{"error": {"code": 1, "message": "Historical work rate limit exceeded"}}')
+            return Answer(json.dumps({"result": chain(asked["method"], asked["params"])}).encode())
+
+        with (
+            mock.patch("auditor.chain.time.sleep", sleep),
+            mock.patch("auditor.chain.time.monotonic", lambda: clock[0]),
+            mock.patch("auditor.chain.urllib.request.urlopen", opened),
+        ):
+            self.assertEqual(read_subnet(node("local"), 7).version_key, 9)
+            self.assertGreater(max(naps), 1)  # it gets a rest
+            self.assertGreater(len(naps), 2)  # and then one question after the other
+
+            ask = node("local")
+            for _ in range(6):  # 15 refusals before each answer: slow, but it goes on
+                refusals[0] = 15
+                ask("chain_getFinalizedHead", [])
+
+            refusals[0], began = 10_000, clock[0]
+            for wait in (
+                (40, 70),
+                (0, 5),
+            ):  # not one answer in all that time; and the next one does not wait again
+                with self.assertRaisesRegex(ChainError, "rate limit exceeded"):
+                    ask("chain_getFinalizedHead", [])
+                self.assertTrue(wait[0] <= clock[0] - began <= wait[1], clock[0] - began)
+                began = clock[0]
 
     def test_an_error_of_the_node(self) -> None:
         with self.assertRaisesRegex(

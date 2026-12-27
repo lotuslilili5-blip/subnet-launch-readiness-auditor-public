@@ -37,7 +37,7 @@ _LIMITS = (
     "The code was read and not run, and the chain was only asked. A GO means that nothing was found, not that the "
     "subnet works."
 )
-_GITHUB = re.compile(r"(?i)github\.com[/:]([\w.-]+)/([\w.-]+?)(?:\.git)?(?:[/#?\s]|$)")
+_GITHUB = re.compile(r"(?i)github\.com[/:](?!orgs/)([\w.-]+)/([\w.-]+?)(?:\.git)?(?:[/#?\s]|$)")
 _ORIGIN = re.compile(r"""^\s*\[remote "origin"\]\s*$(?:\n(?!\s*\[).*)*?\n\s*url\s*=\s*(\S+)""", re.M)
 
 
