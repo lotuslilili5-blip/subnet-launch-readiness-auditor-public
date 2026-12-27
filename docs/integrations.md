@@ -5,7 +5,7 @@ The same checks, where you already work. Nothing here runs your code, and nothin
 
 | Where | What it does there |
 |---|---|
-| [AI coding tools](#ai-coding-tools) | looks names of bittensor up, checks the code that the tool writes, and migrates a repository step by step |
+| [AI coding tools](#ai-coding-tools) | looks names of bittensor up, checks the code that the tool writes, migrates a repository step by step, and explains an update |
 | [GitHub Action](#github-action) | a report and annotations on every push, or a gate |
 | [Code scanning](#code-scanning) | each finding stays on GitHub, at its line, until it is gone |
 | [pre-commit](#pre-commit) | stops a commit that brings back a call that bittensor 11 does not have |
@@ -63,13 +63,16 @@ is", or "Is this call right for bittensor 11?".
 | `list_migration_tasks` | the work left for the API of 11, in order, with each target's signature |
 | `audit_launch_readiness` | the 20 checks of the [launch audit](audit.md) |
 | `check_launch` | GO, LOOK FIRST or NO-GO for a subnet number: [the code against the live chain](audit.md#code-and-chain-together) |
+| `explain_update` | [what a new version changes](updates.md) for whoever runs the repository, and what its authors do not name |
+| `check_miner_rewards` | which part of the miners' rewards a subnet holds back, and [since which block](updates.md#what-the-chain-says-of-every-subnet) |
+| `show_subnet_timeline` | months of that for one subnet, [beside the commits of its repository](updates.md#one-subnet-over-months) |
 
 `migrate rehearse`, which runs a repository's tests, is not among them: start it yourself.
 
 No server wanted? [bittensor 11, for AI coding tools](bittensor-11-for-ai-tools.md) is a page of instructions to copy into
 `AGENTS.md`, `CLAUDE.md` or the like.
 
-The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, to ask a public node of the chain.
+The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, `explain_update` with a subnet's number, `check_miner_rewards` and `show_subnet_timeline`, to ask a public node of the chain.
 Its answers quote lines of your code, and your coding tool passes them to its model.
 
 ## GitHub Action
@@ -84,17 +87,32 @@ jobs:
       - uses: actions/checkout@v7
       - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@cd62d7f294834d5c0165dcb658f629e61df51d48
         with:
-          command: migrate-scan   # or audit, migrate-tasks
+          command: migrate-scan   # or audit, migrate-tasks, update
           fail: "false"           # report without failing the job
+```
+
+On a pull request, `update` tells the reviewer what the change does to whoever runs the subnet, and which change of
+rewards its author did not mention:
+
+```yaml
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # both versions are needed
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@cd62d7f294834d5c0165dcb658f629e61df51d48
+        with:
+          command: update
+          from: ${{ github.event.pull_request.base.sha }}
+          fail: "false"
 ```
 
 | Input | Default | Meaning |
 |---|---|---|
-| `command` | `audit` | `audit` (the readiness gate), `migrate-scan` or `migrate-tasks` |
+| `command` | `audit` | `audit` (the readiness gate), `migrate-scan`, `migrate-tasks` or [`update`](updates.md) |
 | `path` | `.` | the directory to check, relative to the workspace |
 | `threshold` | `80` | `audit` only: the score the gate needs, 0 to 100 |
 | `netuid` | none | `audit` only: the subnet's number; the report is then [the board](audit.md#code-and-chain-together) that holds the code against its live settings |
 | `network` | `finney` | with `netuid`: `finney`, `test`, or the address of a node |
+| `from` | none | `update` only, and needed there: the version to compare with, a commit, tag or branch |
 | `fail` | `true` | `false` reports without failing the step; a tool or input error (exit 3) fails it either way |
 | `report` | a new folder in the runner's temp directory | where to write the Markdown report, relative to the workspace |
 | `python-version` | `3.12` | the Python the action runs with, from `actions/setup-python`; your job's `python3` stays as it was. Empty uses the runner's `python3` (3.11+) |

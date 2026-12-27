@@ -11,7 +11,7 @@ from auditor.tools import TOOLS
 ROOT = Path(__file__).resolve().parents[1]
 PITCH = ROOT / "PITCH.md"
 TEMPLATE = ROOT / ".github" / "ISSUE_TEMPLATE" / "migration-report.md"
-DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md")]
+DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md")]
 TOTALS = json.loads((ROOT / "demo-reports" / "real-subnets.json").read_text(encoding="utf-8"))["totals"]
 PROOF = json.loads((ROOT / "demo-reports" / "chain-proof.json").read_text(encoding="utf-8"))
 
@@ -48,9 +48,9 @@ class DocsTests(unittest.TestCase):
         self.readme = _text(ROOT / "README.md")
         self.pitch = _text(PITCH)
 
-    def test_readme_first_screen_asks_for_the_launch_and_then_migrates(self):
+    def test_readme_first_screen_names_the_three_moments(self):
         head = "\n".join(self.readme.splitlines()[:45])
-        for text in ("GO, LOOK FIRST or", "path/to/subnet --netuid N", "bittensor 11", "migrate apply path/to/subnet --adapter",
+        for text in ("GO, LOOK FIRST or", "path/to/subnet --netuid N", "update path/to/subnet", "watch", "bittensor 11", "migrate apply path/to/subnet --adapter",
                      "migrate prove", "demo-reports/real-subnets.md", "https://youtu.be/4z9DBwQQQ78"):
             self.assertIn(text, head)
 
@@ -62,7 +62,7 @@ class DocsTests(unittest.TestCase):
                     self.assertIn(count, _flat(text))
         adapter = TOTALS["adapter"]
         self.assertIn(f"| {adapter['tasks']:,} | {TOTALS['tasks']:,} |", self.readme)
-        self.assertIn(f"{adapter['lines']} lines in {adapter['files']} files changed", _flat(self.readme))
+        self.assertIn(f"{adapter['lines']} lines in {adapter['files']} files changed", _flat(_text(DOCS[0])))
         self.assertEqual([TOTALS["introduced"], TOTALS["broken"], adapter["introduced"], adapter["broken"]], [0] * 4)
         self.assertIn("| 0 / 0 | 0 / 0 |", self.readme)
 
@@ -78,6 +78,21 @@ class DocsTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn(total, _flat(text))
                 self.assertIn(f"{counts['known difference']} known", _flat(text))
+
+    def test_the_docs_quote_the_study_and_the_exam_as_they_ran(self):
+        study = json.loads(_text(ROOT / "demo-reports" / "held-back.json"))
+        silent = study["without_a_commit"]
+        exam = json.loads(_text(ROOT / "demo-reports" / "update-exam.json"))
+        most = exam["second"]["changes"]["most important"]
+        for name, text in (("README.md", self.readme), ("PITCH.md", self.pitch), ("docs/updates.md", _text(DOCS[3]))):
+            with self.subTest(name):
+                self.assertRegex(_flat(text), rf"\b{study['steps']['up']} steps up")
+                self.assertRegex(_flat(text).replace("*", ""), rf"{silent['of_subnets']} subnets with such a step whose public history could be read, {silent['subnets']} had one without a commit")
+                self.assertRegex(_flat(text), rf"{most['missed']} of (the )?{sum(most.values())}\b")
+                wrong = exam["third"]
+                self.assertIn(f"{wrong['leaflets with a wrong statement']} of {wrong['updates']} leaflets", _flat(text))
+        text = _text(ROOT / "demo-reports" / "held-back.md")
+        self.assertIn(f"**{silent['subnets']} of {silent['of_subnets']}**", text)
 
     def test_the_docs_quote_the_audits_as_they_ran(self):
         page = _text(ROOT / "demo-reports" / "real-audits.md")
@@ -167,10 +182,10 @@ class DocsTests(unittest.TestCase):
         logging_share = f"{TOTALS['logging_rewrites']:,} of the {TOTALS['rewritten']:,}"
         required = {
             "docs/integrations.md": (_text(DOCS[2]), ("first 10 findings", "only Linux runners are tested")),
-            "README.md": (self.readme, (logging_share, "11.3", "No outside team has used it yet",
+            "README.md": (self.readme, ("11.3", "No outside team has used it yet",
                                         "leaves out calls that hardly any published subnet makes")),
             "PITCH.md": (self.pitch, (logging_share, "11.3", "No outside team has used it yet")),
-            "docs/migration.md": (_text(DOCS[0]), ("configure_verifier", "What the adapter leaves out",
+            "docs/migration.md": (_text(DOCS[0]), (logging_share, "configure_verifier", "What the adapter leaves out",
                                                    "A clean scan means that no usage of bittensor 10 was found")),
         }
         for name, (text, phrases) in required.items():

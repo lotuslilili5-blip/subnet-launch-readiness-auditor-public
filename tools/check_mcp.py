@@ -64,10 +64,14 @@ async def migrate(command: list[str], folder: Path, mode: str) -> str:
         await ask(
             "check_launch", nowhere, "the chain cannot be reached", wrong=True
         )  # no part of this is online
+        await ask(
+            "explain_update", {"path": ".", "old": "HEAD"}, "Nothing changed between these two versions."
+        )
         unused = (
             offered
             - {tool for tool, _, _ in WAY}
-            - {"lookup_bittensor_name", "check_bittensor_code", "check_launch"}
+            - {"lookup_bittensor_name", "check_bittensor_code", "check_launch", "explain_update"}
+            - {"check_miner_rewards", "show_subnet_timeline"}  # they would ask the chain
         )
         if unused:
             raise SystemExit(f"not tried: {', '.join(sorted(unused))}")

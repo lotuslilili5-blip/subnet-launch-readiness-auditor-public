@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
+import http.client
+import io
 import json
 import unittest
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from time import monotonic as real_time  # the tests replace both in the module
+from time import sleep as really_sleep
 from unittest import mock
 
 from auditor.chain import (
+    AT_ONCE,
     NETWORKS,
     ChainError,
     Subnet,
@@ -114,6 +122,76 @@ class ReadTests(unittest.TestCase):
                 read_subnet(Chain(7), netuid)
 
 
+class Archive:
+    """A node that counts: how many requests come in a minute, and how much of the past it gives out.
+
+    Its clock runs two hundred times as fast as ours.
+    """
+
+    FAST = 200
+
+    def __init__(self, several=None, wrong=None, work=10**9, requests=10**9, rest=60) -> None:
+        self.several, self.wrong, self.work, self.requests, self.rest = (
+            several,
+            wrong or {},
+            work,
+            requests,
+            rest,
+        )
+        self.began, self.filled = real_time(), 0.0
+        self.sizes, self.bodies, self.naps, self.answered, self.times = [], [], [], [], []
+        self.refused = 0
+
+    @property
+    def clock(self) -> float:
+        return (real_time() - self.began) * self.FAST
+
+    @contextlib.contextmanager
+    def at_work(self):
+        with (
+            mock.patch("auditor.chain.time.sleep", self.sleep),
+            mock.patch("auditor.chain.time.monotonic", lambda: self.clock),
+            mock.patch("auditor.chain.urllib.request.urlopen", self.opened),
+        ):
+            yield
+
+    def sleep(self, pause: float) -> None:
+        self.naps.append(pause)
+        really_sleep(pause / self.FAST)
+
+    def opened(self, request, timeout):
+        really_sleep(0.4 / self.FAST)
+        body = json.loads(request.data)
+        self.bodies.append(body)
+        self.sizes.append(len(body) if isinstance(body, list) else 1)
+        self.times = [one for one in self.times if one > self.clock - 60]
+        if len(self.times) >= (self.requests if self.refused == 0 else 100 * bool(self.requests)):
+            self.refused += 1
+            raise self.error(429, {"Retry-After": str(self.rest)})
+        self.times.append(self.clock)
+        if isinstance(body, list) and self.several is not None:
+            if isinstance(self.several, int):
+                raise self.error(self.several, {})
+            return io.BytesIO(self.several)
+        told = [self.answer(one) for one in body] if isinstance(body, list) else self.answer(body)
+        return io.BytesIO(json.dumps(told[::-1] if isinstance(told, list) else told).encode())  # in any order
+
+    def error(self, code: int, headers: dict) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError("http://node", code, "no", headers, io.BytesIO(b""))
+
+    def answer(self, asked: dict) -> dict:
+        number = asked["params"][0]
+        self.work += int((self.clock - self.filled) * 2)
+        self.filled = self.clock
+        if self.work <= 0:
+            return {"id": asked["id"], "error": {"message": "Historical work rate limit exceeded"}}
+        self.work -= 1
+        if number in self.wrong:
+            return {"id": asked["id"], "error": {"message": self.wrong[number]}}
+        self.answered.append(number)
+        return {"id": asked["id"], "result": f"{asked['method']} {number}"}
+
+
 class NodeTests(unittest.TestCase):
     def test_networks(self) -> None:
         self.assertEqual(endpoint("finney"), NETWORKS["finney"])
@@ -152,6 +230,168 @@ class NodeTests(unittest.TestCase):
                 with served(Chain(7), busy=list(busy)) as address:
                     with self.assertRaisesRegex(ChainError, rf"answers with an error \({busy[0]}\): nothing"):
                         node(address)("chain_getFinalizedHead", [])
+
+    def test_a_node_that_counts_what_it_gives_out_is_given_time(self) -> None:
+        """The public archive node answers "rate limit exceeded" with a status of 200."""
+        chain, clock, naps, refusals = Chain(7, version_key=9), [1000.0], [], [2]
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+        def sleep(pause: float) -> None:
+            naps.append(pause)
+            clock[0] += pause
+
+        def opened(request, timeout):
+            asked = json.loads(request.data)
+            if refusals[0]:
+                refusals[0] -= 1
+                return Answer(b'{"error": {"code": 1, "message": "Historical work rate limit exceeded"}}')
+            return Answer(json.dumps({"result": chain(asked["method"], asked["params"])}).encode())
+
+        with (
+            mock.patch("auditor.chain.time.sleep", sleep),
+            mock.patch("auditor.chain.time.monotonic", lambda: clock[0]),
+            mock.patch("auditor.chain.urllib.request.urlopen", opened),
+        ):
+            self.assertEqual(read_subnet(node("local"), 7).version_key, 9)
+            self.assertGreater(max(naps), 1)  # it gets a rest
+            self.assertGreater(len(naps), 2)  # and then one question after the other
+
+            ask = node("local")
+            for _ in range(6):  # 15 refusals before each answer: slow, but it goes on
+                refusals[0] = 15
+                ask("chain_getFinalizedHead", [])
+
+            refusals[0], began = 10_000, clock[0]
+            for wait in (
+                (40, 70),
+                (0, 5),
+            ):  # not one answer in all that time; and the next one does not wait again
+                with self.assertRaisesRegex(ChainError, "rate limit exceeded"):
+                    ask("chain_getFinalizedHead", [])
+                self.assertTrue(wait[0] <= clock[0] - began <= wait[1], clock[0] - began)
+                began = clock[0]
+
+    def test_what_is_asked_at_once_goes_out_together(self) -> None:
+        """A public node counts the requests from one address: two hundred questions must not be two hundred."""
+        told = Archive()
+        with told.at_work(), ThreadPoolExecutor(AT_ONCE) as pool:
+            ask = node("local")
+            found = list(pool.map(lambda number: ask("state_get", [number]), range(200)))
+        self.assertEqual(found, [f"state_get {number}" for number in range(200)])  # to each its own answer
+        self.assertLess(len(told.sizes), 100)
+        self.assertEqual(sum(told.sizes), 200)
+
+    def test_a_few_that_ask_one_thing_after_the_other_share_their_requests(self) -> None:
+        told = Archive()
+        with told.at_work(), ThreadPoolExecutor(6) as pool:
+            ask = node("local")
+            list(
+                pool.map(
+                    lambda first: [ask("state_get", [first + step]) for step in range(20)], range(0, 600, 100)
+                )
+            )
+        self.assertEqual(sum(told.sizes), 120)
+        self.assertLess(len(told.sizes), 60)
+
+    def test_one_question_goes_out_as_it_always_did(self) -> None:
+        told = Archive()
+        with told.at_work():
+            node("local")("state_get", [1])
+        self.assertEqual(told.bodies, [{"jsonrpc": "2.0", "id": 1, "method": "state_get", "params": [1]}])
+
+    def test_a_node_that_takes_only_one_question_at_a_time(self) -> None:
+        for wrong in (b'{"error": {"code": -32600, "message": "batches are off"}}', b"", b"[]", 400, 413):
+            with self.subTest(wrong):
+                told = Archive(several=wrong)
+                with told.at_work(), ThreadPoolExecutor(AT_ONCE) as pool:
+                    ask = node("local")
+                    found = list(pool.map(lambda number: ask("state_get", [number]), range(30)))
+                self.assertEqual(found, [f"state_get {number}" for number in range(30)])
+                self.assertLess(sum(size > 1 for size in told.sizes), 5)  # it is not tried again and again
+
+    def test_an_error_goes_to_the_one_who_asked(self) -> None:
+        told = Archive(wrong={3: "State already discarded"})
+        with told.at_work(), ThreadPoolExecutor(AT_ONCE) as pool:
+            ask = node("local")
+            asked = [pool.submit(ask, "state_get", [number]) for number in range(8)]
+            for number, one in enumerate(asked):
+                if number == 3:
+                    with self.assertRaisesRegex(ChainError, "can be read: State already discarded"):
+                        one.result()
+                else:
+                    self.assertEqual(one.result(), f"state_get {number}")
+
+    def test_only_what_was_refused_is_asked_again(self) -> None:
+        told = Archive(work=20)
+        with told.at_work(), ThreadPoolExecutor(AT_ONCE) as pool:
+            ask = node("local")
+            found = list(pool.map(lambda number: ask("state_get", [number]), range(60)))
+        self.assertEqual(found, [f"state_get {number}" for number in range(60)])
+        self.assertEqual(sorted(told.answered), list(range(60)))  # none of them twice
+        self.assertGreater(told.clock, 15)  # two in a second, once the store is empty
+
+    def test_a_slow_node_gets_full_portions(self) -> None:
+        """Eight that ask one thing after the other: four of their questions go out every two seconds, not one."""
+        told = Archive(work=4)
+        with told.at_work(), ThreadPoolExecutor(8) as pool:
+            ask = node("local")
+            list(
+                pool.map(
+                    lambda first: [ask("state_get", [first + step]) for step in range(9)], range(0, 80, 10)
+                )
+            )
+        late = told.sizes[len(told.sizes) // 2 : -3]
+        self.assertGreater(sum(late) / len(late), 3, told.sizes)
+
+    def test_a_node_that_names_the_rest_gets_it(self) -> None:
+        """The archive node: 429, "Too many requests from this source", Retry-After: 60."""
+        told = Archive(requests=5)
+        with told.at_work():
+            ask = node("local")
+            found = [ask("state_get", [number]) for number in range(80)]
+        self.assertEqual(found, [f"state_get {number}" for number in range(80)])
+        self.assertEqual(told.refused, 1)  # it was asked again once, after the rest, and then slowly enough
+        self.assertTrue(50 < max(told.naps) <= 60, told.naps)
+
+    def test_the_rest_is_for_all_who_ask(self) -> None:
+        """Requests that were under way when the first one was refused are no new refusals."""
+        told = Archive(requests=5)
+        with told.at_work(), ThreadPoolExecutor(AT_ONCE) as pool:
+            ask = node("local")
+            found = list(pool.map(lambda number: ask("state_get", [number]), range(300)))
+        self.assertEqual(found, [f"state_get {number}" for number in range(300)])
+        self.assertLess(told.refused, 6)
+
+    def test_a_rest_that_is_too_long(self) -> None:
+        told = Archive(requests=0, rest=3600)
+        with told.at_work():
+            with self.assertRaisesRegex(ChainError, r"\(429\).*3600 seconds.*nothing about it was checked"):
+                node("local")("state_get", [1])
+        self.assertEqual(told.naps, [])
+
+        told = Archive(requests=0)  # it promises 60 seconds again and again
+        with told.at_work():
+            ask = node("local")
+            with self.assertRaisesRegex(ChainError, r"\(429\)"):
+                ask("state_get", [1])
+            self.assertTrue(100 < told.clock < 200, told.clock)
+            before = told.clock
+            with self.assertRaisesRegex(ChainError, r"\(429\)"):
+                ask("state_get", [1])
+            self.assertLess(told.clock - before, 5)
+
+    def test_an_answer_that_breaks_off(self) -> None:
+        with (
+            mock.patch("auditor.chain.urllib.request.urlopen", side_effect=http.client.IncompleteRead(b"[")),
+            ThreadPoolExecutor(4) as pool,
+        ):
+            ask = node("local")
+            for one in [pool.submit(ask, "state_get", [number]) for number in range(4)]:
+                with self.assertRaisesRegex(ChainError, "cannot be reached"):
+                    one.result(timeout=10)
 
     def test_an_error_of_the_node(self) -> None:
         with self.assertRaisesRegex(

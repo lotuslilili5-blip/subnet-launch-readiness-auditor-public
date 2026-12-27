@@ -1,0 +1,31 @@
+{
+  "schema": "slra-held-back/1",
+  "block": 9812111,
+  "date": "2026-12-27",
+  "days": 90,
+  "now": {
+    "subnets": 144,
+    "nothing": 90,
+    "half": 46,
+    "all": 27
+  },
+  "steps": {
+    "up": 96,
+    "up_subnets": 59,
+    "down": 100,
+    "down_subnets": 64
+  },
+  "week_before": {
+    "no public repository": 11,
+    "some commit": 49,
+    "the repository is younger": 11,
+    "no commit": 25
+  },
+  "without_a_commit": {
+    "steps": 25,
+    "of": 74,
+    "subnets": 17,
+    "of_subnets": 44,
+    "most": 7
+  }
+}

@@ -39,6 +39,9 @@ from auditor.migrate.verify import verify_repo
 from auditor.model import PASS_MARK, AuditError
 from auditor.remote import cloned_repo, is_url
 from auditor.report import to_markdown as audit_to_markdown
+from auditor.update import receipt, show, timeline, watch
+from auditor.update.command import compare
+from auditor.update.memory import usual
 
 LONGEST = 30_000  # characters of an answer, about 9,000 tokens: some clients complain about more than 10,000
 INSTRUCTIONS = (
@@ -49,7 +52,10 @@ INSTRUCTIONS = (
     "shows and `apply_migration` makes the change of its imports, with a file that carries bittensor 10's names over to "
     "11.3. To rewrite it for 11's own API, `list_migration_tasks` gives the work in steps. `verify_migration` checks "
     "the result. `audit_launch_readiness` is about documentation, structure, tests and security, and `check_launch` "
-    "holds a subnet's code against the live settings of its number on the chain. Everything is read and "
+    "holds a subnet's code against the live settings of its number on the chain. For whoever runs a miner or a "
+    "validator, `explain_update` tells what a new version of a repository changes, and `check_miner_rewards` which "
+    "part of the miners' rewards a subnet holds back; `show_subnet_timeline` puts months of that beside the commits of "
+    "its repository. Everything is read and "
     "nothing of the repository is run, so run its tests afterwards. Only `apply_migration` writes, and only where git "
     "can undo it."
 )
@@ -301,6 +307,32 @@ def check_launch(netuid: int, path: str | None = None, network: str = "finney") 
     return _in_tools(board_to_markdown(board)).replace(
         "The audit alone shows", "`audit_launch_readiness` shows"
     )
+
+
+def explain_update(
+    path: str, old: str | None = None, new: str = "HEAD", days: int | None = None, netuid: int | None = None
+) -> str:
+    if old and days:
+        raise AuditError("give `old` or `days`, not both")
+    where = path if is_url(path) else str(existing_folder(os.path.expanduser(path)))
+    found, moment = compare(where, old, new, None if old else days or 7)
+    said = show.to_markdown(found)
+    if netuid is not None:
+        said += "\n" + receipt.to_markdown(receipt.read(node(watch.HISTORY), netuid, moment))
+    return said
+
+
+def check_miner_rewards(netuids: list[int] | None = None) -> str:
+    return watch.to_markdown(watch.read(node(watch.HISTORY), netuids or (), usual()), bool(netuids))
+
+
+def show_subnet_timeline(netuid: int, days: int = timeline.DAYS) -> str:
+    found = timeline.read(node(watch.HISTORY), netuid, days, memory=usual())
+    return _in_tools(timeline.to_markdown(found, _explain))
+
+
+def _explain(repository: str, old: str, new: str) -> str:
+    return f"`explain_update` with `path` `{repository}`, `old` `{old}` and `new` `{new}`"
 
 
 # --------------------------------------------------------------------------
@@ -612,6 +644,71 @@ TOOLS = {
                 network=_text("finney (default), test, local, or the address of a node."),
             ),
             check_launch,
+        ),
+        Tool(
+            "explain_update",
+            "What an update changes",
+            "What a new version of a repository does to whoever runs it, before it is installed: what the authors say, "
+            "which changed code may touch rewards, rules or the program's powers, and what the authors do not name. "
+            "It judges by names in the code, so read the lines that it points to.",
+            _takes(
+                ("path",),
+                path=_ANYWHERE,
+                old=_text("The version that runs now: a commit, tag or branch."),
+                new=_text("The version that is offered (default HEAD)."),
+                days={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650,
+                    "description": "Without `old`: from the version of so many days ago (default 7).",
+                },
+                netuid={
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "The subnet's number: adds how its rewards moved on the chain after the update.",
+                },
+            ),
+            explain_update,
+        ),
+        Tool(
+            "check_miner_rewards",
+            "Miners' rewards that are held back",
+            "Which part of the miners' rewards goes to the subnet's own owner and so to no miner, whether that "
+            "changed in the last week, and since which block. Read from the chain.",
+            _takes(
+                (),
+                netuids={
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 0, "maximum": 65535},
+                    "maxItems": 20,
+                    "description": "Subnet numbers. Without them, all subnets where it changed.",
+                },
+            ),
+            check_miner_rewards,
+        ),
+        Tool(
+            "show_subnet_timeline",
+            "One subnet over months",
+            "When a subnet began or stopped to hold back its miners' rewards, with the block of each step, and what was "
+            "committed to its public main branch in the week before it. Read from the chain and from GitHub; takes up to "
+            "a minute.",
+            _takes(
+                ("netuid",),
+                netuid={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "The subnet's number.",
+                },
+                days={
+                    "type": "integer",
+                    "minimum": 14,
+                    "maximum": 365,
+                    "description": "How far back (default 90).",
+                },
+            ),
+            show_subnet_timeline,
         ),
     )
 }

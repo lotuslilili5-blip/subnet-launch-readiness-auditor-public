@@ -1,0 +1,55 @@
+{
+  "about": "Real updates of public subnet repositories, drawn at random. AI readers and AI judges.",
+  "bars": {
+    "most important changes missed, at most": "30%",
+    "wrong statements, at most": "1 in 3 leaflets"
+  },
+  "first": {
+    "tool": "before the rebuild",
+    "updates": 89,
+    "left out as too large": 11,
+    "changes": 131,
+    "most important": {
+      "found": 27,
+      "missed": 21
+    }
+  },
+  "second": {
+    "tool": "frozen before the draw",
+    "updates": 75,
+    "repositories": 52,
+    "readers": 3,
+    "updates with nothing to tell": 16,
+    "changes": {
+      "most important": {
+        "told": 23,
+        "named": 8,
+        "missed": 1
+      },
+      "important": {
+        "told": 27,
+        "named": 30,
+        "missed": 0
+      },
+      "small": {
+        "told": 13,
+        "named": 12,
+        "missed": 0
+      }
+    },
+    "lines": 270,
+    "wrong statements": 33,
+    "leaflets with a wrong statement": 17
+  },
+  "third": {
+    "tool": "frozen before the draw",
+    "updates": 36,
+    "repositories": 36,
+    "judges": 2,
+    "lines": 130,
+    "wrong statements": 16,
+    "of them in the lines": 6,
+    "leaflets with a wrong statement": 12,
+    "changes that a leaflet called nothing": 4
+  }
+}

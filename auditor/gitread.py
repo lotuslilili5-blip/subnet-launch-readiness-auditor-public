@@ -17,8 +17,12 @@ from pathlib import Path
 _LFS = frozenset({"git-lfs clean -- %f", "git-lfs filter-process"})
 
 
-def run(root: Path, *args: str, timeout: float) -> subprocess.CompletedProcess[bytes] | None:
-    """The finished git command, or None where git is not installed. Raises as ``subprocess`` does."""
+def run(
+    root: Path, *args: str, timeout: float, given: bytes = b""
+) -> subprocess.CompletedProcess[bytes] | None:
+    """The finished git command, or None where git is not installed. Raises as ``subprocess`` does.
+
+    ``given`` is what the command reads from its input."""
     git = shutil.which("git")
     if git is None:
         return None
@@ -31,9 +35,7 @@ def run(root: Path, *args: str, timeout: float) -> subprocess.CompletedProcess[b
         "GIT_ALLOW_PROTOCOL": "none",
     }
     command = [git, "-c", "core.fsmonitor=false", "--no-optional-locks", "--no-pager", "-C", str(root), *args]
-    return subprocess.run(
-        command, stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=timeout, check=False
-    )
+    return subprocess.run(command, input=given, capture_output=True, env=env, timeout=timeout, check=False)
 
 
 def head_time(root: Path) -> int | None:

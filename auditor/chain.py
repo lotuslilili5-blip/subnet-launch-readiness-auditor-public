@@ -8,8 +8,10 @@ length is refused, not guessed.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import struct
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -31,6 +33,13 @@ RAO = 1_000_000_000
 _PALLET = "SubtensorModule"
 _SECONDS = 20
 _PAUSES = (1, 3, 9)  # seconds before a node that is busy is asked again
+# The public archive node takes about a hundred requests in a minute from one address, and then none for 60 seconds. Apart
+# from that it answers about ninety questions about the past, and then four in a minute (seen in December 2026).
+_LANES, _TOGETHER = 4, 8  # the most requests at the same time, and the most questions in one
+AT_ONCE = _LANES * _TOGETHER  # so many threads can be answered at the same time
+_REST, _FEW, _APART = 2.0, 4, 2.0  # after a refusal: a rest, and then so few questions every two seconds
+_PATIENCE = 45.0  # seconds without one answer to anybody, apart from the rests that the node itself asks for
+_LONGEST_REST = 150  # seconds of such rests, one after the other
 _LONGEST_ANSWER = 5_000_000
 _MOST_NODES = 1000
 _LONGEST_TEXT = 200
@@ -138,41 +147,190 @@ def endpoint(network: str) -> str:
 
 
 def node(network: str) -> Ask:
-    """What asks the node of this network."""
-    address = endpoint(network)
+    """What asks the node of this network; several threads may ask at once."""
+    return _Line(endpoint(network)).ask
 
-    def ask(method: str, params: list) -> object:
-        body = question(method, params).encode()
-        headers = {"Content-Type": "application/json", "User-Agent": "subnet-auditor"}
-        request = urllib.request.Request(address, body, headers)
-        for pause in (*_PAUSES, None):
+
+class _Question:
+    """One question on its way, and what came of it: a result, or why there is none."""
+
+    def __init__(self, method: str, params: list) -> None:
+        self.asked, self.settled = (method, params), threading.Event()
+        self.result: object = None
+        self.why: str | None = None
+
+    def settle(self, result: object = None, why: str | None = None) -> None:
+        self.result, self.why = result, why
+        self.settled.set()
+
+
+class _Line:
+    """The way to one node, for all threads.
+
+    A few requests are under way at a time, and what is asked meanwhile goes out together in the next ones: a public
+    node counts the requests from one address, and apart from that the work. One that refuses gets the rest that it
+    asks for, and then smaller portions, further apart.
+    """
+
+    def __init__(self, address: str) -> None:
+        self.address = address
+        self.lock = threading.Lock()  # of all that follows
+        self.waiting: list[_Question] = []
+        self.open = 0  # the questions that nobody has an answer to yet
+        self.sending = 0  # the threads that send for all
+        self.most, self.apart = _TOGETHER, 0.0
+        self.free = self.rest = 0.0  # when the next request may go out; until when the node wants none
+        self.since: float | None = None  # when it began to refuse without one answer to anybody
+        self.granted = 0.0  # the rests since then that it asked for itself
+
+    def ask(self, method: str, params: list) -> object:
+        one = _Question(method, params)
+        with self.lock:
+            self.waiting.append(one)
+            self.open += 1
+            more = self.sending < _LANES and self.sending * _TOGETHER < self.open
+            self.sending += more
+        if more:
+            threading.Thread(target=self._send, daemon=True).start()
+        one.settled.wait()
+        with self.lock:
+            self.open -= 1
+        if one.why is not None:
+            raise ChainError(one.why)
+        return one.result
+
+    def _send(self) -> None:
+        """Send until nobody waits: a thread of its own, so that no one who asks is kept from the next question."""
+        sent: list[_Question] = []
+        try:
+            while sent := self._next():
+                again = self._sent(sent)
+                with self.lock:
+                    self.waiting[:0] = again
+        except BaseException:  # nobody waits for ever, whatever went wrong here
+            with self.lock:
+                self.sending -= 1
+                left, self.waiting = sent + self.waiting, []
+            for one in left:
+                if not one.settled.is_set():
+                    one.settle(why=self._no("cannot be reached at"))
+            raise
+
+    def _next(self) -> list[_Question]:
+        """The questions of the next request, once it may go out. None: nobody waits, and this thread ends."""
+        while True:
+            with self.lock:
+                if not self.waiting:
+                    self.sending -= 1
+                    return []
+                now, at = time.monotonic(), max(self.free, self.rest)
+                if at <= now:
+                    self.free = now + self.apart
+                    sent, self.waiting = self.waiting[: self.most], self.waiting[self.most :]
+                    return sent
+            time.sleep(at - now)
+
+    def _sent(self, sent: list[_Question]) -> list[_Question]:
+        """Settle these questions; those that have to be asked again are returned."""
+        pauses = list(_PAUSES)
+        while True:
             try:
-                with urllib.request.urlopen(request, timeout=_SECONDS) as answer:
-                    return result_of(answer.read(_LONGEST_ANSWER + 1))
+                answers = self._answers(sent)
+                break
             except urllib.error.HTTPError as error:
+                rest = error.headers.get("Retry-After", "") if error.code == 429 else ""
                 error.close()
-                if pause is not None and (error.code == 429 or error.code >= 500):
-                    time.sleep(pause)
+                if rest.isdecimal():
+                    return self._refused(sent, self._no("answers with an error (429)", int(rest)), int(rest))
+                if pauses and (error.code == 429 or error.code >= 500):
+                    time.sleep(pauses.pop(0))
                     continue
-                why = f"the node at {address} answers with an error ({error.code})"
-            except (OSError, ValueError):
-                why = f"the chain cannot be reached at {address}"
-            raise ChainError(f"{why}: nothing about it was checked") from None
-        raise AssertionError("the last round returns or raises")
+                if len(sent) > 1 and error.code < 500 and error.code != 429:
+                    self.most = 1
+                    return sent
+                why = self._no(f"answers with an error ({error.code})")
+            except (OSError, ValueError, http.client.HTTPException):
+                why = self._no("cannot be reached at")
+            for one in sent:
+                one.settle(why=why)
+            return []
+        if answers is None:  # it takes only one question at a time
+            self.most = 1
+            return sent
+        refused = []
+        for one, answer in zip(sent, answers):
+            try:
+                one.settle(_result(answer))
+            except ChainError as error:
+                if "rate limit" not in str(error).lower():
+                    one.settle(why=str(error))
+                    continue
+                refused.append(one)
+                why = str(error)
+        if len(refused) < len(sent):
+            with self.lock:
+                self.since, self.granted = None, 0.0
+        return self._refused(refused, why) if refused else []
 
-    return ask
+    def _answers(self, sent: list[_Question]) -> list[object] | None:
+        texts = [question(*one.asked, number) for number, one in enumerate(sent, 1)]
+        body = texts[0] if len(texts) == 1 else f"[{', '.join(texts)}]"
+        headers = {"Content-Type": "application/json", "User-Agent": "subnet-auditor"}
+        request = urllib.request.Request(self.address, body.encode(), headers)
+        with urllib.request.urlopen(request, timeout=_SECONDS) as reply:
+            told = _read(reply.read(_LONGEST_ANSWER + 1))
+        if len(sent) == 1:
+            return [told]
+        if isinstance(told, dict) and "rate limit" in str(told.get("error")).lower():
+            return [told] * len(sent)
+        if not isinstance(told, list) or not told:
+            return None
+        by_number = {one.get("id"): one for one in told if isinstance(one, dict)}
+        return [by_number.get(number) for number in range(1, len(sent) + 1)]
+
+    def _refused(self, sent: list[_Question], why: str, named: int = 0) -> list[_Question]:
+        """After a refusal: a rest for all, unless it has refused everything for so long that nobody asks again."""
+        with self.lock:
+            now = time.monotonic()
+            if now < self.rest:  # this one went out before the others were refused
+                return sent
+            self.since = now if self.since is None else self.since
+            waited = now - self.since - self.granted
+            self.granted += named
+            if waited < _PATIENCE and self.granted <= _LONGEST_REST:
+                self.rest, self.most, self.apart = now + (named or _REST), min(self.most, _FEW), _APART
+                return sent
+        for one in sent:
+            one.settle(why=why)
+        return []
+
+    def _no(self, what: str, rest: int = 0) -> str:
+        said = (
+            f"the chain {what} {self.address}"
+            if what.endswith(" at")
+            else f"the node at {self.address} {what}"
+        )
+        wait = f" and wants no question from here for {rest} seconds" if rest else ""
+        return f"{said}{wait}: nothing about it was checked"
 
 
-def question(method: str, params: list) -> str:
-    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+def question(method: str, params: list, number: int = 1) -> str:
+    return json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params})
 
 
 def result_of(text: bytes | str) -> object:
     """The result in a node's answer."""
+    return _result(_read(text))
+
+
+def _read(text: bytes | str) -> object:
     try:
-        answer = json.loads(text) if len(text) <= _LONGEST_ANSWER else None
+        return json.loads(text) if len(text) <= _LONGEST_ANSWER else None
     except ValueError:
-        answer = None
+        return None
+
+
+def _result(answer: object) -> object:
     if not isinstance(answer, dict) or "result" not in answer:
         said = answer.get("error") if isinstance(answer, dict) else None
         why = f": {plain(str(said.get('message')))}" if isinstance(said, dict) else ""

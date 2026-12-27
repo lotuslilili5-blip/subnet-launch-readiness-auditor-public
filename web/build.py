@@ -41,6 +41,9 @@ PAGE = (
     "worker.js",
     "icon.svg",
     "preview.png",
+    "bulletin.html",
+    "bulletin.css",
+    "bulletin.js",
 )
 FILE = 10_000_000  # the largest file that the page downloads, in bytes
 COUNT = 6_000  # the most files

@@ -60,6 +60,13 @@ def main(argv: list[str] | None = None) -> int:
         from auditor.migrate import command
         if args[1] in command.SUBCOMMANDS or args[1] in ("-h", "--help"):
             return command.main(args[1:])
+    if args and args[0] in ("update", "watch", "timeline") and (len(args) >= 2 or args[0] == "watch" and not Path("watch").exists()):
+        # a folder of that name is audited with its path alone, or as ./update
+        from auditor.update import command, timeline, watch
+        try:
+            return {"update": command, "watch": watch, "timeline": timeline}[args[0]].main(args[1:])
+        except AuditError as e:
+            print(f"error: {e}", file=sys.stderr); return 3
     p = _Parser(prog=started_as(),
                 description="Subnet launch readiness auditor (static; offline for local paths).",
                 epilog=f"bittensor 10 to 11 migration: {started_as()} migrate --help")

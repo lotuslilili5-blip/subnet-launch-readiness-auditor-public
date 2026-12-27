@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>Which subnets hold back their miners' rewards</title>
+<meta name="description" content="Every Bittensor subnet: the part of the miners' rewards that the chain withholds, since which block, and what the public code says about it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html">
+<meta property="og:title" content="Which subnets hold back their miners' rewards">
+<meta property="og:description" content="The part of the miners' rewards that the chain withholds, since which block, and what the public code says about it.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" href="bulletin.xml" type="application/atom+xml" title="Changes that last">
+<link rel="preload" href="recursive.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="bulletin.css">
+<script type="module" src="bulletin.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">Subnet Launch Readiness Auditor</a>
+  <nav>
+    <a href="./">Check a subnet's code</a>
+    <a href="bulletin.xml">Feed of changes</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Which subnets hold back their miners' rewards?</h1>
+  <p id="summary" role="status">Reading the bulletin…</p>
+
+  <noscript><p>This page needs JavaScript. The <a href="bulletin.xml">feed</a> does not, and neither does <code>subnet-auditor watch</code>.</p></noscript>
+
+  <form id="mine">
+    <label for="numbers">Only my subnets</label>
+    <div class="field">
+      <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="11, 50, 62" autocomplete="off" maxlength="300">
+      <button>Show</button>
+    </div>
+    <p class="quiet">The address of the page then holds your numbers: bookmark it.</p>
+  </form>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>What you see, and what you do not</h2>
+    <p>
+      A subnet can send miners' rewards to neurons of its own owner; miners call that burning. No miner gets that part: the
+      chain destroys or recycles it, and notes how much it was. The dark part of each strip is that note: for all subnets
+      every twelve hours of four weeks, and on the page of one subnet of ninety days.
+    </p>
+    <p>
+      The chain does not say why. It can be the design, a pause, a new competition or a mistake. "More than before" means:
+      the part held back on the last day is higher, by a tenth of all rewards or more, than at any time in the two weeks
+      that ended a week ago. How large the rewards themselves are is another matter, and not shown here.
+    </p>
+    <p>
+      The code is the main branch of the repository that the subnet's owner wrote on the chain, compared with the version
+      of <span id="days">nine</span> days ago. It was read, not run, and lines are picked by their names. That a change of the
+      code and a change of the rewards come together does not prove that one caused the other. Announcements in chats are not read.
+    </p>
+    <p>
+      On the page of one subnet a number marks a step: a fifth of the rewards or more, up or down, that held for most of the
+      next three days, or that is still younger. Of two in the same direction within three days only the larger one has a
+      number. The percentages are those of the block before the step and of its own block. The commits are those of the main
+      branch, with the time that each one carries; it may have been pushed later.
+    </p>
+    <p id="left-out"></p>
+    <p>On your own computer, for the subnets you name:</p>
+    <pre><code>uvx --from git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public subnet-auditor watch --netuid 62</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>MIT licence. This page has no server, no cookies and no statistics.</p>
+</footer>
+</body>
+</html>

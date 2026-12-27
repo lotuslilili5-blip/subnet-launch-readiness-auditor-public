@@ -288,6 +288,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn(f"{proof['total']:,}", text)
         made = {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
         made |= {place for package in build.PACKAGES for place in package.files.values()} | {"example.json", "example.patch"}
+        made |= {"bulletin.json", "bulletin.xml"}  # web/bulletin.py makes them
         asked = set(re.findall(r'(?:src|href)="(?!https?:|[#?]|\./")([^"]+)"', text))
         for path in out.glob("*.js"):
             code = path.read_text(encoding="utf-8")

@@ -10,6 +10,8 @@ on:
       - "auditor/**"
       - "demo-reports/chain-proof.json"
       - "examples/real-subnets/subnets.json"
+  schedule:
+    - cron: "23 */3 * * *" # the bulletin: what the chain and the public code say now
   workflow_dispatch:
 
 permissions:
@@ -21,8 +23,9 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'schedule' || !github.event.repository.private
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     outputs:
       publish: ${{ steps.pages.outputs.publish }}
     steps:
@@ -35,6 +38,18 @@ jobs:
           node-version: "22"
       - name: Build the page
         run: python3 web/build.py site
+      - name: Read the chain and the repositories for the bulletin
+        env:
+          LAST: https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public
+        run: |
+          get() { curl --fail --silent --show-error --create-dirs --output "site/$1" "$LAST/$1" || true; }
+          get past.json  # what was read of the chain's past does not have to be read again; the node would not answer it all
+          [ -s site/past.json ] || gunzip --stdout web/past.json.gz > site/past.json
+          timeout --signal=INT --kill-after=20 600 python3 web/bulletin.py site || {
+            echo "The bulletin could not be made; the last one is kept, with its date." >> "$GITHUB_STEP_SUMMARY"
+            for file in bulletin.json bulletin.xml; do get "$file"; done
+            for number in $(jq ".subnets[].netuid" site/bulletin.json); do get "timeline/$number.json"; done
+          }
       - name: Try it in a browser
         env:
           CHANNEL: chrome  # the one that this machine has
@@ -42,7 +57,7 @@ jobs:
           SITE: site
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
-          node --test web/source.test.mjs web/page.test.mjs
+          node --test web/source.test.mjs web/bulletin.test.mjs web/page.test.mjs
       - name: Is GitHub Pages on in this repository?
         id: pages
         env:
@@ -79,7 +94,7 @@ jobs:
         env:
           PAGE: ${{ steps.deploy.outputs.page_url }}
         run: |
-          for file in index.html app.js worker.js tool.zip example.json pyodide/pyodide.asm.wasm; do
+          for file in index.html bulletin.html bulletin.json bulletin.xml past.json app.js worker.js tool.zip example.json pyodide/pyodide.asm.wasm; do
             curl --fail --silent --show-error --retry 8 --retry-all-errors --output /dev/null \
               --write-out "%{http_code} %{size_download} bytes  $file\n" "$PAGE$file"
           done
