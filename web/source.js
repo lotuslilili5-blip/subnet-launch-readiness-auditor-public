@@ -4,7 +4,7 @@ const API = "https://api.github.com/repos";
 const RAW = "https://raw.githubusercontent.com";
 const AT_ONCE = 32; // downloads side by side
 const PAUSES = [1000, 4000, 12000]; // before a file is asked for again, in milliseconds
-const TOOL = "uvx --from git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public subnet-auditor";
+const TOOL = "uvx subnet-auditor";
 
 /** What the reader can do something about: the message is shown as it is, with a command to copy if there is one. */
 export class Problem extends Error {

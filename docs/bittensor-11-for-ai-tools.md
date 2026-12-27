@@ -11,7 +11,7 @@ holds every name and every piece of code in it against the official packages, 10
 This repository uses bittensor 11.3. Do not write bittensor's API from memory: most of what you remember is bittensor 10.
 
 - Not sure of a name? `subnet-auditor migrate lookup NAME`. An error? `subnet-auditor migrate lookup "THE ERROR MESSAGE"`. It says what the
-  name is in 10 and in 11, with its arguments. (`uv tool install git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public`)
+  name is in 10 and in 11, with its arguments. (`uv tool install subnet-auditor`)
 - After a change: `subnet-auditor migrate scan .` lists by file and line what bittensor 11 does not have.
 - If the code has `import bittensor_v10 as bt`, that file answers with bittensor 10's names on bittensor 11. In such a file
   write bittensor 10's API, do not edit `bittensor_v10.py`, and do not mix in names of 11, except on `subtensor.v11`.

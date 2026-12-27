@@ -20,10 +20,10 @@ A model that learned bittensor 10 writes calls that bittensor 11 does not have.
 [Model Context Protocol](https://modelcontextprotocol.io) that gives the coding tool the
 facts instead: it reads the indexes of both official packages, offline.
 
-Install the two commands once (`pipx install` with the same address works too):
+Install the two commands once (`pipx install subnet-auditor` works too):
 
 ```bash
-uv tool install git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
+uv tool install subnet-auditor
 ```
 
 Then name the server to your tool:
@@ -85,7 +85,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@37e7c105decfc77f2a33af86ca1c75c240be2edc
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3
         with:
           command: migrate-scan   # or audit, migrate-tasks, update
           fail: "false"           # report without failing the job
@@ -98,7 +98,7 @@ rewards its author did not mention:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0          # both versions are needed
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@37e7c105decfc77f2a33af86ca1c75c240be2edc
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3
         with:
           command: update
           from: ${{ github.event.pull_request.base.sha }}
@@ -150,7 +150,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: scan
-        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@37e7c105decfc77f2a33af86ca1c75c240be2edc
+        uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3
         with:
           command: migrate-scan
           fail: "false"
@@ -169,7 +169,7 @@ For [pre-commit](https://pre-commit.com), in `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
-    rev: 37e7c105decfc77f2a33af86ca1c75c240be2edc
+    rev: ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3
     hooks:
       - id: bittensor-11        # after the migration: no call that bittensor 11 does not have
       - id: launch-readiness    # the launch audit, at 80 of 100

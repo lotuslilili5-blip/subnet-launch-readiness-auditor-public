@@ -5,7 +5,7 @@ bittensor 11.** The code alone can look fine while the chain counts nobody's wei
 both, runs nothing of the repository, and needs no key and no wallet.
 
 ```bash
-pipx install git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public
+pipx install subnet-auditor
 subnet-auditor path/to/subnet --netuid N                       # before a launch: GO, LOOK FIRST or NO-GO
 subnet-auditor update path/to/subnet --days 7 --netuid N       # before an update: what it changes for you
 subnet-auditor watch                                           # now: which subnets hold back their miners' rewards
@@ -127,11 +127,11 @@ line shows what bittensor 11 breaks in a public repository and leaves nothing
 installed:
 
 ```bash
-uvx --from git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public subnet-auditor migrate scan https://github.com/RaoFoundation/bittensor-subnet-template
+uvx subnet-auditor migrate scan https://github.com/RaoFoundation/bittensor-subnet-template
 ```
 
-For your own subnet install the command, with `pipx install` as above or with
-`uv tool install` and the same address:
+For your own subnet install the command, with `pipx install subnet-auditor` or `uv tool install subnet-auditor`. The newest
+state between two releases is at `git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public`.
 
 ```bash
 subnet-auditor migrate scan path/to/subnet               # what bittensor 11 breaks, line by line
@@ -257,7 +257,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@37e7c105decfc77f2a33af86ca1c75c240be2edc
+      - uses: lotuslilili5-blip/subnet-launch-readiness-auditor-public@ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3
         with:
           command: migrate-scan   # or audit, migrate-tasks
           fail: "false"           # report without failing the job
@@ -287,7 +287,7 @@ key, is a hard fail at any score. What each check looks for, and the limits:
 
 ## Judge quick reproduction (pinned)
 
-Auditor: `37e7c105decfc77f2a33af86ca1c75c240be2edc` in this repository. Public case:
+Auditor: `ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3` in this repository. Public case:
 `RaoFoundation/bittensor-subnet-template` at
 `539b77c30d60dea236ab1c48a3bde7f495caf516`. Python 3.11 or newer and git; checked
 with 3.11.18 and 3.13.18. Nothing is installed, no login is needed, and no code of
@@ -296,7 +296,7 @@ the public case is run.
 ```bash
 mkdir slra-judge && cd slra-judge          # two sibling directories
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 37e7c105decfc77f2a33af86ca1c75c240be2edc
+git -C auditor-tool checkout ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool

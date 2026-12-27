@@ -1,4 +1,4 @@
-"""An installed copy: `uvx --from git+...`, `pipx install git+...` or `pip install git+...` gives `subnet-auditor`.
+"""An installed copy: `uvx`, `pipx install` or `pip install`, from PyPI or from git, gives `subnet-auditor`.
 
 CI installs it for real and compares it with this folder (readiness.yml). What needs no network is here:
 the package is what it says, and the commands that the tool suggests start the copy that suggests them.
@@ -126,9 +126,15 @@ class PackageTests(unittest.TestCase):
 
     def test_the_readme_has_the_line_that_installs_it(self) -> None:
         text = (ROOT / "README.md").read_text(encoding="utf-8")
-        address = f"git+{PROJECT['project']['urls']['Source']}"
-        self.assertIn(f"uvx --from {address} {NAME} migrate scan ", text)
-        self.assertIn(f"pipx install {address}\n", text)
+        self.assertIn(f"\nuvx {NAME} migrate scan ", text)
+        self.assertIn(f"\npipx install {NAME}\n", text)
+        self.assertIn(f"git+{PROJECT['project']['urls']['Source']}", text)  # the newest state, before a release
+
+    def test_no_page_asks_for_the_long_line(self) -> None:
+        source = f"git+{PROJECT['project']['urls']['Source']}"
+        pages = [*(ROOT / "docs").glob("*.md"), *(ROOT / "web").glob("*.html"), *(ROOT / "web").glob("*.js")]
+        self.assertGreater(len(pages), 6)
+        self.assertEqual([one.name for one in pages if source in one.read_text(encoding="utf-8")], [])
 
 
 class ReleaseTests(unittest.TestCase):
