@@ -1,28 +1,13 @@
 name: probe
 on:
   push:
-    paths: [".github/workflows/probe.yml", "requests_made.py"]
+    paths: [".github/workflows/probe.yml", "watch_requests.py"]
 permissions:
   contents: read
 jobs:
   first-run:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        what: ["watch", "timeline 50", "timeline 91"]
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: ROOT=$PWD python3 requests_made.py ${{ matrix.what }}
-      - run: ROOT=$PWD python3 requests_made.py ${{ matrix.what }}
-  bulletin:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          mkdir site; cp web/bulletin.html web/bulletin.css web/bulletin.js site/
-          time python3 web/bulletin.py site
-          time python3 web/bulletin.py site
-          ls -la site | head -20; ls site/timeline | wc -l
+      - run: ROOT=$PWD timeout 100 python3 -u watch_requests.py watch | head -12
