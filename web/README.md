@@ -56,4 +56,4 @@ your own, fork the repository and choose *GitHub Actions* under Settings, Pages.
 | [`build.py`](build.py) | puts all this into one folder that any web server can hand out |
 | [`bulletin.html`](bulletin.html), [`.css`](bulletin.css), [`.js`](bulletin.js) | the [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), and the timeline of one subnet |
 | [`bulletin.py`](bulletin.py) | reads the chain and the repositories for it, and writes its data and the feed |
-| [`past.json.gz`](past.json.gz) | readings of the chain up to December 2026: where a page of your own begins, because the public node does not answer that many questions at once. After that the page goes on from its own `past.json` |
+| [`past.json.gz`](past.json.gz) | readings of the chain up to December 2026: where a page of your own begins, because the public node does not answer that many questions at once. To that it adds what it reads itself, in `past.json` |

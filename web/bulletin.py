@@ -11,6 +11,7 @@ needs git and the network, no key and no bittensor.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 import time
@@ -30,6 +31,7 @@ from auditor.update.memory import Memory  # noqa: E402
 from auditor.update.receipt import HISTORY  # noqa: E402
 
 SCHEMA = "slra-bulletin/1"
+BROUGHT = Path(__file__).with_name("past.json.gz")
 DAYS = 9  # of code: the week that is watched, and the two days before it
 LEFT_OUT = (44, 80, 114)  # connected with the contest that this tool takes part in; the page says so
 PAGE = "https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/"
@@ -177,6 +179,14 @@ def _stamp(moment: int) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(moment))
 
 
+def remembered(place: Path) -> Memory:
+    """What this page read before, and under it what the repository brings along."""
+    memory = Memory(place)
+    brought = Memory(text=gzip.decompress(BROUGHT.read_bytes()).decode())
+    memory.blocks, memory.turns = brought.blocks | memory.blocks, brought.turns | memory.turns
+    return memory
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -184,7 +194,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("out", type=Path, help="folder of the page")
     parser.add_argument("--only", type=int, nargs="+", default=[], metavar="NETUID")
     given = parser.parse_args(arguments)
-    ask, memory = node(HISTORY), Memory(given.out / "past.json")
+    ask, memory = node(HISTORY), remembered(given.out / "past.json")
     found = gather(ask, given.only, memory)
     try:
         months = timelines(ask, [one["netuid"] for one in found["subnets"]], memory)

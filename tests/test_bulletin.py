@@ -132,6 +132,22 @@ class BulletinTests(Versions):
         )
         self.assertIn("subnet-1-block-100", entries[0].find(f"{atom}id").text)
 
+    def test_it_goes_on_from_what_was_read_before(self):
+        """A page of one's own, or one whose data is lost, would never be ready: the node does not answer that much."""
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder, "past.json")
+            brought = bulletin.remembered(place)
+            self.assertGreater(len(brought.blocks), 360)
+            self.assertGreater(len(brought.turns), 370)
+            at, of = next(iter(brought.blocks)), next(iter(brought.turns))
+            brought.blocks = {"0x1": [5, {"1": 0.5}], at: [6, {"1": 0.25}]}
+            brought.turns = {of: [7, 8, 0.0, 1.0]}
+            brought.keep()
+            again = bulletin.remembered(place)
+        self.assertEqual((again.blocks["0x1"], again.blocks[at]), ([5, {"1": 0.5}], [6, {"1": 0.25}]))
+        self.assertEqual(again.turns[of], [7, 8, 0.0, 1.0])  # what the page read itself is newer
+        self.assertGreater(len(again.turns), 370)
+
     def test_a_node_that_gives_out_no_more_does_not_cost_the_bulletin(self):
         seen = watch.Watch(200, 1_790_100_000, 1800, (subnet(1, 1.0, "One"),))
 
@@ -149,7 +165,7 @@ class BulletinTests(Versions):
             self.assertEqual(bulletin.main([folder]), 0)
             self.assertTrue(Path(folder, "bulletin.json").exists())
             self.assertEqual(list(Path(folder, "timeline").iterdir()), [])
-            self.assertEqual(Memory(Path(folder, "past.json")).turns, {"1 0x1 0x2": [5, 6, 0.0, 1.0]})
+            self.assertEqual(Memory(Path(folder, "past.json")).turns["1 0x1 0x2"], [5, 6, 0.0, 1.0])
         self.assertIn("no timelines this time: the node gave no answer", said.getvalue())
 
 

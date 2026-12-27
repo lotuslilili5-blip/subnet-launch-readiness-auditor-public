@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: lotuslilili5-blip/subnet-launch-readiness-auditor-public
-          ref: cd62d7f294834d5c0165dcb658f629e61df51d48
+          ref: 53a582dd808c4ecdf9ae21958a7a58018c854b06
           path: auditor-tool
       - uses: actions/setup-python@v7
         with:
