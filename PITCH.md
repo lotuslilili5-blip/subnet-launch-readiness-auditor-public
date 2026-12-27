@@ -21,8 +21,8 @@ something in 78 ([census](demo-reports/census.md)).
 the chain showed on one page, and says where they do not agree: "the authors do not name it". In front of an
 automatic updater, one line lets harmless changes through and holds the others for a look.
 
-**2. Every day, for everybody.** The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) is a public page with a feed: for every subnet, which part of
-its miners' rewards is held back, since which block, and what its public code changed; for one subnet, 90 days of it
+**2. Every day, for everybody.** The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) is a public page with a feed: for more than 140 subnets,
+which part of the miners' rewards is held back, since when, and what the code changed; for one subnet, 90 days of it
 beside the commits. No installation, no account.
 
 **3. Before a launch.** `subnet-auditor PATH --netuid N` answers GO, LOOK FIRST or NO-GO, with the line to change.
@@ -66,7 +66,7 @@ an MCP server for AI coding tools, a GitHub Action and a [web page](https://lotu
 
 ## Sustainability
 
-- The bulletin is a static page that a free public workflow makes anew every three hours: nothing to host, nothing to pay.
+- The bulletin is a static page that a free public workflow makes anew up to eight times a day: nothing to host, nothing to pay.
 - MIT licensed, standard library only. Each SDK release is checked by CI. We will seek an ecosystem grant.
 
 ## Status and honest limits

@@ -107,7 +107,7 @@ tenth of all rewards or more. The step is then located to the block.
 with such a step whose public history could be read, **17 had one without a commit on the main branch in the week before**:
 whoever follows only the code misses it.
 
-The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows both for every subnet, made anew every three hours: the rewards held back over
+The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows both for more than 140 subnets, made anew up to eight times a day: the rewards held back over
 four weeks, and what the public code changed. It comes with a
 [feed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.xml), and `?subnets=11,50` shows only yours.
 
