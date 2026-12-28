@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.0
+
+**Who decides what the miners are paid?** `subnet-auditor validators N` works out the last payout of a subnet from the
+validators' scores, says whether one account decided it alone, what the others would have paid without it, whose power is
+lent, what happens if it falls silent, and what somebody new would need. The launch board has the answer in one line, AI
+coding tools ask with `check_validators`, and a public page shows it for every subnet, day by day (`docs/validators.md`). A
+daily check compares the pay that the tool works out with what the chain wrote down (`tools/check_scores.py`).
+
+**Who could take over a subnet?** A year after its registration the chain gives a subnet to whoever has locked enough of
+its alpha for long enough, and the owner need not agree. `validators N` says who is how close, when it would happen, and
+whether the owner has announced to move to another account; the page and its feed announce both. A daily check compares
+that with the node's own answer (`tools/check_owners.py`).
+
+**Subnets of the test network** can be looked up on the web page too.
+
+**No longer slow for ever.** After one refusal by a busy public node the tool asked it slowly until it ended; now it goes
+back to its usual pace once the node answers again.
+
+**Tried it?** A short form asks what was right and what was wrong (`.github/ISSUE_TEMPLATE/first-try.md`).
+
+The board, the split of the rewards and the scores were checked again on runtime 603 of the main network.
+
 ## 1.1.1
 
 `subnet-auditor update URL` could end with "Directory not empty" instead of its page: with git 2.54 or newer, git was

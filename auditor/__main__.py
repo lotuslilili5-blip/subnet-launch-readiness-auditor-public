@@ -25,10 +25,10 @@ def _escaped(error: UnicodeError) -> tuple[str, int]:
 
 def _board(a: argparse.Namespace) -> int:
     from auditor import launch
-    from auditor.chain import node, read_subnet
+    from auditor.chain import node
     if a.lines:
         raise AuditError("--lines lists the audit's places: use it without --netuid")
-    subnet = read_subnet(node(a.network), a.netuid, a.network)
+    subnet = launch.look(node(a.network), a.netuid, a.network)
     path = a.path if a.path is not None else launch.repository_of(subnet)
     options = {"threshold": a.threshold, "archived": a.archived, "entrypoint": a.entrypoint,
                "miner_entrypoint": a.miner_entrypoint, "validator_entrypoint": a.validator_entrypoint}
@@ -60,6 +60,12 @@ def main(argv: list[str] | None = None) -> int:
         from auditor.migrate import command
         if args[1] in command.SUBCOMMANDS or args[1] in ("-h", "--help"):
             return command.main(args[1:])
+    if len(args) >= 2 and args[0] == "validators":
+        from auditor import scores
+        try:
+            return scores.main(args[1:])
+        except AuditError as e:
+            print(f"error: {e}", file=sys.stderr); return 3
     if args and args[0] in ("update", "watch", "timeline") and (len(args) >= 2 or args[0] == "watch" and not Path("watch").exists()):
         # a folder of that name is audited with its path alone, or as ./update
         from auditor.update import command, timeline, watch

@@ -19,9 +19,9 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from auditor.audit import run_audit
-from auditor.chain import NETWORKS, ChainError, Subnet, question, read_subnet, result_of
+from auditor.chain import NETWORKS, ChainError, Subnet, question, result_of
 from auditor.files import SKIP_DIRS, SKIP_NAMES, SKIP_SUFFIXES
-from auditor.launch import board_of, repository_of, to_dict as board_to_dict
+from auditor.launch import board_of, look, repository_of, to_dict as board_to_dict
 from auditor.migrate.apply import ApplyResult, apply_repo
 from auditor.migrate.deps import LOCK_TOOLS
 from auditor.migrate.edits import Source, unified_diff
@@ -37,26 +37,31 @@ ALL = 80_000_000  # bytes to read that fit into a browser tab
 _HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
-def subnet(netuid: int, send: Callable[[str, str], str]) -> str:
-    """What the main network says about one subnet, with ``named``: the repository on GitHub that it names, or "".
+def subnet(netuid: int, send: Callable[[str, str], str], network: str = "finney") -> str:
+    """What the network says about one subnet, with ``named``: the repository on GitHub that it names, or "".
 
     ``send`` posts a text to an address and gives the answer's text: Python in a browser has no network of its own.
     """
 
     def ask(method: str, params: list) -> object:
         try:
-            text = send(NETWORKS["finney"], question(method, params))
+            text = send(NETWORKS[network], question(method, params))
         except Exception:  # noqa: BLE001 - whatever the browser says, the chain did not answer
             raise ChainError("the chain could not be reached: nothing about it was checked") from None
         return result_of(text)
 
     try:
-        found = read_subnet(ask, netuid)
+        found = look(ask, netuid, network)
     except ChainError as error:
         text = str(error)
         raise Refused(f"{text[0].upper()}{text[1:]}.") from None
     if not found.exists:
-        raise Refused(f"There is no subnet {netuid} on the main network.")
+        if network == "test":
+            raise Refused(f"There is no subnet {netuid} on the test network.")
+        raise Refused(
+            f"There is no subnet {netuid} on the main network. If it is on the test network, choose that beside "
+            "the number."
+        )
     try:
         named = repository_of(found).removeprefix("https://github.com/")
     except AuditError:

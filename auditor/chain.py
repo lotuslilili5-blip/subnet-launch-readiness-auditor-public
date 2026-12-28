@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 
 from auditor.model import AuditError
 
-KNOWN_RUNTIME = 602
+KNOWN_RUNTIME = 603
 NETWORKS = {
     "finney": "https://entrypoint-finney.opentensor.ai:443",
     "test": "https://test.finney.opentensor.ai:443",
@@ -39,6 +39,7 @@ _PAUSES = (1, 3, 9)  # seconds before a node that is busy is asked again
 _LANES, _TOGETHER = 4, 8  # the most requests at the same time, and the most questions in one
 AT_ONCE = _LANES * _TOGETHER  # so many threads can be answered at the same time
 _REST, _FEW, _APART = 2.0, 4, 2.0  # after a refusal: a rest, and then so few questions every two seconds
+_CALM, _NEAR = 8, 0.65  # after so many answers it goes faster again, up to about ninety requests in a minute
 _PATIENCE = 45.0  # seconds without one answer to anybody, apart from the rests that the node itself asks for
 _LONGEST_REST = 150  # seconds of such rests, one after the other
 _LONGEST_ANSWER = 5_000_000
@@ -137,6 +138,7 @@ class Subnet:
     recycles: bool = False  # what goes to neurons of the owner is recycled, and not burned
     withheld: float = 0.0  # the part of the miners' part that went there at the last payout
     split: Split | None = None  # of all rewards; None: this chain does not have it
+    pay: dict | None = None  # who decides what the miners are paid, as scores.brief() has it; None: not read
 
     def to_dict(self) -> dict:
         announced = [{"version": v, "nodes": n} for v, n in self.announced]
@@ -196,7 +198,7 @@ class _Line:
 
     A few requests are under way at a time, and what is asked meanwhile goes out together in the next ones: a public
     node counts the requests from one address, and apart from that the work. One that refuses gets the rest that it
-    asks for, and then smaller portions, further apart.
+    asks for, and then smaller portions, further apart, until it has answered for a while.
     """
 
     def __init__(self, address: str) -> None:
@@ -205,7 +207,10 @@ class _Line:
         self.waiting: list[_Question] = []
         self.open = 0  # the questions that nobody has an answer to yet
         self.sending = 0  # the threads that send for all
-        self.most, self.apart = _TOGETHER, 0.0
+        # the most questions in one request: that the node takes, and that it gets at the moment
+        self.full = self.most = _TOGETHER
+        self.apart = 0.0  # the seconds from one request to the next
+        self.calm = 0  # the requests in a row that were answered in full, since it was slowed down
         self.free = self.rest = 0.0  # when the next request may go out; until when the node wants none
         self.since: float | None = None  # when it began to refuse without one answer to anybody
         self.granted = 0.0  # the rests since then that it asked for itself
@@ -273,7 +278,7 @@ class _Line:
                     time.sleep(pauses.pop(0))
                     continue
                 if len(sent) > 1 and error.code < 500 and error.code != 429:
-                    self.most = 1
+                    self.most = self.full = 1
                     return sent
                 why = self._no(f"answers with an error ({error.code})")
             except (OSError, ValueError, http.client.HTTPException):
@@ -282,7 +287,7 @@ class _Line:
                 one.settle(why=why)
             return []
         if answers is None:  # it takes only one question at a time
-            self.most = 1
+            self.most = self.full = 1
             return sent
         refused = []
         for one, answer in zip(sent, answers):
@@ -297,6 +302,9 @@ class _Line:
         if len(refused) < len(sent):
             with self.lock:
                 self.since, self.granted = None, 0.0
+                self.calm = 0 if refused else self.calm + 1
+                if self.calm >= _CALM and self.apart > _NEAR:
+                    self.calm, self.most, self.apart = 0, self.full, max(_NEAR, self.apart / 2)
         return self._refused(refused, why) if refused else []
 
     def _answers(self, sent: list[_Question]) -> list[object] | None:
@@ -326,6 +334,7 @@ class _Line:
             self.granted += named
             if waited < _PATIENCE and self.granted <= _LONGEST_REST:
                 self.rest, self.most, self.apart = now + (named or _REST), min(self.most, _FEW), _APART
+                self.calm = 0
                 return sent
         for one in sent:
             one.settle(why=why)

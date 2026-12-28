@@ -316,7 +316,7 @@ function board(found, unasked, at) {
   return el(
     "section",
     { className: "board" },
-    el("h3", { textContent: `Subnet ${subnet.netuid}${subnet.name ? `, ${subnet.name}` : ""}: its code and the chain` }),
+    el("h3", { textContent: `Subnet ${subnet.netuid}${subnet.name ? `, ${subnet.name}` : ""}${subnet.network === "test" ? ", on the test network" : ""}: its code and the chain` }),
     el("p", { className: "call" }, el("b", { textContent: call }), `: ${CALLS[call]}`),
     el("p", { className: "quiet", textContent: `Settings of block ${number(subnet.block)}. The code was read and not run: a GO means that nothing was found, not that the subnet works.` }),
     el("ul", { className: "checks" }, open.map(entry)),

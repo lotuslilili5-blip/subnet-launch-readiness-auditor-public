@@ -192,6 +192,8 @@ again, and stops if one is different; the page says how many came from the copy 
 
 ## In other places
 
+- [Who decides what the miners are paid](validators.md) is the other half: not how much of the pay is held back, but whose
+  scores give out the rest.
 - [An AI coding tool](integrations.md#ai-coding-tools) asks with `explain_update`, `check_miner_rewards` and
   `show_subnet_timeline`.
 - [The GitHub Action](integrations.md#github-action) puts the leaflet on a pull request, so that authors see before the

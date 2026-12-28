@@ -56,4 +56,8 @@ your own, fork the repository and choose *GitHub Actions* under Settings, Pages.
 | [`build.py`](build.py) | puts all this into one folder that any web server can hand out |
 | [`bulletin.html`](bulletin.html), [`.css`](bulletin.css), [`.js`](bulletin.js) | the [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), and the timeline of one subnet |
 | [`bulletin.py`](bulletin.py) | reads the chain and the repositories for it, and writes its data and the feed |
+| [`validators.html`](validators.html), [`.js`](validators.js) | the page [who decides what the miners are paid](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) |
+| [`validators.py`](validators.py) | reads the chain for it, and writes its data and its feed |
+| [`votes.json.gz`](votes.json.gz) | one reading of each day before the page was there; it goes on from there in `votes.json` |
+| [`dom.js`](dom.js) | what the pages about the chain share |
 | [`past.json.gz`](past.json.gz) | readings of the chain up to December 2026: where a page of your own begins, because the public node does not answer that many questions at once. To that it adds what it reads itself, in `past.json` |

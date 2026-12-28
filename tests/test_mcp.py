@@ -24,6 +24,7 @@ from auditor.migrate.deps import V10, V11
 from auditor.model import AuditError
 from auditor.update import timeline, watch
 from tests.fake_chain import Chain
+from tests.fake_votes import Votes
 from tests.test_watch import FETCHED
 from tests.test_watch import Node as Held
 
@@ -277,7 +278,7 @@ class DescriptionTests(unittest.TestCase):
         near = {name for name, tool in self.tools.items() if not tool["annotations"]["openWorldHint"]}
         self.assertEqual(near, {"lookup_bittensor_name", "check_bittensor_code", "apply_migration"})
         for name in (
-            set(self.tools) - near - {"check_miner_rewards", "show_subnet_timeline"}
+            set(self.tools) - near - {"check_miner_rewards", "check_validators", "show_subnet_timeline"}
         ):  # the others take the address of a repository
             self.assertIn(
                 "https://github.com/", self.tools[name]["inputSchema"]["properties"]["path"]["description"]
@@ -517,6 +518,25 @@ class ToolTests(unittest.TestCase):
             self.assertIn("no subnet 8", self.talk.refused("check_launch", netuid=8))
         self.assertIn("`netuid` must be at most 65535", self.talk.refused("check_launch", netuid=65536))
         self.assertIn("network must be one of", self.talk.refused("check_launch", netuid=1, network="x"))
+
+    def test_who_decides_the_pay(self) -> None:
+        votes = Votes([1, 2, 3], {0: 0.2, 1: 0.8}, {0: {2: 1}, 1: {2: 1}}, {2: 1.0})
+        with mock.patch("auditor.tools.node", return_value=votes) as node:
+            said = self.talk.call("check_validators", netuid=7, days=2)
+            node.assert_called_once_with(watch.HISTORY)
+            self.assertIn("which is not the subnet's owner, with 80 % of the scoring power", said)
+            self.assertIn("## The 2 days before", said)
+            self.assertNotIn(
+                "days before", self.talk.call("check_validators", netuid=7, days=0, network="test")
+            )
+            node.assert_called_with("test")
+            self.assertIn("there is no subnet 8", self.talk.refused("check_validators", netuid=8))
+        chain = Chain(7, votes={"accounts": [1, 2, 3], "powers": {0: 0.2, 1: 0.8}, "scores": {1: {2: 1}}})
+        folder = str(ROOT / "examples" / "fixtures" / "complete")
+        with mock.patch("auditor.tools.node", return_value=chain):
+            said = self.talk.call("check_launch", netuid=7, path=folder)
+        self.assertIn("`check_validators` shows who scores", said)
+        self.assertNotIn("`validators 7`", said)
 
     def test_an_update_and_what_the_miners_get(self) -> None:
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "first", "--allow-empty"]):

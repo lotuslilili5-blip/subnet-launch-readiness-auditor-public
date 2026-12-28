@@ -11,8 +11,9 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from auditor import scores
 from auditor.audit import run_audit
-from auditor.chain import BLOCK_SECONDS, KNOWN_RUNTIME, RAO, Ask, Subnet, node, plain, read_subnet
+from auditor.chain import BLOCK_SECONDS, KNOWN_RUNTIME, RAO, Ask, ChainError, Subnet, node, plain, read_subnet
 from auditor.files import Repo, load_repo, read_text
 from auditor.migrate.adapted import own_code
 from auditor.migrate.scan import ScanResult, scan_repo
@@ -83,8 +84,19 @@ def launch_board(
     **audit: object,
 ) -> Board:
     """Read the subnet from the chain and the repository from its folder, and hold one against the other."""
-    subnet = read_subnet(ask or node(network), netuid, network)
+    subnet = look(ask or node(network), netuid, network)
     return join(path, subnet, target=target, **audit)
+
+
+def look(ask: Ask, netuid: int, network: str = "finney") -> Subnet:
+    """The subnet's settings, and who decides what its miners are paid."""
+    subnet = read_subnet(ask, netuid, network)
+    if not subnet.exists:
+        return subnet
+    try:
+        return replace(subnet, pay=scores.brief(scores.read(ask, netuid, network)))
+    except ChainError:  # the settings were read, so the rest of the board holds
+        return subnet
 
 
 def join(path: str | Path, subnet: Subnet, *, target: str | None = None, **audit: object) -> Board:
@@ -164,7 +176,7 @@ def _on_the_chain(subnet: Subnet) -> list[Point]:
         points.append(
             Point("started", OK, "The subnet is started", f"First emission at block {subnet.started_at:,}.")
         )
-    points += _split(subnet)
+    points += [*_split(subnet), _pay(subnet)]
     places = f"{subnet.neurons} of {subnet.places} places are taken"
     if not subnet.registration:
         points.append(
@@ -221,6 +233,47 @@ def _split(subnet: Subnet) -> list[Point]:
             next="If that is not meant, the owner sets another split on the chain (`btcli subnets emission`).",
         )
     ]
+
+
+def _pay(subnet: Subnet) -> Point:
+    """Who decides what the miners are paid, whatever their scores in the code are."""
+    told, more = (
+        subnet.pay,
+        f"`validators {subnet.netuid}` shows who scores, and what somebody new would need.",
+    )
+    if told is None:
+        return Point(
+            "pay",
+            OPEN,
+            "Who decides what the miners are paid was not read",
+            "The node gave no answer about it.",
+            next=more,
+        )
+    detail = " ".join(one for one in (told["said"], told["owner"]) if one)
+    if told["as_the_chain"] is False:
+        return Point(
+            "pay",
+            OPEN,
+            "Who decides what the miners are paid could not be worked out",
+            "What this tool works out from the validators' scores is not what the chain wrote down.",
+            next=more,
+        )
+    if told["who"] == "none":
+        return Point("pay", LOOK, "No validator's score counts yet", detail, next=more)
+    if told["who"] == "several":
+        return Point("pay", OK, "No account decides alone what the miners are paid", detail)
+    if told["who"] == "owner":
+        if (told["otherwise"] or 0) < scores.OTHERWISE:
+            return Point("pay", OK, "The owner's validator decides what the miners are paid", detail)
+        ask = "Ask the others whether they run your current validator."
+        return Point(
+            "pay", LOOK, "The other validators would pay the miners differently", detail, next=f"{ask} {more}"
+        )
+    first = (
+        "Let the owner's validator score, if the owner is to decide. " if told["owner_would_decide"] else ""
+    )
+    title = "Another account than the owner's decides what the miners are paid"
+    return Point("pay", LOOK, title, detail, next=first + more)
 
 
 # --------------------------------------------------------------------------

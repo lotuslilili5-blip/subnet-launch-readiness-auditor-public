@@ -4,6 +4,7 @@
 #mine > label { display: block; margin-bottom: 0.4rem; font-weight: 650; }
 #board > section { padding-block: 1.5rem; }
 #board > section > h2 { margin-bottom: 0.25rem; }
+#about h2 { margin-bottom: 1rem; }
 #board > section > p { color: var(--quiet); }
 .subnet {
   display: grid;
@@ -86,3 +87,23 @@
   .subnet svg path { fill: CanvasText; }
   .subnet .months .work path { fill: none; stroke: CanvasText; }
 }
+/* Who decides: all scoring power in one bar, and the days below it. */
+#key p { margin: 0; }
+.subnet svg.power { height: 2.5rem; background: none; }
+.subnet svg.power line { stroke-width: 3; }
+.subnet .power .alone, .subnet .days .now { fill: var(--ink); }
+.subnet .power .one, .subnet .days .other { fill: #a39dc0; }
+.subnet .days .several { fill: var(--wash); }
+.subnet .days .none { fill: var(--paper); }
+.subnet svg.days { height: 0.6rem; margin-top: 0.35rem; background: none; }
+.subnet .whole { grid-column: 2 / -1; padding-block: 0.5rem; }
+.subnet .whole p { max-width: 80ch; }
+.subnet .whole table { border-collapse: collapse; margin-bottom: 1rem; font-variant-numeric: tabular-nums; }
+.subnet .whole th, .subnet .whole td { padding: 0.35rem 1.25rem 0.35rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+.subnet .whole thead th { font-size: 0.9375rem; }
+.subnet .whole tbody th { min-width: 9rem; font-weight: 450; overflow-wrap: anywhere; }
+.subnet .whole .wide { overflow-x: auto; }
+.further { border: 0; }
+.further > summary { font-weight: 650; }
+@media (max-width: 48rem) { .subnet .whole { grid-column: 1 / -1; } }
+@media (forced-colors: active) { .subnet .power .alone, .subnet .days .now { fill: Highlight; } .subnet .power .one { fill: GrayText; } }

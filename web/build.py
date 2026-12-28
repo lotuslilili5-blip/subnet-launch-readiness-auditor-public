@@ -44,6 +44,9 @@ PAGE = (
     "bulletin.html",
     "bulletin.css",
     "bulletin.js",
+    "validators.html",
+    "validators.js",
+    "dom.js",
 )
 FILE = 10_000_000  # the largest file that the page downloads, in bytes
 COUNT = 6_000  # the most files

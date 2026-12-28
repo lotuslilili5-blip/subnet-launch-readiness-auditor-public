@@ -69,6 +69,17 @@ jobs:
             for file in bulletin.json bulletin.xml; do get "$file"; done
             for number in $(jq ".subnets[].netuid" site/bulletin.json); do get "timeline/$number.json"; done
           }
+      - name: Read the chain for the page about validators
+        env:
+          LAST: https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public
+        run: |
+          get() { curl --fail --silent --show-error --output "site/$1" "$LAST/$1" || true; }
+          get votes.json  # one reading of each day
+          make() { timeout --signal=INT --kill-after=20 360 python3 web/validators.py site; }
+          make || { sleep 60; make; } || {
+            echo "::warning::The page about validators could not be made; the last one is kept, with its date."
+            for file in validators.json validators.xml; do get "$file"; done
+          }
       - name: Try it in a browser
         env:
           CHANNEL: chrome  # the one that this machine has
@@ -76,7 +87,7 @@ jobs:
           SITE: site
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
-          node --test web/source.test.mjs web/bulletin.test.mjs web/page.test.mjs
+          node --test web/source.test.mjs web/bulletin.test.mjs web/validators.test.mjs web/page.test.mjs
       - name: Is GitHub Pages on in this repository?
         id: pages
         env:
@@ -113,7 +124,7 @@ jobs:
         env:
           PAGE: ${{ steps.deploy.outputs.page_url }}
         run: |
-          for file in index.html bulletin.html bulletin.json bulletin.xml past.json app.js worker.js tool.zip example.json pyodide/pyodide.asm.wasm; do
+          for file in index.html bulletin.html bulletin.json bulletin.xml past.json validators.html validators.json validators.xml votes.json app.js worker.js tool.zip example.json pyodide/pyodide.asm.wasm; do
             curl --fail --silent --show-error --retry 8 --retry-all-errors --output /dev/null \
               --write-out "%{http_code} %{size_download} bytes  $file\n" "$PAGE$file"
           done

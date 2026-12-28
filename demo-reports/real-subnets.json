@@ -5,7 +5,7 @@
     "python": "3.13.18",
     "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
     "cpus": 4,
-    "auditor_tree": "f9da122d22fd5bb1e0c5971918027b412fbfd595",
+    "auditor_tree": "83d0af98ea3000eef048390fd980f5dfc38fc343",
     "commands": {
       "adapter": [
         "python3 -m auditor migrate apply adapter --adapter --write --force --json",
@@ -59,11 +59,11 @@
         "tests": 31
       },
       "seconds": {
-        "scan": 0.8,
-        "apply": 1.5,
-        "verify": 1.2,
-        "tasks": 1.2,
-        "total": 4.7
+        "scan": 0.7,
+        "apply": 1.1,
+        "verify": 0.9,
+        "tasks": 0.8,
+        "total": 3.5
       },
       "adapter": {
         "findings": 17,
@@ -74,7 +74,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 17,
-        "seconds": 4.5
+        "seconds": 3.5
       },
       "error": null
     },
@@ -115,11 +115,11 @@
         "tests": 31
       },
       "seconds": {
-        "scan": 2.5,
-        "apply": 5.8,
-        "verify": 4.9,
-        "tasks": 5.6,
-        "total": 18.8
+        "scan": 1.8,
+        "apply": 4.5,
+        "verify": 4.6,
+        "tasks": 5.0,
+        "total": 15.9
       },
       "adapter": {
         "findings": 3,
@@ -130,7 +130,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 3,
-        "seconds": 15.4
+        "seconds": 13.5
       },
       "error": null
     },
@@ -166,11 +166,11 @@
         "tests": 34
       },
       "seconds": {
-        "scan": 3.5,
-        "apply": 3.8,
-        "verify": 5.7,
-        "tasks": 6.0,
-        "total": 19.0
+        "scan": 3.2,
+        "apply": 3.6,
+        "verify": 5.0,
+        "tasks": 6.5,
+        "total": 18.3
       },
       "adapter": {
         "findings": 32,
@@ -181,7 +181,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 32,
-        "seconds": 18.4
+        "seconds": 17.7
       },
       "error": null
     },
@@ -213,10 +213,10 @@
         "dependencies": 3
       },
       "seconds": {
-        "scan": 1.0,
+        "scan": 0.8,
         "apply": 1.0,
-        "verify": 1.2,
-        "tasks": 1.3,
+        "verify": 1.1,
+        "tasks": 1.6,
         "total": 4.5
       },
       "adapter": {
@@ -228,7 +228,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 1,
-        "seconds": 4.3
+        "seconds": 4.8
       },
       "error": null
     },
@@ -260,11 +260,11 @@
         "dependencies": 1
       },
       "seconds": {
-        "scan": 0.4,
-        "apply": 0.4,
+        "scan": 0.6,
+        "apply": 0.6,
         "verify": 0.4,
-        "tasks": 0.4,
-        "total": 1.6
+        "tasks": 0.6,
+        "total": 2.2
       },
       "adapter": {
         "findings": 0,
@@ -275,7 +275,7 @@
         "broken": 0,
         "verify_exit": 0,
         "tasks": 0,
-        "seconds": 1.5
+        "seconds": 1.7
       },
       "error": null
     },
@@ -310,10 +310,10 @@
       },
       "seconds": {
         "scan": 2.5,
-        "apply": 2.8,
-        "verify": 7.6,
-        "tasks": 5.3,
-        "total": 18.2
+        "apply": 4.0,
+        "verify": 6.2,
+        "tasks": 5.0,
+        "total": 17.7
       },
       "adapter": {
         "findings": 4,
@@ -324,7 +324,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 4,
-        "seconds": 14.2
+        "seconds": 17.7
       },
       "error": null
     },
@@ -353,11 +353,11 @@
       "task_files": 0,
       "tasks_by_phase": {},
       "seconds": {
-        "scan": 4.7,
-        "apply": 5.3,
-        "verify": 9.5,
-        "tasks": 9.7,
-        "total": 29.2
+        "scan": 6.8,
+        "apply": 7.4,
+        "verify": 11.3,
+        "tasks": 15.6,
+        "total": 41.1
       },
       "adapter": {
         "findings": 0,
@@ -368,7 +368,7 @@
         "broken": 0,
         "verify_exit": 0,
         "tasks": 0,
-        "seconds": 25.5
+        "seconds": 33.7
       },
       "error": null
     },
@@ -400,11 +400,11 @@
         "dependencies": 1
       },
       "seconds": {
-        "scan": 1.2,
-        "apply": 1.3,
-        "verify": 2.1,
-        "tasks": 2.1,
-        "total": 6.7
+        "scan": 1.0,
+        "apply": 1.1,
+        "verify": 2.9,
+        "tasks": 3.2,
+        "total": 8.2
       },
       "adapter": {
         "findings": 2,
@@ -415,7 +415,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 2,
-        "seconds": 6.2
+        "seconds": 8.1
       },
       "error": null
     },
@@ -453,11 +453,11 @@
         "server": 2
       },
       "seconds": {
-        "scan": 1.9,
-        "apply": 4.4,
-        "verify": 4.2,
-        "tasks": 4.8,
-        "total": 15.3
+        "scan": 3.5,
+        "apply": 6.9,
+        "verify": 5.3,
+        "tasks": 4.9,
+        "total": 20.6
       },
       "adapter": {
         "findings": 1,
@@ -468,7 +468,7 @@
         "broken": 0,
         "verify_exit": 1,
         "tasks": 1,
-        "seconds": 13.0
+        "seconds": 19.0
       },
       "error": null
     }
@@ -480,7 +480,7 @@
     "introduced": 0,
     "broken": 0,
     "tasks": 641,
-    "seconds": 118.0,
+    "seconds": 132.0,
     "automatic_share": 0.744,
     "rewritten_by_rule": {
       "A-BLOCK": 2,
@@ -496,7 +496,7 @@
       "introduced": 0,
       "broken": 0,
       "tasks": 60,
-      "seconds": 103.0,
+      "seconds": 119.7,
       "gone": 2233,
       "gone_share": 0.974
     }

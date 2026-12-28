@@ -65,6 +65,7 @@ is", or "Is this call right for bittensor 11?".
 | `check_launch` | GO, LOOK FIRST or NO-GO for a subnet number: [the code against the live chain](audit.md#code-and-chain-together) |
 | `explain_update` | [what a new version changes](updates.md) for whoever runs the repository, and what its authors do not name |
 | `check_miner_rewards` | which part of the miners' rewards a subnet burns or recycles, who gets what of all, and [since which block](updates.md#what-the-chain-says-of-every-subnet) |
+| `check_validators` | whose scores decide what the miners are paid, [and what the others would pay](validators.md) |
 | `show_subnet_timeline` | months of that for one subnet, [beside the commits of its repository](updates.md#one-subnet-over-months) |
 
 `migrate rehearse`, which runs a repository's tests, is not among them: start it yourself.
@@ -72,7 +73,7 @@ is", or "Is this call right for bittensor 11?".
 No server wanted? [bittensor 11, for AI coding tools](bittensor-11-for-ai-tools.md) is a page of instructions to copy into
 `AGENTS.md`, `CLAUDE.md` or the like.
 
-The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, `explain_update` with a subnet's number, `check_miner_rewards` and `show_subnet_timeline`, to ask a public node of the chain.
+The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, `explain_update` with a subnet's number, `check_miner_rewards`, `check_validators` and `show_subnet_timeline`, to ask a public node of the chain.
 Its answers quote lines of your code, and your coding tool passes them to its model.
 
 ## GitHub Action

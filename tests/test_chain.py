@@ -15,6 +15,7 @@ from unittest import mock
 
 from auditor.chain import (
     AT_ONCE,
+    KNOWN_RUNTIME,
     NETWORKS,
     ChainError,
     Split,
@@ -55,7 +56,7 @@ class ReadTests(unittest.TestCase):
             7, version_key=21706, commit_reveal=0, tempo=99, nodes=(10005000, 1, 10005000), price=500_000
         )
         found = read_subnet(chain, 7)
-        self.assertEqual((found.block, found.block_hash, found.runtime), (BLOCK, HASH, 602))
+        self.assertEqual((found.block, found.block_hash, found.runtime), (BLOCK, HASH, KNOWN_RUNTIME))
         self.assertEqual((found.version_key, found.commit_reveal, found.tempo), (21706, False, 99))
         self.assertEqual((found.exists, found.started_at, found.price), (True, 5_228_683, 500_000))
         self.assertEqual(found.announced, ((10005000, 2), (1, 1)))
@@ -376,6 +377,19 @@ class NodeTests(unittest.TestCase):
             found = list(pool.map(lambda number: ask("state_get", [number]), range(300)))
         self.assertEqual(found, [f"state_get {number}" for number in range(300)])
         self.assertLess(told.refused, 6)
+
+    def test_who_was_refused_once_is_not_slow_for_ever(self) -> None:
+        """Eight hundred questions after one refusal: four every two seconds would take 400 seconds."""
+        told = Archive(requests=5)
+        with told.at_work(), ThreadPoolExecutor(AT_ONCE) as pool:
+            ask = node("local")
+            found = list(pool.map(lambda number: ask("state_get", [number]), range(800)))
+            took = told.clock
+        self.assertEqual(found, [f"state_get {number}" for number in range(800)])
+        self.assertLess(
+            told.refused, 6
+        )  # and it is not refused again for that: at most a hundred in a minute
+        self.assertLess(took, 250)
 
     def test_a_rest_that_is_too_long(self) -> None:
         told = Archive(requests=0, rest=3600)

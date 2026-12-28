@@ -37,16 +37,15 @@ jobs:
               "file(s) without a non-empty entry, a reachable miner role dispatch, or a "
               "reachable reference to wallet, metagraph, axon, dendrite, protocol, or "
               "reward.",
-              "Validator entrypoint: No validator entrypoint evidence found. Found 2 "
-              "candidate file(s) without a non-empty entry, a reachable validator role "
-              "dispatch, or a reachable reference to wallet, metagraph, axon, dendrite, "
-              "protocol, or reward.",
           ]
-          reasons = data["hard_fail_reasons"]
-          # Keep duplicates visible while allowing either role order.
-          if not isinstance(reasons, list) or sorted(reasons) != expected:
+          if data["hard_fail_reasons"] != expected:
               raise SystemExit("Unexpected self-audit hard failure reasons")
-          print("self-audit hard-fails as expected:", reasons)
+          # The documented command `subnet-auditor validators N` could start a validator: a person has to look.
+          asked = [(one["status"], one["summary"]) for one in data["checks"] if one["id"] == "validator_entrypoint"]
+          if asked != [("warn", "A command starts auditor/__main__.py and names the validator only in an argument; "
+                        "the code there does not show the role, so verify manually that it runs the validator.")]:
+              raise SystemExit("Unexpected self-audit answer about the validator")
+          print("self-audit hard-fails as expected:", expected)
           PY
           test "$code" -eq 2
       # The shipped fixtures are the real gate demonstration: complete

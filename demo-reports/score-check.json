@@ -1,0 +1,18 @@
+{
+  "schema": "slra-score-check/1",
+  "network": "finney",
+  "block": 9821641,
+  "subnets": 145,
+  "mechanisms": 152,
+  "compared": 152,
+  "same": 152,
+  "points": 1,
+  "largest_difference": 0.00322,
+  "who_decides": {
+    "owner": 63,
+    "other": 35,
+    "several": 36,
+    "single": 11,
+    "none": 0
+  }
+}

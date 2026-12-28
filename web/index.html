@@ -25,6 +25,7 @@
   <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">Subnet Launch Readiness Auditor</a>
   <nav>
     <a href="bulletin.html">Rewards held back</a>
+    <a href="validators.html">Who decides the pay</a>
     <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">Source code</a>
     <a href="#trust">What it was tested on</a>
   </nav>
@@ -39,9 +40,13 @@
   </noscript>
 
   <form id="ask">
-    <label for="netuid">Your subnet's number on the main network</label>
+    <label for="netuid">Your subnet's number</label>
     <div class="field">
       <input id="netuid" name="netuid" type="text" inputmode="numeric" placeholder="13" autocomplete="off" maxlength="300">
+      <select id="network" aria-label="Network">
+        <option value="finney">main network</option>
+        <option value="test">test network</option>
+      </select>
       <button>Check subnet</button>
     </div>
     <p class="also">
@@ -91,6 +96,10 @@
     <p>
       Weights, registrations and payments were tried on that local chain only. The main network was only read, and no team
       has operated a migrated subnet on it yet.
+    </p>
+    <p>
+      Was it wrong about your subnet, or did it help?
+      <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">Tell us in a line or two</a>.
     </p>
   </section>
 </main>

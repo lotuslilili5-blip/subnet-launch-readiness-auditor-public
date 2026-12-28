@@ -78,6 +78,7 @@ button:hover, .button:hover { background: var(--wash); }
   color: var(--ink);
   font: inherit;
 }
+.field select { padding: 0.75rem 0.6rem; border: 2px solid var(--ink); border-right: 0; border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; font-size: 1rem; }
 .field textarea { font-size: 1rem; resize: vertical; }
 .field input::placeholder, .field textarea::placeholder { color: var(--quiet); opacity: 1; }
 .also { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.6rem; }
@@ -195,12 +196,12 @@ details:last-of-type { border-bottom: 2px solid var(--rule); }
 summary { padding-block: 0.6rem; cursor: pointer; }
 summary .code { font-weight: 600; overflow-wrap: anywhere; }
 .table { overflow-x: auto; padding-bottom: 1.25rem; }
-table { width: 100%; min-width: 46rem; border-collapse: collapse; table-layout: fixed; font-size: 0.9375rem; }
-th, td { padding: 0.4rem 1.25rem 0.4rem 0; border-top: 1px solid var(--rule); text-align: left; vertical-align: top; }
-th:nth-child(1) { width: 4.5rem; }
-th:nth-child(2) { width: 42%; }
-th:nth-child(3) { width: 8.5rem; }
-td { overflow-wrap: anywhere; }
+.table table { width: 100%; min-width: 46rem; border-collapse: collapse; table-layout: fixed; font-size: 0.9375rem; }
+.table th, .table td { padding: 0.4rem 1.25rem 0.4rem 0; border-top: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.table th:nth-child(1) { width: 4.5rem; }
+.table th:nth-child(2) { width: 42%; }
+.table th:nth-child(3) { width: 8.5rem; }
+.table td { overflow-wrap: anywhere; }
 
 #trust { margin-top: 5rem; }
 #trust h2 { margin-bottom: 1rem; }
@@ -213,16 +214,18 @@ footer { margin-top: 4rem; padding-block: 1.5rem 3rem; background: var(--wash); 
 @media (max-width: 40rem) {
   h1 { padding-block: 1.5rem; }
   .field { flex-direction: column; }
-  .field input, .field textarea { border-right: 2px solid var(--ink); }
+  .field input, .field textarea, .field select { border-right: 2px solid var(--ink); }
+  .field input:has(+ select) { border-bottom: 0; }
+  .field select { border-bottom: 0; }
   .places li { grid-template-columns: 1fr; }
   .settings { grid-template-columns: 1fr 1fr; }
   .checks > li { grid-template-columns: 1fr; }
   /* each place as a block: line and code, then what happens to it and why */
-  table { min-width: 0; }
-  table, tbody { display: block; }
-  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  tbody tr { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); padding-block: 0.6rem; border-top: 1px solid var(--rule); }
-  tbody td { padding: 0.1rem 0; border: 0; }
-  tbody td:nth-child(n + 3) { grid-column: 2; }
-  tbody td:nth-child(3) { font-weight: 650; }
+  .table table { min-width: 0; }
+  .table table, .table tbody { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tbody tr { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); padding-block: 0.6rem; border-top: 1px solid var(--rule); }
+  .table tbody td { padding: 0.1rem 0; border: 0; }
+  .table tbody td:nth-child(n + 3) { grid-column: 2; }
+  .table tbody td:nth-child(3) { font-weight: 650; }
 }

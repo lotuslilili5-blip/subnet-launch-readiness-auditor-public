@@ -21,9 +21,9 @@ something in 78 ([census](demo-reports/census.md)).
 the chain showed on one page, and says where they do not agree: "the authors do not name it". In front of an
 automatic updater, one line lets harmless changes through and holds the others for a look.
 
-**2. Every day, for everybody.** The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) is a public page with a feed: for more than 140 subnets,
-which part of the miners' rewards is held back, since when, and what the code changed; for one subnet, 90 days of it
-beside the commits. No installation, no account.
+**2. Every day, for everybody.** Two public pages with feeds, for more than 140 subnets: [which part of the miners' rewards
+is held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), since when, and what the code changed; and [who decides what the miners are paid](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html). On 98 of 145
+subnets one account decides alone. The page adds what the others would have paid, and who could take the subnet over.
 
 **3. Before a launch.** `subnet-auditor PATH --netuid N` answers GO, LOOK FIRST or NO-GO, with the line to change.
 Behind it stand 20 static checks, tried on 30 public repositories.
@@ -32,25 +32,26 @@ Behind it stand 20 static checks, tried on 30 public repositories.
 adds a file that carries bittensor 10's API. The code stays, and old and new neurons work together, so there is no
 flag day. `migrate prove` asks the chain the same questions through both versions, on the team's own subnet.
 
-All of it reads and never runs the repository, and needs no key, no wallet and no package but Python. It also works as
-an MCP server for AI coding tools, a GitHub Action and a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/).
+All of it reads and never runs the repository, and needs no key, no wallet and no package but Python. It is also an
+MCP server for AI coding tools, a GitHub Action and a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/).
 
 ## Proof
 
 - **Blind exams for the leaflet.** AI readers wrote down what matters in 75 real updates before they saw the tool's
-  page. It missed 1 of the 32 most important changes, and named only the place of 8. Its sentences were weaker: 12 of 36
+  page. It missed 1 of the 32 most important changes, and named only the place of 8. Its sentences: 12 of 36
   leaflets [held a wrong statement](demo-reports/update-exam.md), so the page now claims less.
+- **Checked against the chain's own books, daily.** Who is paid, worked out from the validators' scores: the same for 152 of
+  152 mechanisms.
 - **The board is right.** On the official local chain it foretold in 16 of 16 cases whose weights are counted.
 - **Same answers after the move.** 3,915 comparisons between bittensor 10.5.0 and the adapter on 11.3: reads, weights,
-  payments, signed messages. None differs but for 11 known cases, explained in the report.
-- **Real code.** On nine public subnet repositories the adapter settled 2,233 of 2,293 (97.4%) findings. The way to
-  bittensor 11's own API settled 1,707 of 2,293 (74.4%); 1,705 of the 1,707 are logging calls. Neither added a finding or
-  broke a file.
-- **Their own tests.** Of four public subnets' tests, 5,586 pass before and after; 12 fail after, all about bittensor
-  10 itself or its absence.
+  payments, signed messages. None differs but for [11 known cases](demo-reports/chain-proof.md).
+- **Real code.** On nine public subnet repositories the adapter settled 2,233 of 2,293 (97.4%) findings. The
+  way to bittensor 11's own API settled 1,707 of 2,293 (74.4%); 1,705 of the 1,707 are logging calls. Neither added a
+  finding or broke a file.
+- **Their own tests.** Of four public subnets' tests, 5,586 pass before and after; 12 fail after.
 - **We checked the checks.** Of 200 mistakes planted in the adapter they noticed 157; each miss is listed.
-- **More than 1000 unit tests** run on Linux, macOS and Windows, and CI repeats the chain proof every day with the newest
-  bittensor on the chain's newest builds.
+- **More than 1000 unit tests** run on Linux, macOS and Windows, and CI repeats the chain proof daily with the newest
+  bittensor and chain.
 
 ## Who it is for
 
@@ -60,20 +61,20 @@ an MCP server for AI coding tools, a GitHub Action and a [web page](https://lotu
 
 ## Go-to-market
 
-- **The bulletin** brings miners by itself: it answers a question that they have every day.
-- From there to the command in front of their updater, and to the teams, whose pull requests can carry the leaflet.
-- **Metrics**: feed subscribers, updaters with the gate, Action installs, migration pull requests merged.
+- **The pages** bring miners by themselves: they answer a question of every day.
+- From there to the command in front of their updater, and to the teams' pull requests.
+- **Metrics**: feed subscribers, updaters with the gate, Action installs, migrations merged.
 
 ## Sustainability
 
-- The bulletin is a static page that a free public workflow makes anew every day: nothing to host, nothing to pay.
+- The pages are static, made anew every day by a free public workflow: nothing to host, nothing to pay.
 - MIT licensed, standard library only. Each SDK release is checked by CI. We will seek an ecosystem grant.
 
 ## Status and honest limits
 
 - No outside team has used it yet.
 - The leaflet judges by names. It does not find malice, nor say whether a change is good.
-- The chain shows what is held back, not why: often design. We compare our numbers with its books daily.
+- The chain shows what is held back and who decides, not why: often design.
 - Writes were compared on a local chain only; the main network was only read.
 - The adapter is a bridge of about 12,800 lines, most of them bittensor 10.5.0's own code. It leaves out staking and
   other calls that hardly any published subnet makes.

@@ -62,9 +62,9 @@ def places(shown: dict, *states: str) -> list[dict]:
 class ChainTests(unittest.TestCase):
     """The board on the page is the command line's."""
 
-    def send(self, chain: Chain):
+    def send(self, chain: Chain, network: str = "finney"):
         def send(address: str, body: str) -> str:
-            self.assertEqual(address, NETWORKS["finney"])
+            self.assertEqual(address, NETWORKS[network])
             asked = json.loads(body)
             return json.dumps({"result": chain(asked["method"], asked["params"])})
         return send
@@ -79,9 +79,16 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(shown, json.loads(json.dumps(same)))
         self.assertIsNone(job.check(folder)["board"])
 
+    def test_the_test_network(self) -> None:
+        told = json.loads(job.subnet(7, self.send(Chain(7), "test"), "test"))
+        self.assertEqual((told["netuid"], told["network"]), (7, "test"))
+        self.assertEqual(json.loads(job.subnet(7, self.send(Chain(7))))["network"], "finney")
+
     def test_what_goes_wrong_is_said(self) -> None:
-        with self.assertRaisesRegex(job.Refused, "There is no subnet 8 on the main network"):
+        with self.assertRaisesRegex(job.Refused, "no subnet 8 on the main network. If it is on the test network, choose that beside"):
             job.subnet(8, self.send(Chain(7)))
+        with self.assertRaisesRegex(job.Refused, r"^There is no subnet 8 on the test network\.$"):
+            job.subnet(8, self.send(Chain(7), "test"), "test")
         with self.assertRaisesRegex(job.Refused, "^The chain could not be reached"):
             job.subnet(7, mock.Mock(side_effect=RuntimeError("NetworkError: send")))
         with self.assertRaisesRegex(job.Refused, "^The node gave no answer that can be read"):
@@ -288,7 +295,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn(f"{proof['total']:,}", text)
         made = {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
         made |= {place for package in build.PACKAGES for place in package.files.values()} | {"example.json", "example.patch"}
-        made |= {"bulletin.json", "bulletin.xml"}  # web/bulletin.py makes them
+        made |= {"bulletin.json", "bulletin.xml", "validators.json", "validators.xml"}  # web/bulletin.py and web/validators.py make them
         asked = set(re.findall(r'(?:src|href)="(?!https?:|[#?]|\./")([^"]+)"', text))
         for path in out.glob("*.js"):
             code = path.read_text(encoding="utf-8")

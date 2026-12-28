@@ -58,13 +58,13 @@ and no bittensor, and sends nothing to the chain but questions.
 | mechanisms | the mechanisms that the code sets weights for, against those that the subnet has |
 | start | whether the subnet is started and its emission switched on |
 | registration | whether it is open, the price, the places that are taken, how long a new neuron is safe |
+| pay | whose scores decide now what the miners are paid: the owner's validator, another account, or several together ([more](validators.md)) |
 | repository | the one that the chain names, against the one that is checked |
 | audit | a hard fail of the 20 checks below stops the launch; a low score is something to look at |
 | package | the places that bittensor 11 breaks, and how many neurons of this subnet were served with bittensor 10 or older |
 
 The key is worked out from constants, version texts, settings with a default, and arguments that are followed to their
-callers. What cannot be worked out is said to be unknown and is never shown as passed. The board reads what
-validators *would* send; it does not look at whether today's validators are right.
+callers. What cannot be worked out is said to be unknown and is never shown as passed.
 
 **Is the board right?** On the official local chain it said 16 times of 16 beforehand whose weights would be counted;
 in 3 of them the validator had been told "success" and its weights were lost

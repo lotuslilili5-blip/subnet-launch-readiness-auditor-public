@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from auditor.__main__ import main
-from auditor.chain import STANDARD, ChainError, Split
+from auditor.chain import STANDARD, ChainError, Split, storage_key
 from auditor.launch import (
     GO,
     GO_LOOK,
@@ -189,7 +189,7 @@ class OtherPointTests(BoardCase):
         self.assertEqual(self.point(self.board(), "identity").title, "The chain names this repository")
 
     def test_a_newer_runtime_is_said(self) -> None:
-        self.assertIn("checked against runtime 602", to_markdown(self.board(runtime=603)))
+        self.assertIn("checked against runtime 603", to_markdown(self.board(runtime=604)))
         self.assertNotIn("checked against runtime", to_markdown(self.board()))
 
     def test_reports(self) -> None:
@@ -208,6 +208,66 @@ class OtherPointTests(BoardCase):
             },
         )
         self.assertEqual(to_dict(board)["schema"], "slra-launch/1")
+
+
+class PayTests(BoardCase):
+    """Who decides what the miners are paid (auditor/scores.py), as a point of the board."""
+
+    def pay(self, powers: dict, scores: dict | None = None, **more: object):
+        scores = scores or {0: {2: 1}, 1: {2: 1}}
+        board = self.board(votes={"accounts": [1, 2, 3, 4], "powers": powers, "scores": scores} | more)
+        return self.point(board, "pay")
+
+    def test_the_owner_decides(self) -> None:
+        one = self.pay({0: 0.8, 1: 0.2})
+        self.assertEqual(
+            (one.state, one.title), (OK, "The owner's validator decides what the miners are paid")
+        )
+        self.assertIn("with 80 % of the scoring power", one.detail)
+
+    def test_the_others_would_pay_otherwise(self) -> None:
+        one = self.pay({0: 0.8, 1: 0.2}, {0: {2: 1}, 1: {3: 1}})
+        self.assertEqual(
+            (one.state, one.title), (LOOK, "The other validators would pay the miners differently")
+        )
+        self.assertIn("100 % of the miners' pay to other neurons", one.detail)
+        self.assertIn("whether they run your current validator", one.next)
+
+    def test_another_account_decides(self) -> None:
+        one = self.pay({0: 0.2, 1: 0.8}, names={2: "Two"})
+        self.assertEqual(
+            (one.state, one.title),
+            (LOOK, "Another account than the owner's decides what the miners are paid"),
+        )
+        self.assertIn("Two, which is not the subnet's owner", one.detail)
+        self.assertIn("`validators 7`", one.next)
+
+    def test_the_owner_could_decide_and_does_not_score(self) -> None:
+        one = self.pay({0: 0.8, 1: 0.2}, scored={0: 1})
+        self.assertEqual(one.state, LOOK)
+        self.assertIn("it would have 80 % of the power and decide alone", one.detail)
+        self.assertIn("Let the owner's validator score", one.next)
+
+    def test_several_decide(self) -> None:
+        one = self.pay({0: 0.4, 1: 0.3, 2: 0.3}, {n: {3: 1} for n in range(3)})
+        self.assertEqual((one.state, one.title), (OK, "No account decides alone what the miners are paid"))
+
+    def test_nobody_has_scored(self) -> None:
+        one = self.pay({0: 0.8, 1: 0.2}, {9: {}})
+        self.assertEqual((one.state, one.title), (LOOK, "No validator's score counts yet"))
+
+    def test_what_cannot_be_read_is_not_checked(self) -> None:
+        chain = Chain(7)
+        chain.stored = {key: value for key, value in chain.stored.items()}
+        chain.stored[storage_key("StakeWeight", 7)] = b"\x08\1"  # says two, and holds less
+        one = self.point(launch_board(self.root, 7, ask=chain), "pay")
+        self.assertEqual((one.state, one.title), (OPEN, "Who decides what the miners are paid was not read"))
+
+    def test_what_differs_from_the_chain_is_not_relied_on(self) -> None:
+        one = self.pay({0: 0.8, 1: 0.2}, booked={3: 1.0})
+        self.assertEqual(
+            (one.state, one.title), (OPEN, "Who decides what the miners are paid could not be worked out")
+        )
 
 
 class CommandTests(BoardCase):

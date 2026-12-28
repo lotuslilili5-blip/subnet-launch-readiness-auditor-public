@@ -1,5 +1,9 @@
 # Subnet Launch Readiness Auditor
 
+[![Tests on three systems](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/readiness.yml/badge.svg?branch=main)](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/readiness.yml)
+[![Checked against the chain every day](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/early-warning.yml/badge.svg?branch=main)](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/early-warning.yml)
+[![On PyPI](https://img.shields.io/pypi/v/subnet-auditor)](https://pypi.org/project/subnet-auditor/)
+
 **It holds a Bittensor subnet's code against the live chain: before a launch, at every update, and through the move to
 bittensor 11.** The code alone can look fine while the chain counts nobody's weights, or pays no miner. This tool reads
 both, runs nothing of the repository, and needs no key and no wallet.
@@ -8,17 +12,20 @@ both, runs nothing of the repository, and needs no key and no wallet.
 pipx install subnet-auditor
 subnet-auditor path/to/subnet --netuid N                       # before a launch: GO, LOOK FIRST or NO-GO
 subnet-auditor update path/to/subnet --days 7 --netuid N       # before an update: what it changes for you
-subnet-auditor watch                                           # now: which subnets hold back their miners' rewards
+subnet-auditor watch                                           # every day: who holds back the miners' rewards
+subnet-auditor validators N                                    # every day: who decides what the miners are paid
 subnet-auditor migrate apply path/to/subnet --adapter --write  # to bittensor 11, with your code
 ```
 
-Nothing to install: the [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows more than 140 subnets, made anew every day;
-[type a subnet's number](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) for its launch board; or [watch the demo](https://youtu.be/4z9DBwQQQ78) of the migration.
+Nothing to install: more than 140 subnets, read anew every day, with [the rewards that are held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) and
+[who decides the pay](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html); [type a subnet's number](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) for its launch board; or
+[watch the demo](https://youtu.be/4z9DBwQQQ78) of the migration.
 
 | When | What goes wrong quietly | What you get | How it was checked |
 |---|---|---|---|
 | [Launch](#before-a-launch-your-code-against-the-live-subnet) | weights are dropped, and the chain answers "success" | GO, LOOK FIRST or NO-GO, with the line to change | [right in 16 of 16 cases](demo-reports/launch-board.md) on a local chain |
 | [Update](#at-every-update-three-witnesses) | the rules or the pay change, and the message says "refactor" | the authors' words, the code and the chain side by side | [blind exams](demo-reports/update-exam.md): 1 of 32 important changes missed, but a wrong statement in 12 of 36 leaflets |
+| [Every day](#every-day-who-decides-what-the-miners-are-paid) | the miners' pay is burned, one account alone decides who gets it, or the subnet is about to get another owner | all three for every subnet, with the day | against the chain's own books, daily: what is burned on [135 of 135 subnets](docs/updates.md#checked-against-the-chains-own-books), who is paid for [152 of 152 mechanisms](docs/validators.md#is-it-right), who could take over on [145 of 145](docs/validators.md#is-it-right) |
 | [bittensor 11](#to-bittensor-11-with-your-code) | code for bittensor 10 stops working | one command; `migrate prove` compares both on your subnet | [3,915 comparisons](demo-reports/chain-proof.md), 97.4% of what breaks in [nine public subnets](demo-reports/real-subnets.md) settled |
 
 ## At every update: three witnesses
@@ -65,8 +72,32 @@ LOOK FIRST: On bittensor 11 this validator's weights would be refused   neurons/
 ```
 
 It also looks at mechanisms, registration, the start, the [20 audit checks](docs/audit.md) and what bittensor 11
-breaks. Held against the official local chain, [it was right in 16 of 16 cases](demo-reports/launch-board.md) about
+breaks. Still on the test network? Add `--network test`, or choose it on the
+[web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/). Held against the official local chain, [it was right in 16 of 16 cases](demo-reports/launch-board.md) about
 whose weights are counted; in 3 of them the validator had been told that all was well.
+
+## Every day: who decides what the miners are paid
+
+The chain protects miners from a validator that scores wrongly, but only while no account has half of the scoring power.
+Whoever has it decides alone. On 28 December 2026 that was so on 98 of 145 subnets: on 63 it was the owner, on 35 another
+account. On 11 more, the owner had switched the vote off. From `subnet-auditor validators 105`:
+
+```text
+One account decides alone: the subnet's owner, with 90 % of the scoring power. Without it, the other 5 accounts
+would pay 12 % of the miners' pay to other neurons.
+The last payout, at block 9,821,522, worked out again from the validators' scores: the same as the chain wrote down.
+```
+
+It is a second opinion, not an accusation: it works out the last payout once more without the account that decides. It also
+says whose power is lent, what happens if that validator falls silent, and what somebody new would need to decide alone.
+The launch board warns when another account than the owner's decides on a fresh subnet.
+
+**And who owns it next?** A year after its registration, the chain gives a subnet to whoever has locked enough of its alpha
+for long enough, and the owner need not agree. `validators N` says who is how close, and when it would happen. Of
+[17 real changes of owner](docs/validators.md#who-could-take-over-the-subnet) in 90 days it would have told 12 beforehand.
+
+The [page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) shows it
+for every subnet, day by day, with a [feed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.xml) of changes ([more](docs/validators.md)).
 
 ## To bittensor 11, with your code
 
@@ -170,14 +201,17 @@ browser tab, for a [subnet's number](https://lotuslilili5-blip.github.io/subnet-
 
 ![The web page with the official subnet template: each file that breaks is a strip, each place a mark](web/preview.png)
 
+**Tried it?** [Tell us](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md)
+what was right and what was wrong, in a line or two.
+
 ## Where to look, by judging criterion
 
 | Criterion | Look at |
 |---|---|
-| Relevance | whoever mines or validates runs code that others change: in 90 days, [104 steps](demo-reports/held-back.md) up in what no miner gets; a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); bittensor 11 breaks [78 of 107](demo-reports/census.md) public repositories |
-| Practical value | [the bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) for every miner without an installation; [one line](docs/updates.md#in-front-of-an-automatic-update) in front of an updater; [GO or NO-GO](#before-a-launch-your-code-against-the-live-subnet) for a subnet's number; [one command](#try-it) to bittensor 11 |
+| Relevance | whoever mines or validates runs code that others change: in 90 days, [104 steps](demo-reports/held-back.md) up in what no miner gets; on [98 of 145 subnets](#every-day-who-decides-what-the-miners-are-paid) one account alone decides who is paid; a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); bittensor 11 breaks [78 of 107](demo-reports/census.md) public repositories |
+| Practical value | [two](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) [pages](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) for every miner without an installation; [one line](docs/updates.md#in-front-of-an-automatic-update) in front of an updater; [GO or NO-GO](#before-a-launch-your-code-against-the-live-subnet) for a subnet's number; [one command](#try-it) to bittensor 11 |
 | Technical execution | [three blind exams](demo-reports/update-exam.md), with what it failed; [3,915 comparisons on a chain](demo-reports/chain-proof.md); [the table of checks](#how-it-was-checked); [the limits](#what-it-does-not-do) |
-| Originality | an update's authors, its code and the chain held against each other; a board that holds code against the live chain; an adapter that lets old and new neurons share a subnet |
+| Originality | an update's authors, its code and the chain held against each other; a board that holds code against the live chain; the same payout once more without the account that decides it; an adapter that lets old and new neurons share a subnet |
 | Developer experience | one line to install, no key, a dry run by default, pages that need nothing installed, reports that name file and line |
 | Interoperability | [AI coding tools, GitHub Action, code scanning, pre-commit](docs/integrations.md), a feed, JSON for the rest; no dependency but Python |
 
@@ -188,6 +222,7 @@ browser tab, for a [subnet's number](https://lotuslilili5-blip.github.io/subnet-
 | [The update leaflet, in three blind exams](demo-reports/update-exam.md) on 200 real updates, with AI readers and judges | of the 32 most important changes in 75 updates it told 23, named the place of 8 and missed 1; before a rebuild it had missed 44%. Then 12 of 36 leaflets held a wrong statement, more than our bar: the page claims less now, and has not been examined again |
 | [Rewards held back](demo-reports/held-back.md): every subnet, every twelve hours of 90 days | a script counts them again in less than a minute, from [published readings](docs/updates.md#where-the-readings-come-from) that anybody can check |
 | What is said to be burned or recycled, against [the chain's own books](docs/updates.md#checked-against-the-chains-own-books) | on 135 of 135 subnets the same, to 1 % of all rewards; checked again every day |
+| What each miner is paid, worked out from the validators' scores, against [what the chain wrote down](docs/validators.md#is-it-right) | for 152 of 152 mechanisms on 145 subnets the same, to 1 % of the miners' pay; checked again every day |
 | [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,915 comparisons: 3,888 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
 | The main network, read only: subnet 1 at block 9,807,205 (2026-12-26), blocking and async client | 1,349 questions, the same answers, 3 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |
@@ -221,7 +256,8 @@ own that stand in [`tools/adapter`](tools/adapter).
 - **A leaflet judges by names, not by meaning.** It does not say whether a change is good, and it does not find malice.
   A receipt shows that two things came together, not that one did the other.
 - **The adapter leaves out calls that hardly any published subnet makes**: staking,
-  crowdloans, proxies and coldkey swaps. They raise an error that names
+  creating a subnet, crowdloans, proxies and coldkey swaps. Of 107 public subnet repositories, 5 make such a call outside
+  their tests, [12 calls in all](demo-reports/left-out-calls.json). They raise an error that names
   bittensor 11's call, and `migrate scan` keeps listing them.
   Weights, commitments, transfers and registrations are in it.
 - **It is not bittensor 10 in every detail.** All known differences are

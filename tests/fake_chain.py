@@ -9,10 +9,17 @@ import struct
 import threading
 from collections.abc import Iterator
 
-from auditor.chain import _ITEMS, STANDARD, read_subnet, storage_key
+from auditor.chain import _ITEMS, KNOWN_RUNTIME, STANDARD, read_subnet, storage_key
 
 BLOCK = 9_805_951
 HASH = "0x" + "ab" * 32
+# neuron 0 is the owner's validator, and pays neurons 2 and 3 as the other one does
+VOTES = {
+    "accounts": [1, 2, 3, 4],
+    "powers": {0: 0.8, 1: 0.2},
+    "scores": {0: {2: 3, 3: 1}, 1: {2: 3, 3: 1}},
+    "booked": {2: 0.75, 3: 0.25},
+}
 STARTED = {"exists": 1, "started_at": 5_228_683, "trading": 1, "emission": 1, "neurons": 256}
 
 
@@ -33,6 +40,18 @@ def axon(version: int) -> bytes:
     return bytes(8) + version.to_bytes(4, "little") + bytes(22)
 
 
+def _votes(netuid: int, votes: dict) -> dict[str, bytes]:
+    from tests.fake_votes import Votes
+
+    known = {storage_key(item.name, netuid, item.hasher) for item in _ITEMS.values()}
+    known.add(storage_key("SubnetIdentitiesV3", netuid, "blake2"))
+    stored = Votes(netuid=netuid, **votes).stored
+    return {key: value for key, value in stored.items() if key not in known} | {
+        storage_key("ValidatorPermit", netuid): bytes([len(votes["accounts"]) << 2])
+        + b"\1" * len(votes["accounts"])
+    }
+
+
 class Chain:
     """``ask`` for one subnet with these settings; ``asked`` holds what was asked."""
 
@@ -43,15 +62,16 @@ class Chain:
         name="Reverse",
         repository="",
         nodes=(),
-        runtime=602,
+        runtime=KNOWN_RUNTIME,
         raw=None,
         split=STANDARD,
         withheld=0.0,
         recycles=False,
+        votes=VOTES,
         **settings,
     ):
         self.runtime, self.asked = runtime, []
-        self.stored: dict[str, bytes] = {}
+        self.stored: dict[str, bytes] = {} if votes is None else _votes(netuid, votes)
         for field, number in (STARTED | settings).items():
             item = _ITEMS[field]
             if number is not None:
@@ -73,13 +93,15 @@ class Chain:
     def answers(self, netuid: int) -> dict:
         """What reading this subnet asks for, as a table for a stand-in in another language."""
         read_subnet(self, netuid)
-        told = {method: self(method, params) for method, params in self.asked[:3]}
+        told = {method: self(method, params) for method, params in self.asked[:3]} | {
+            "chain_getBlockHash": HASH
+        }
         stored = {key: "0x" + value.hex() for key, value in self.stored.items()}
         return told | {"state_getKeysPaged": list(self.nodes), "stored": stored}
 
     def __call__(self, method: str, params: list) -> object:
         self.asked.append((method, params))
-        if method == "chain_getFinalizedHead":
+        if method in ("chain_getFinalizedHead", "chain_getBlockHash"):
             return HASH
         assert params[-1] == HASH, "every value is read at the same block"
         if method == "chain_getHeader":

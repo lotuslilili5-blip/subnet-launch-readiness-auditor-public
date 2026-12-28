@@ -3,6 +3,7 @@
 # usually reaches them in this order, so it can turn up here before it is live. An early warning, not
 # a guarantee: a change can also go through all three within hours.
 # And does the tool still read every way in which the chain burns rewards? The chain's own books say it.
+# And does it still know the rule by which the chain turns validators' scores into the miners' pay?
 # And is the public bulletin still made anew?
 name: early-warning
 
@@ -12,6 +13,8 @@ on:
       - ".github/workflows/early-warning.yml"
       - "tools/newest_sdk.py"
       - "tools/check_ledger.py"
+      - "tools/check_scores.py"
+      - "tools/check_owners.py"
   schedule:
     - cron: "37 3,15 * * *" # GitHub starts some of the planned runs hours late, or not at all: so twice
   workflow_dispatch:
@@ -43,17 +46,32 @@ jobs:
       - name: Is what the tool says is burned what the chain has booked as burned?
         run: python3 tools/check_ledger.py || { sleep 90; python3 tools/check_ledger.py; }
 
+  scores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Is the miners' pay that the tool works out what the chain has written down?
+        run: python3 tools/check_scores.py || { sleep 90; python3 tools/check_scores.py; }
+      - name: Is who could take a subnet over what the node itself answers?
+        run: python3 tools/check_owners.py || { sleep 90; python3 tools/check_owners.py; }
+
   page:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Is the public bulletin from the last 24 hours?
+      - name: Are the public bulletin and the page about validators from the last 24 hours?
         run: |
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --output bulletin.json \
-            https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.json
-          age=$(( ($(date +%s) - $(jq .moment bulletin.json)) / 3600 ))
-          echo "The bulletin is $age hours old."
-          [ "$age" -lt 24 ]
+          for name in bulletin validators; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors --output $name.json \
+              https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/$name.json
+            age=$(( ($(date +%s) - $(jq .moment $name.json)) / 3600 ))
+            echo "$name.json is $age hours old."
+            [ "$age" -lt 24 ]
+          done
 
   chain:
     runs-on: ubuntu-latest
@@ -93,7 +111,7 @@ jobs:
           done
 
   tell:
-    needs: [sdk, ledger, page, chain]
+    needs: [sdk, ledger, scores, page, chain]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5

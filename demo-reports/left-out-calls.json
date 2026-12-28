@@ -1,0 +1,10 @@
+{
+  "schema": "slra-left-out-calls/1",
+  "about": "Calls of bittensor 10 that the adapter does not carry, in the 107 public subnet repositories of the census that use bittensor. Found by `migrate scan` on their default branches, outside their tests.",
+  "date": "2026-12-28",
+  "repositories": 107,
+  "findings": 13084,
+  "with_such_a_call": 5,
+  "calls": 12,
+  "names": {"register_subnet": 3, "start_call": 3, "add_stake": 3, "add_stake_burn": 1, "get_coldkey_lock": 1, "set_subnet_identity": 1}
+}

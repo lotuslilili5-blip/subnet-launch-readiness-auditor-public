@@ -1,0 +1,11 @@
+{
+  "schema": "slra-owner-check/1",
+  "network": "finney",
+  "block": 9821773,
+  "subnets": 145,
+  "same": 145,
+  "with_locks": 122,
+  "others_have_locked": 25,
+  "older_than_a_year": 91,
+  "about_to_change": 1
+}

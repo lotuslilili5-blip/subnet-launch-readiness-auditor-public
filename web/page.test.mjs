@@ -75,7 +75,8 @@ after(async () => {
 
 /** A visitor: `asked` holds every address outside the page that the browser asked for, `errors` what went wrong. */
 async function visit(address = "", options = {}) {
-  const context = await browser.newContext({ reducedMotion: "reduce", ...options });
+  const { noChain, test, ...looks } = options; // the last two are about the chain that is played
+  const context = await browser.newContext({ reducedMotion: "reduce", ...looks });
   const page = await context.newPage();
   const asked = [];
   const errors = [];
@@ -105,8 +106,8 @@ async function visit(address = "", options = {}) {
     const path = decodeURIComponent(new URL(route.request().url()).pathname).split("/").slice(4).join("/");
     return route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: git("show", `HEAD:${path}`) });
   });
-  await context.route("https://entrypoint-finney.opentensor.ai/**", (route) => {
-    if (options.noChain) return route.abort();
+  await context.route(test ? "https://test.finney.opentensor.ai/**" : "https://entrypoint-finney.opentensor.ai/**", (route) => {
+    if (noChain) return route.abort();
     const { method, params } = route.request().postDataJSON();
     const result = method === "state_queryStorageAt" ? [{ changes: params[0].map((key) => [key, chain.stored[key] ?? null]) }] : chain[method];
     return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { result } });
@@ -265,6 +266,22 @@ test("a subnet's number alone finds its code and holds it against the chain", as
   await board.getByText("What the chain says").click();
   assert.match(await board.locator("dl").innerText(), /Version key of weights\s+5 or higher/);
   assert.deepEqual(errors, []);
+});
+
+test("a subnet of the test network", async () => {
+  const { page, asked, errors } = await visit("?netuid=7&network=test", { test: true });
+  await heading(page, "a/subnet");
+  assert.equal(await page.locator(".board h3").innerText(), "Subnet 7, (b)Seven(/b), on the test network: its code and the chain");
+  assert.equal(await page.locator("#network").inputValue(), "test");
+  assert.equal(asked.filter((url) => url.includes("entrypoint-finney")).length, 0, "the main network is not asked");
+  await page.getByRole("button", { name: "Check subnet" }).click();
+  assert.equal(new URL(page.url()).search, "?netuid=7&network=test");
+  await page.locator("#network").selectOption({ label: "main network" });
+  await page.getByRole("button", { name: "Check subnet" }).click();
+  assert.equal(new URL(page.url()).search, "?netuid=7");
+  assert.deepEqual(errors, []);
+  const { page: other } = await visit("?network=elsewhere"); // only the two that the page offers
+  assert.equal(await other.locator("#network").inputValue(), "finney");
 });
 
 test("the number is optional, stays in the address, and the check goes on without the chain", async () => {

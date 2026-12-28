@@ -1,5 +1,6 @@
 """README.md, docs/, PITCH.md and the migration-report issue template agree with what was measured."""
 
+import ast
 import json
 import re
 import unittest
@@ -11,7 +12,7 @@ from auditor.tools import TOOLS
 ROOT = Path(__file__).resolve().parents[1]
 PITCH = ROOT / "PITCH.md"
 TEMPLATE = ROOT / ".github" / "ISSUE_TEMPLATE" / "migration-report.md"
-DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md")]
+DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md", "validators.md")]
 TOTALS = json.loads((ROOT / "demo-reports" / "real-subnets.json").read_text(encoding="utf-8"))["totals"]
 PROOF = json.loads((ROOT / "demo-reports" / "chain-proof.json").read_text(encoding="utf-8"))
 
@@ -41,6 +42,14 @@ def _pin_problems(text: str) -> list[str]:
     if not refs:
         return ["no uses: line"]
     return [ref for ref in refs if not re.fullmatch(r"<commit SHA>|[0-9a-f]{40}", ref)]
+
+
+def bittensor_v10_left_out() -> dict:
+    """The adapter's own table of the calls that it does not carry, read and not run."""
+    for node in ast.parse(_text(ROOT / "auditor" / "migrate" / "adapter" / "bittensor_v10.py")).body:
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "_LEFT_OUT":
+            return ast.literal_eval(node.value)
+    raise AssertionError("no _LEFT_OUT")
 
 
 class DocsTests(unittest.TestCase):
@@ -97,6 +106,25 @@ class DocsTests(unittest.TestCase):
             self.assertIn(f"on {books['same']} of {books['subnets']} subnets", text)
             self.assertIn(f"to {books['points']} % of all rewards", text)
             self.assertRegex(text, rf"\b{study['steps']['up_by_split']} (of the )?steps came with")
+        scored = json.loads(_text(ROOT / "demo-reports" / "score-check.json"))
+        self.assertEqual(scored["same"], scored["compared"])
+        same, who = f"{scored['same']} of {scored['compared']} mechanisms", scored["who_decides"]
+        for name in ("README.md", "docs/validators.md"):
+            text = _flat(_text(ROOT / name))
+            self.assertIn(f"{same} on {scored['subnets']} subnets", text)
+            self.assertIn(f"to {scored['points']} % of the miners' pay", text)
+        self.assertIn(f"{100 * scored['largest_difference']:.2f} %", _flat(_text(DOCS[4])))
+        self.assertIn(f"on {who['owner'] + who['other']} of {scored['subnets']} subnets: on {who['owner']} it was the owner, on {who['other']} another account. On {who['single']} more", _flat(self.readme))
+        owners = json.loads(_text(ROOT / "demo-reports" / "owner-check.json"))
+        self.assertIn(f"on {owners['same']} of {owners['subnets']} subnets", _flat(_text(DOCS[4])))
+        self.assertIn(f"on {owners['with_locks']} of {owners['subnets']} subnets, somebody else than the owner on {owners['others_have_locked']}, and on one of them", _flat(_text(DOCS[4])))
+        self.assertEqual(owners["about_to_change"], 1)
+        seen = [one["seen_at_the_block_before"] for one in json.loads(_text(ROOT / "demo-reports" / "owner-changes.json"))["changes"]]
+        self.assertEqual((seen.count("locks"), seen[-5:].count(None), seen.count(None)), (1, 4, 5))
+        told, moves = len(seen) - seen.count(None), len(seen) - 1
+        self.assertIn(f"{len(seen)} subnets had another owner than 90 days before", _flat(_text(DOCS[4])))
+        self.assertIn(f"The other {moves} were moves: {seen.count('announced')} of them had been announced on the chain, and the newest {seen.count(None)} had not", _flat(_text(DOCS[4])))
+        self.assertIn(f"So it tells of {told} of {len(seen)} beforehand", _flat(_text(DOCS[4])))
         text = _text(ROOT / "demo-reports" / "held-back.md")
         self.assertIn(f"**{silent['subnets']} of {silent['of_subnets']}**", text)
 
@@ -227,6 +255,24 @@ class DocsTests(unittest.TestCase):
         front = text.split("---", 2)[1]
         self.assertIn("about: Tried the migration on your subnet? Tell us what worked", front)
         self.assertIn("labels: feedback", front)
+
+    def test_the_calls_that_the_adapter_leaves_out_are_counted(self):
+        told = json.loads(_text(ROOT / "demo-reports" / "left-out-calls.json"))
+        left_out = set(bittensor_v10_left_out())
+        self.assertLessEqual(set(told["names"]), left_out)
+        self.assertEqual(sum(told["names"].values()), told["calls"])
+        self.assertIn(f"Of {told['repositories']} public subnet repositories, {told['with_such_a_call']} make such a call "
+                      f"outside their tests, [{told['calls']} calls in all]", _flat(self.readme))
+
+    def test_the_links_to_the_short_form_lead_to_it(self):
+        link = "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template="
+        for path in (ROOT / "README.md", ROOT / "web" / "index.html"):
+            names = re.findall(re.escape(link) + r"([a-z-]+\.md)", _text(path))
+            with self.subTest(path.name):
+                self.assertTrue(names)
+                for name in names:
+                    front = _text(TEMPLATE.parent / name).split("---", 2)[1]
+                    self.assertTrue(re.search(r"(?m)^name: .+$", front) and re.search(r"(?m)^about: .+$", front), front)
 
 
 if __name__ == "__main__":

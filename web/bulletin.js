@@ -1,18 +1,6 @@
 // The bulletin: bulletin.json, written by web/bulletin.py, as a page. Everything in it that somebody else wrote is
 // shown as text, never as markup.
-
-const percent = (share) => `${Math.round(share * 100)}\u00a0%`;
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const minute = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
-const on = (format, seconds) => format.format(new Date(seconds * 1000));
-const count = (number, noun) => `${number.toLocaleString("en")} ${noun}${number === 1 ? "" : "s"}`;
-
-function make(tag, marks = {}, ...inside) {
-  const one = document.createElement(tag);
-  for (const [name, value] of Object.entries(marks)) one.setAttribute(name, value);
-  one.append(...inside.filter((part) => part !== null));
-  return one;
-}
+import { count, day, drawn, make, minute, on, percent } from "./dom.js";
 
 /** Text with names of code between backticks. */
 function formatted(text) {
@@ -94,12 +82,6 @@ function long(seconds) {
     if (seconds >= (name === "minute" ? size : 2 * size)) return count(Math.round(seconds / size), name);
   return "less than a minute";
 }
-
-const drawn = (name, marks) => {
-  const part = document.createElementNS("http://www.w3.org/2000/svg", name);
-  for (const [key, value] of Object.entries(marks)) part.setAttribute(key, value);
-  return part;
-};
 
 /** Three months: what was held back above, the commits of the main branch below, and a number at each step. */
 function months(found) {

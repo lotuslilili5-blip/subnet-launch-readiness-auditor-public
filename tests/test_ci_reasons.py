@@ -26,8 +26,8 @@ class SelfAuditGateTests(unittest.TestCase):
         cls.report = to_dict(run_audit(ROOT, threshold=70))
         cls.reasons = cls.report["hard_fail_reasons"]
 
-    def check_gate(self, reasons, should_pass):
-        report = dict(self.report, hard_fail_reasons=reasons)
+    def check_gate(self, should_pass, **changed):
+        report = dict(self.report, **changed)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "readiness-report.json"
             path.write_text(json.dumps(report), encoding="utf-8")
@@ -36,21 +36,26 @@ class SelfAuditGateTests(unittest.TestCase):
                                     timeout=10)
         self.assertEqual(result.returncode == 0, should_pass, result.stderr)
 
-    def test_accepts_the_two_actual_reasons(self):
-        self.assertEqual(len(self.reasons), 2)
-        self.check_gate(self.reasons, True)
-        self.check_gate(self.reasons[::-1], True)
+    def test_accepts_the_actual_reason(self):
+        self.assertEqual(len(self.reasons), 1)
+        self.check_gate(True)
 
     def test_rejects_an_extra_reason_even_if_duplicated(self):
-        self.check_gate(self.reasons + ["Unexpected failure"], False)
-        self.check_gate(self.reasons + self.reasons[:1], False)
+        self.check_gate(False, hard_fail_reasons=self.reasons + ["Unexpected failure"])
+        self.check_gate(False, hard_fail_reasons=self.reasons * 2)
 
-    def test_rejects_a_missing_reason(self):
-        self.check_gate(self.reasons[:1], False)
-        self.check_gate(self.reasons[1:], False)
+    def test_rejects_a_missing_or_reworded_reason(self):
+        self.check_gate(False, hard_fail_reasons=[])
+        self.check_gate(False, hard_fail_reasons=[self.reasons[0] + "!"])
 
-    def test_rejects_rewording_either_reason(self):
-        for index in range(2):
-            changed = self.reasons.copy()
-            changed[index] += "!"
-            self.check_gate(changed, False)
+    def test_rejects_another_answer_about_the_validator(self):
+        for change in ({"status": "pass"}, {"summary": "A validator was found."}):
+            checks = [dict(one, **change) if one["id"] == "validator_entrypoint" else one for one in self.report["checks"]]
+            with self.subTest(change):
+                self.assertNotEqual(checks, self.report["checks"])
+                self.check_gate(False, checks=checks)
+        self.check_gate(False, checks=[one for one in self.report["checks"] if one["id"] != "validator_entrypoint"])
+
+
+if __name__ == "__main__":
+    unittest.main()

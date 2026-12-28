@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>Who decides what a subnet's miners are paid</title>
+<meta name="description" content="Every Bittensor subnet: whose scores decide what the miners are paid, what the other validators would pay instead, and since when it is so.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html">
+<meta property="og:title" content="Who decides what a subnet's miners are paid">
+<meta property="og:description" content="Whose scores decide on every Bittensor subnet, what the others would pay instead, and since when it is so.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" href="validators.xml" type="application/atom+xml" title="Changes that last">
+<link rel="preload" href="recursive.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="bulletin.css">
+<script type="module" src="validators.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">Subnet Launch Readiness Auditor</a>
+  <nav>
+    <a href="./">Check a subnet's code</a>
+    <a href="bulletin.html">Rewards held back</a>
+    <a href="validators.xml">Feed of changes</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Who decides what the miners are paid?</h1>
+  <p id="summary" role="status">Reading the page's data…</p>
+
+  <noscript><p>This page needs JavaScript. The <a href="validators.xml">feed</a> does not, and neither does <code>subnet-auditor validators</code>.</p></noscript>
+
+  <form id="mine">
+    <label for="numbers">Only my subnets</label>
+    <div class="field">
+      <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="12, 50, 73" autocomplete="off" maxlength="300">
+      <button>Show</button>
+    </div>
+    <p class="quiet">The address of the page then holds your numbers: bookmark it.</p>
+  </form>
+
+  <div id="key"><p>
+    The wide bar is all scoring power on a subnet, one piece for each account, the strongest first. Whoever reaches over
+    the line decides alone, and is dark. The thin bar is the last 90 days: dark where the same account decided, grey
+    where another one did, light where nobody did alone.
+  </p></div>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>What you see, and what you do not</h2>
+    <p>
+      Validators write scores for the miners on the chain. Each score weighs as much as the stake behind its validator.
+      For each miner the chain takes the highest score that half of this power gives or exceeds, and cuts off what
+      anybody gave beyond it. So whoever has half of the power decides alone, whatever the others say.
+    </p>
+    <p>
+      That is allowed, and every young subnet begins like this: its owner runs the first validator. It means that the pay
+      of all miners hangs on one program and one key, and that nobody can outvote a mistake in it. A validator's power can
+      be lent to it by others, who can take it back.
+    </p>
+    <p>
+      "The others would pay the same" is worked out: the last payout once more, without the scores of the account that
+      decides. A difference is a second opinion and no proof that anything is wrong. The programs can differ, or not
+      all have renewed their scores yet. Nobody's reasons are written on the chain.
+    </p>
+    <p>
+      To know that the rule is read rightly, each payout is worked out again and compared with what the chain itself
+      wrote down, to one hundredth of the pay. <span id="checked"></span>
+    </p>
+    <p>
+      A year after its registration a subnet can get another owner, who need not ask the old one: whoever has locked enough
+      of its alpha for long enough. And an owner can move to another account, which most announce five days ahead. Where
+      either is on its way, the page says so first. The new owner can be another account of the same people.
+    </p>
+    <p>
+      An account here is a coldkey. One person can have several, and one account can stand for many people. The names are
+      those that the accounts gave themselves. One payout of each day is read.
+    </p>
+    <p id="left-out"></p>
+    <p>On your own computer, for one subnet:</p>
+    <pre><code>uvx subnet-auditor validators 12</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>MIT licence. This page has no server, no cookies and no statistics.</p>
+</footer>
+</body>
+</html>

@@ -16,10 +16,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from auditor import scores
 from auditor.audit import run_audit
-from auditor.chain import node, read_subnet
+from auditor.chain import node
 from auditor.files import existing_folder
-from auditor.launch import join, repository_of
+from auditor.launch import join, look, repository_of
 from auditor.launch import to_markdown as board_to_markdown
 from auditor.migrate.apply import ApplyResult, apply_repo
 from auditor.migrate.lookup import Lookup, look_up
@@ -52,7 +53,8 @@ INSTRUCTIONS = (
     "shows and `apply_migration` makes the change of its imports, with a file that carries bittensor 10's names over to "
     "11.3. To rewrite it for 11's own API, `list_migration_tasks` gives the work in steps. `verify_migration` checks "
     "the result. `audit_launch_readiness` is about documentation, structure, tests and security, and `check_launch` "
-    "holds a subnet's code against the live settings of its number on the chain. For whoever runs a miner or a "
+    "holds a subnet's code against the live settings of its number on the chain; `check_validators` tells whose scores "
+    "decide what its miners are paid. For whoever runs a miner or a "
     "validator, `explain_update` tells what a new version of a repository changes, and `check_miner_rewards` who gets "
     "a subnet's rewards and which part is burned or recycled; `show_subnet_timeline` puts months of that beside the "
     "commits of its repository. Everything is read and "
@@ -300,13 +302,21 @@ def audit_launch_readiness(
 
 
 def check_launch(netuid: int, path: str | None = None, network: str = "finney") -> str:
-    subnet = read_subnet(node(network), netuid, network)
+    subnet = look(node(network), netuid, network)
     where = path if path is not None else repository_of(subnet)
     with _repository(where) as root:
         board = join(root, subnet, target=where)
-    return _in_tools(board_to_markdown(board)).replace(
+    said = _in_tools(board_to_markdown(board)).replace(
         "The audit alone shows", "`audit_launch_readiness` shows"
     )
+    return said.replace(f"`validators {netuid}` shows", "`check_validators` shows")
+
+
+def check_validators(netuid: int, days: int = 7, network: str = "finney") -> str:
+    ask = node(scores.HISTORY if network == "finney" else network)
+    found = scores.read(ask, netuid, network)
+    found = scores.with_days(ask, found, days) if days else found
+    return scores.to_markdown(*scores.with_seats(ask, [found]))
 
 
 def explain_update(
@@ -487,22 +497,22 @@ def _text(description: str, **more: object) -> dict:
 
 
 _ANYWHERE = _text(
-    "The repository: its folder (absolute, or from where the server was started), or https://github.com/OWNER/REPO, "
-    "which is cloned to a temporary folder."
+    "The repository's folder (absolute, or from where the server was started) or https://github.com/OWNER/REPO "
+    "(cloned for this answer)."
 )
 _FOLDER = _text("The repository's folder (absolute, or from where the server was started).")
-_FILE = _text("Only this file or folder of the repository.")
+_FILE = _text("Only this file or folder.")
 _BEFORE = _text(
-    "A folder with the code from before the migration, such as `git worktree add FOLDER REVISION` makes. With it, "
-    "what the migration broke is told apart from what was there."
+    "A folder with the code before the migration (`git worktree add FOLDER REVISION`): tells what the migration broke from what was there."
 )
 _MODE = _text(
-    "adapter (default) keeps the code: it changes only import lines, paths that tests patch, and requirements, and "
-    "adds a file that carries bittensor 10's names over to 11.3. package does the same with one requirement line in place of the file; it needs bittensor 11.3 "
-    "from then on. scaffold makes the automatic rewrites to 11's own "
-    "API and generates the server and the client that replace Axon and Dendrite. automatic makes only the rewrites.",
+    "adapter (default) changes only import lines, paths that tests patch, and requirements, and adds a file with "
+    "bittensor 10's names. package: one requirement line in place of the file; needs bittensor 11.3 from then on. "
+    "scaffold: the automatic rewrites to 11's own API, and a server and a client in place of Axon and Dendrite. "
+    "automatic: only the rewrites.",
     enum=list(_MODES),
 )
+_NETWORK = _text("finney (default), test, local, or a node's address.")
 _KEEP_PINS = {"type": "boolean", "description": "Leave the required version of bittensor as it is."}
 
 TOOLS = {
@@ -513,7 +523,7 @@ TOOLS = {
             "Look up bittensor names",
             "What a class, function, method or attribute of the bittensor SDK is in 10.5.0 and in 11.3.16, with its "
             "arguments, and what took the place of a name that 11 does not have. Use it before you write a name of "
-            "bittensor that you are not sure of, and with the error message when code fails on bittensor 11. It reads the indexes of both official packages.",
+            "bittensor that you are not sure of, and with the error message when code fails on bittensor 11.",
             _takes(
                 ("names",),
                 names={
@@ -541,8 +551,7 @@ TOOLS = {
             "scan_migration",
             "Scan for what breaks with bittensor 11",
             "Everything in a repository that breaks with bittensor 11.3: by rule, each place with its line, what "
-            "takes its place, and what to check besides. Without `file` and `rule` it is an overview, with some places "
-            "of each rule.",
+            "takes its place, and what to check besides. Without `file` and `rule`, an overview.",
             _takes(
                 ("path",),
                 path=_ANYWHERE,
@@ -582,8 +591,7 @@ TOOLS = {
             "list_migration_tasks",
             "List the migration work, step by step",
             "The work that is left to move a repository to bittensor 11's own API, as tasks in the order to do them: "
-            "the code, what to do, and the call in 11.3 with its arguments. Call it again after a phase is done. A "
-            "long list comes in parts.",
+            "the code, what to do, and the call in 11.3 with its arguments. Call it again after each phase.",
             _takes(
                 ("path",),
                 path=_ANYWHERE,
@@ -603,8 +611,7 @@ TOOLS = {
             "audit_launch_readiness",
             "Audit a subnet's launch readiness",
             "Whether a subnet's repository has what a launch needs: 20 checks of documentation, structure (miner and "
-            "validator programs, protocol, reward), tests and security, with a score of 100 and the evidence for each. "
-            "It is about any subnet, not about the migration.",
+            "validator programs, protocol, reward), tests and security, with a score of 100 and the evidence for each.",
             _takes(
                 ("path",),
                 path=_ANYWHERE,
@@ -630,8 +637,7 @@ TOOLS = {
             "check_launch",
             "Hold a subnet's code against the live chain",
             "GO, LOOK FIRST or NO-GO for one subnet: what its code does, held against what the chain asks of that "
-            "subnet number now. It finds, for example, a validator whose weights would be dropped because its version "
-            "key is too low. The chain is asked and the code read; no keys are needed and nothing is sent.",
+            "subnet number now. It finds, for example, a version key too low for the validator's weights to count. No keys are needed, and nothing is sent.",
             _takes(
                 ("netuid",),
                 netuid={
@@ -641,7 +647,7 @@ TOOLS = {
                     "description": "The subnet's number.",
                 },
                 path=_text(_ANYWHERE["description"] + " Without it, the repository that the chain names."),
-                network=_text("finney (default), test, local, or the address of a node."),
+                network=_NETWORK,
             ),
             check_launch,
         ),
@@ -688,11 +694,33 @@ TOOLS = {
             check_miner_rewards,
         ),
         Tool(
+            "check_validators",
+            "Who decides the miners' pay",
+            "Whose scores decide what a subnet's miners are paid, what the others would pay, what somebody "
+            "new needs, and who could take it over.",
+            _takes(
+                ("netuid",),
+                netuid={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "The subnet's number.",
+                },
+                days={
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 30,
+                    "description": "Days before to look at too (default 7).",
+                },
+                network=_NETWORK,
+            ),
+            check_validators,
+        ),
+        Tool(
             "show_subnet_timeline",
             "One subnet over months",
             "When a subnet began or stopped to hold back its miners' rewards, the block of each step, changes of its "
-            "owner's split, and what was committed to its public main branch in the week before a step. Read from the "
-            "chain and from GitHub; takes up to a minute.",
+            "owner's split, and what was committed to its public main branch in the week before a step.",
             _takes(
                 ("netuid",),
                 netuid={

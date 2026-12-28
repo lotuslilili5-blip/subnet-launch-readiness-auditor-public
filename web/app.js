@@ -2,8 +2,8 @@
 import { Problem, address, command, folder, github, subnet } from "./source.js";
 import { commands, el, many, show } from "./result.js";
 
-const [form, field, netuid, status, step, progress, stop, problem, page] = [
-  "ask", "repository", "netuid", "status", "step", "progress", "stop", "problem", "result",
+const [form, field, netuid, network, status, step, progress, stop, problem, page] = [
+  "ask", "repository", "netuid", "network", "status", "step", "progress", "stop", "problem", "result",
 ].map((id) => document.getElementById(id));
 const rules = fetch("tool.json").then((answer) => answer.json());
 rules.catch(() => {}); // it is said when a check needs them
@@ -61,7 +61,7 @@ async function check(read, where) {
     let chain;
     let unasked = "";
     if (asked !== undefined) {
-      chain = await examine({ netuid: asked }, mine.signal).catch((error) => {
+      chain = await examine({ netuid: asked, network: network.value }, mine.signal).catch((error) => {
         if (!(error instanceof Problem) || where === "") throw error;
         unasked = error.message; // the rest of the check needs no chain
       });
@@ -104,7 +104,8 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (netuid.value.includes("/") && !field.value.trim()) [field.value, netuid.value] = [netuid.value, ""]; // an address in the first field
   const text = field.value.trim();
-  const parts = Object.entries({ repo: text, netuid: netuid.value.trim() }).filter(([, value]) => value);
+  const typed = netuid.value.trim();
+  const parts = Object.entries({ repo: text, netuid: typed, network: typed && network.value !== "finney" ? network.value : "" }).filter(([, value]) => value);
   const readable = (value) => encodeURIComponent(value).replaceAll("%2F", "/").replaceAll("%3A", ":");
   history.replaceState(null, "", `?${parts.map(([name, value]) => `${name}=${readable(value)}`).join("&")}`);
   repository(text);
@@ -161,6 +162,7 @@ const wanted = new URLSearchParams(location.search);
 if (wanted.get("repo") || wanted.get("netuid")) {
   field.value = wanted.get("repo") ?? "";
   netuid.value = wanted.get("netuid") ?? "";
+  if (wanted.get("network") === "test") network.value = "test";
   repository(field.value.trim());
 } else {
   fetch("example.json").then((answer) => answer.json()).then((example) => {
