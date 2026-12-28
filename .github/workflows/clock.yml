@@ -1,4 +1,5 @@
-# Starts the page (web/, every few hours) and the daily checks (early-warning.yml) when it is time for them.
+# Starts the page (web/, every few hours) and the daily checks (early-warning.yml) when it is time for them, and
+# a test on macOS again for which GitHub had no machine.
 # GitHub starts only some of the planned runs, and hours late: here every run is one more chance, and one that comes
 # too early ends within seconds.
 name: clock
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: write # to start the two
+  actions: write # to start them
   contents: read
 
 jobs:
@@ -34,3 +35,13 @@ jobs:
           }
           start page.yml 150
           start early-warning.yml 1200
+      - name: Start again what never began, as GitHub had no machine for it
+        run: |
+          runs="repos/$GH_REPO/actions/runs"
+          last=$(gh api "repos/$GH_REPO/actions/workflows/readiness.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0] | select(.status == "completed" and .conclusion != "success") | .id')
+          if [ -n "$last" ]; then
+            # A job that began has steps. One that failed is not repeated: it has something to say.
+            never=$(gh api "$runs/$last/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion != "success")] | length > 0 and all(.steps | length == 0)')
+            echo "Every job of $last that did not pass never began: $never"
+            if [ "$never" = true ]; then gh api -X POST "$runs/$last/rerun-failed-jobs"; fi
+          fi
