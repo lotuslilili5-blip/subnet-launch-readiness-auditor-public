@@ -10,6 +10,9 @@ on:
       - ".github/workflows/clock.yml"
   schedule:
     - cron: "8,28,48 * * * *"
+  workflow_run: # the end of the tests rings it too: that comes without delay
+    workflows: [readiness]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -38,7 +41,7 @@ jobs:
       - name: Start again what never began, as GitHub had no machine for it
         run: |
           runs="repos/$GH_REPO/actions/runs"
-          last=$(gh api "repos/$GH_REPO/actions/workflows/readiness.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0] | select(.status == "completed" and .conclusion != "success") | .id')
+          last=$(gh api "repos/$GH_REPO/actions/workflows/readiness.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0] | select(.status == "completed" and .conclusion != "success" and .run_attempt < 30) | .id')
           if [ -n "$last" ]; then
             # A job that began has steps. One that failed is not repeated: it has something to say.
             never=$(gh api "$runs/$last/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion != "success")] | length > 0 and all(.steps | length == 0)')
