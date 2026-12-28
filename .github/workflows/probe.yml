@@ -1,28 +1,31 @@
+# Mine: which macOS machine is to be had, and does everything pass on it?
 name: probe
 on:
   push:
-    paths: [".github/workflows/probe.yml", "probe.py"]
+    branches: [template-trial]
+    paths: [".github/workflows/probe.yml"]
 permissions:
   contents: read
 jobs:
-  scores:
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-15-intel, macos-15, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-        with: {ref: main}
-      - uses: actions/checkout@v7
-        with: {path: trial}
-      - run: cp trial/probe.py . && timeout --signal=INT 480 python3 probe.py
-  one-by-one:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          for node in https://archive.chain.opentensor.ai https://entrypoint-finney.opentensor.ai; do
-            echo "$node"
-            for i in 1 2 3 4 5 6 7 8 9 10; do
-              curl -s -o /dev/null -w "%{http_code} connect %{time_connect} first %{time_starttransfer} all %{time_total}\n" --max-time 30 \
-                -H 'Content-Type: application/json' -d '{"id":1,"jsonrpc":"2.0","method":"chain_getFinalizedHead","params":[]}' "$node"
-            done
-          done
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pipx install --python python .
+      - run: python tools/check_install.py
+      - run: python examples/v10-subnet-demo/run_demo.py
+      - run: python -m unittest discover
+        if: ${{ !cancelled() }}
+      - run: python -m pip install --quiet mcp==2.4.1 && python tools/check_mcp.py
+        if: ${{ !cancelled() }}
+        shell: bash
