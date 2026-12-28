@@ -7,7 +7,7 @@ others would have paid. That is right only as long as the rule in this tool is t
 down what each miner got (Incentive). So here the last payout of every subnet is worked out and compared with that. When
 an update of the chain changes the rule, this check fails.
 
-It reads the main network, one to two minutes, and needs no key and no bittensor. Exit 1: on some subnet the two differ, or
+It reads the main network, one to three minutes, and needs no key and no bittensor. Exit 1: on some subnet the two differ, or
 hardly any could be compared.
 """
 
