@@ -15,8 +15,8 @@ that with the node's own answer (`tools/check_owners.py`).
 
 **Subnets of the test network** can be looked up on the web page too.
 
-**No longer slow for ever.** After one refusal by a busy public node the tool asked it slowly until it ended; now it goes
-back to its usual pace once the node answers again.
+**Kinder to the public nodes, and faster.** The node that keeps the past is asked only for what the live node no longer
+knows. And after a refusal the tool goes back to its usual pace once the node answers again.
 
 **Tried it?** A short form asks what was right and what was wrong (`.github/ISSUE_TEMPLATE/first-try.md`).
 

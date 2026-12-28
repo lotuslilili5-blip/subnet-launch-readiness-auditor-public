@@ -7,7 +7,7 @@ others would have paid. That is right only as long as the rule in this tool is t
 down what each miner got (Incentive). So here the last payout of every subnet is worked out and compared with that. When
 an update of the chain changes the rule, this check fails.
 
-It reads the main network, one to three minutes as the node is busy, and needs no key and no bittensor. Exit 1: on some subnet the two differ, or
+It reads the main network, one to two minutes, and needs no key and no bittensor. Exit 1: on some subnet the two differ, or
 hardly any could be compared.
 """
 
@@ -67,7 +67,7 @@ def verdict(every: list[scores.Found], names: bool = False) -> int:
 
 
 def main(arguments: list[str]) -> int:
-    every = scores.every(node(scores.HISTORY))
+    every = scores.every(node(scores.HISTORY), live=node("finney"))
     for name in arguments:
         if name != "--names":
             Path(name).write_text(json.dumps(report(every), indent=2) + "\n", encoding="utf-8")

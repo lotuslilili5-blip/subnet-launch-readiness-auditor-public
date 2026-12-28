@@ -14,8 +14,9 @@ import json
 import struct
 import time
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from functools import cached_property
 
@@ -43,6 +44,7 @@ OTHERWISE = 0.1  # of the miners' pay: from here on the others would pay differe
 _APART = 4096  # the numbers under which the chain keeps two mechanisms of one subnet
 DAY = 86400 // BLOCK_SECONDS
 _FEE = 33 / 65535  # of a purchase from the pool
+_FRESH = 230  # blocks: a node that keeps only the newest state has it for about 250
 _SHOWN = 12  # accounts of one table
 _KEYS = 200  # at once
 _NOW = "0x" + (twox(b"Timestamp", 2) + twox(b"Now", 2)).hex()
@@ -256,26 +258,48 @@ def read(ask: Ask, netuid: int, network: str = "finney", newest: int | None = No
     """
     if not 0 < netuid <= 0xFFFF:
         raise ChainError("the subnet must be a number from 1 to 65535")
-    try:
-        if newest is None:
-            head = str(ask("chain_getFinalizedHead", []))
-            newest = int(ask("chain_getHeader", [head])["number"], 16)
-        else:
-            head = str(ask("chain_getBlockHash", [newest]))
-        there, since = (storage_key(name, netuid) for name in ("NetworksAdded", "BlocksSinceLastStep"))
-        found = _values(ask, [there, since], head)
-        if not number_in(found[there], 1):
-            raise ChainError(f"there is no subnet {netuid} on {network}")
-        block = newest - number_in(found[since], 8)
+    with _readable():
+        newest, head = _until(ask, newest)
+        payout = _payouts(ask, [netuid], network, newest, head)[netuid]
         try:
-            at, before = (str(ask("chain_getBlockHash", [one])) for one in (block, block - 1))
-            return _at(ask, netuid, network, newest, block, at, before)
+            return _at(ask, netuid, network, newest, *payout)
         except ChainError as error:
             if "discarded" not in str(error):
                 raise
         return _at(ask, netuid, network, newest, newest, head, None)
+
+
+@contextmanager
+def _readable() -> Iterator[None]:
+    try:
+        yield
     except (KeyError, TypeError, ValueError, AttributeError, IndexError, struct.error):
         raise ChainError("the node gave no answer that can be read") from None
+
+
+def _until(ask: Ask, newest: int | None) -> tuple[int, str]:
+    """This block, or the newest one, and its hash."""
+    if newest is not None:
+        return newest, str(ask("chain_getBlockHash", [newest]))
+    head = str(ask("chain_getFinalizedHead", []))
+    return int(ask("chain_getHeader", [head])["number"], 16), head
+
+
+def _payouts(
+    ask: Ask, netuids: Iterable[int], network: str, newest: int, head: str
+) -> dict[int, tuple[int, str, str]]:
+    """Subnet -> its last payout up to this block, the hash of that block, and the hash of the one before."""
+    there, since = (
+        {one: storage_key(name, one) for one in netuids} for name in ("NetworksAdded", "BlocksSinceLastStep")
+    )
+    found = _values(ask, [*there.values(), *since.values()], head)
+    for netuid, key in there.items():
+        if not number_in(found[key], 1):
+            raise ChainError(f"there is no subnet {netuid} on {network}")
+    blocks = {netuid: newest - number_in(found[key], 8) for netuid, key in since.items()}
+    asked = sorted({one - back for one in blocks.values() for back in (0, 1)})
+    hashes = dict(zip(asked, map(str, ask("chain_getBlockHash", [asked])), strict=True))
+    return {netuid: (one, hashes[one], hashes[one - 1]) for netuid, one in blocks.items()}
 
 
 def numbers(ask: Ask, at: str) -> list[int]:
@@ -292,15 +316,36 @@ def numbers(ask: Ask, at: str) -> list[int]:
 
 
 def every(
-    ask: Ask, netuids: Iterable[int] = (), network: str = "finney", newest: int | None = None
+    ask: Ask,
+    netuids: Iterable[int] = (),
+    network: str = "finney",
+    newest: int | None = None,
+    live: Ask | None = None,
 ) -> list[Found]:
-    """The last payout of every subnet, or of these, up to one and the same block."""
-    if newest is None:
-        head = str(ask("chain_getFinalizedHead", []))
-        newest = int(ask("chain_getHeader", [head])["number"], 16)
-    asked = sorted(set(netuids)) or numbers(ask, str(ask("chain_getBlockHash", [newest])))
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        return list(pool.map(lambda one: read(ask, one, network, newest), asked))
+    """The last payout of every subnet, or of these, up to one and the same block.
+
+    ``live``: a node of the same network that keeps only the newest blocks. What it still knows is asked from it, as a
+    node that keeps the past answers slowly after some hundred questions.
+    """
+    fresh = _FRESH if live and newest is None else 0
+
+    def one(netuid: int) -> Found:
+        if newest - when[netuid][0] < fresh:
+            with suppress(ChainError), _readable():
+                return _at(live, netuid, network, newest, *when[netuid])
+        with _readable():
+            return _at(ask, netuid, network, newest, *when[netuid])
+
+    with _readable():
+        newest, head = _until(ask, newest)
+        asked = sorted(set(netuids)) or numbers(ask, head)
+        when = _payouts(ask, asked, network, newest, head)
+    with (
+        ThreadPoolExecutor(AT_ONCE) as past,
+        ThreadPoolExecutor(AT_ONCE) as now,
+    ):  # so that neither waits for the other
+        found = [(now if newest - when[netuid][0] < fresh else past).submit(one, netuid) for netuid in asked]
+        return [each.result() for each in found]
 
 
 def with_days(ask: Ask, found: Found, days: int) -> Found:
@@ -323,14 +368,24 @@ def with_days(ask: Ask, found: Found, days: int) -> Found:
         return replace(found, days=tuple(one for one in pool.map(look, range(1, days + 1)) if one))
 
 
-def with_seats(ask: Ask, found: Sequence[Found]) -> list[Found]:
-    """The same with who could take the subnet over, all of them at the newest block."""
+def with_seats(ask: Ask, found: Sequence[Found], live: Ask | None = None) -> list[Found]:
+    """The same with who could take the subnet over, all of them at the newest block. ``live``: as for ``every``."""
     latest = max((one.latest for one in found), default=0)
     if not latest:
         return []
-    at = str(ask("chain_getBlockHash", [latest]))
-    seats = owner.seats(ask, [one.netuid for one in found], latest, at)
-    return [replace(one, seat=seats[one.netuid]) for one in found]
+
+    def seats(who: Ask) -> dict[int, owner.Seat]:
+        return owner.seats(
+            who, [one.netuid for one in found], latest, str(who("chain_getBlockHash", [latest]))
+        )
+
+    try:
+        told = seats(live or ask)
+    except ChainError:
+        if not live:
+            raise
+        told = seats(ask)
+    return [replace(one, seat=told[one.netuid]) for one in found]
 
 
 def _at(ask: Ask, netuid: int, network: str, latest: int, block: int, at: str, before: str | None) -> Found:

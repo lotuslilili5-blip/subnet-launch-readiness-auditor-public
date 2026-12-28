@@ -102,7 +102,8 @@ class Chain:
     def __call__(self, method: str, params: list) -> object:
         self.asked.append((method, params))
         if method in ("chain_getFinalizedHead", "chain_getBlockHash"):
-            return HASH
+            several = params and isinstance(params[0], list)
+            return [HASH] * len(params[0]) if several else HASH
         assert params[-1] == HASH, "every value is read at the same block"
         if method == "chain_getHeader":
             return {"number": hex(BLOCK)}

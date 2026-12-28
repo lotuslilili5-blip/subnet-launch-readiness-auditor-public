@@ -73,13 +73,15 @@ jobs:
         env:
           LAST: https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public
         run: |
-          get() { curl --fail --silent --show-error --output "site/$1" "$LAST/$1" || true; }
+          get() { curl --fail --silent --show-error --retry 3 --output "site/$1" "$LAST/$1" || true; }
           get votes.json  # one reading of each day
           make() { timeout --signal=INT --kill-after=20 360 python3 web/validators.py site; }
           make || { sleep 60; make; } || {
             echo "::warning::The page about validators could not be made; the last one is kept, with its date."
             for file in validators.json validators.xml; do get "$file"; done
           }
+          # GitHub does not start every run: a day of the last week without a reading is read now, for the next time
+          timeout --signal=INT --kill-after=20 300 python3 web/validators.py site --day-before || echo "not this time"
       - name: Try it in a browser
         env:
           CHANNEL: chrome  # the one that this machine has

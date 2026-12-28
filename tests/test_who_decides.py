@@ -136,6 +136,26 @@ class PageTests(unittest.TestCase):
             page.fill("ask", kept, TODAY)
         every.assert_called_once_with("ask", newest=TODAY * scores.DAY - 1)
 
+    def test_a_missing_day_has_a_run_of_its_own(self):
+        """That takes minutes, and may fail: by then the page of today is written."""
+        kept = page.Kept()
+        days(kept, 1, {3: OTHER})
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(page, "node", return_value=Together(subnet(1))),
+            patch.object(page, "brought", return_value=kept),
+            redirect_stdout(io.StringIO()),
+        ):
+            votes = lambda: sorted(page.Kept(Path(tmp, "votes.json").read_text()).days)  # noqa: E731
+            with patch.object(page, "fill") as fill:
+                self.assertEqual(page.main([tmp]), 0)
+            fill.assert_not_called()
+            self.assertEqual(votes(), [TODAY - 3, TODAY])
+            page_of_today = Path(tmp, "validators.json").read_bytes()
+            self.assertEqual(page.main([tmp, "--day-before"]), 0)
+            self.assertEqual(votes(), [TODAY - 3, TODAY - 1, TODAY])
+            self.assertEqual(Path(tmp, "validators.json").read_bytes(), page_of_today)
+
     def test_a_node_that_does_not_answer_for_the_past(self):
         kept = page.Kept()
         days(kept, 1, {3: OTHER})
@@ -314,13 +334,11 @@ class PageTests(unittest.TestCase):
                 redirect_stdout(io.StringIO()) as said,
             ):
                 self.assertEqual(page.main([str(out)]), 0)
-            node.assert_called_once_with(scores.HISTORY)
+            self.assertEqual([one.args for one in node.call_args_list], [(scores.HISTORY,), ("finney",)])
             found = json.loads((out / "validators.json").read_text(encoding="utf-8"))
             self.assertEqual(len(found["subnets"]), 2)
             self.assertEqual(found["subnets"][0]["spells"][0]["kind"], "other")
-            self.assertEqual(
-                sorted(page.Kept((out / "votes.json").read_text()).days), [TODAY - 4, TODAY - 1, TODAY]
-            )
+            self.assertEqual(sorted(page.Kept((out / "votes.json").read_text()).days), [TODAY - 4, TODAY])
             self.assertIn("<feed", (out / "validators.xml").read_text(encoding="utf-8"))
             self.assertIn("2 subnets", said.getvalue())
 

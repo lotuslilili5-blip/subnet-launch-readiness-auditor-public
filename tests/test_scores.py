@@ -9,7 +9,7 @@ from unittest import mock
 from auditor import __main__ as program
 from auditor import scores
 from auditor.chain import ChainError, storage_key
-from tests.fake_votes import HEAD, PAID_AT, SCORED, Votes, account, held, key, many, u16
+from tests.fake_votes import HEAD, PAID_AT, SCORED, Together, Votes, account, held, key, many, u16
 
 OWNER, OTHER, THIRD, MINER, MINE = 1, 2, 3, 4, 5
 #           neuron: 0      1      2      3      4     5      6
@@ -225,7 +225,9 @@ class ReadTests(unittest.TestCase):
         now, then = subnet(), subnet(powers={0: 0.05, 1: 0.8, 2: 0.15})
 
         def ask(method, params):
-            block = params[0] if method == "chain_getBlockHash" else int(params[-1], 16) if params else HEAD
+            if method == "chain_getBlockHash":
+                return now(method, params)
+            block = int(params[-1], 16) if params else HEAD
             return (then if block < HEAD - 2.5 * scores.DAY else now)(method, params)
 
         found = scores.with_days(ask, scores.read(ask, 7), 4)
@@ -267,6 +269,49 @@ class ReadTests(unittest.TestCase):
         chain.stored = {k: (v[:-1] if len(v) > 40 else v) for k, v in chain.stored.items()}
         with self.assertRaisesRegex(ChainError, "no answer that can be read"):
             read(chain)
+
+
+class EveryTests(unittest.TestCase):
+    """All subnets at once: the node that keeps the past is slow with it, so it is asked as little as possible."""
+
+    def chains(self, **more):
+        return [
+            Votes(ACCOUNTS, {0: 0.6, 1: 0.3}, {0: {3: 1}, 1: {4: 1}}, {3: 1.0}, netuid=one, **more)
+            for one in (1, 2, 3)
+        ]
+
+    def states(self, chains):
+        return [params for method, params in chains[0].asked if method == "state_queryStorageAt"]
+
+    def test_the_newest_payouts_come_from_the_live_node(self):
+        old, live = self.chains(), self.chains(keeps=255)
+        found = scores.every(Together(*old), live=Together(*live))
+        self.assertEqual([one.rounds[0].paid for one in found], [{3: 1.0}] * 3)
+        with mock.patch.object(scores, "_FRESH", HEAD - PAID_AT):
+            past = self.chains()
+            self.assertEqual(scores.every(Together(*past), live=Together(*self.chains())), found)
+        self.assertLess(len(self.states(old)), 4)  # which subnets there are, and when each paid last
+        self.assertGreater(len(self.states(past)), 15)
+
+    def test_what_the_live_node_cannot_tell_is_asked_from_the_other(self):
+        for live in (Together(*self.chains(keeps=10)), mock.Mock(side_effect=ChainError("busy"))):
+            found = scores.every(Together(*self.chains()), live=live)
+            self.assertEqual([one.rounds[0].paid for one in found], [{3: 1.0}] * 3)
+            self.assertEqual([one.block for one in found], [PAID_AT] * 3)
+
+    def test_who_could_take_over_comes_from_the_live_node(self):
+        found = [read(subnet(locked={101: 200_000}))]
+        never, busy = mock.Mock(side_effect=AssertionError), mock.Mock(side_effect=ChainError("busy"))
+        told = scores.with_seats(never, found, subnet(locked={101: 200_000}))
+        self.assertEqual(told[0].seat.next[0].account, scores.address(account(OTHER)))
+        self.assertEqual(scores.with_seats(subnet(locked={101: 200_000}), found, busy), told)
+        with self.assertRaisesRegex(ChainError, "busy"):
+            scores.with_seats(busy, found)
+
+    def test_the_day_before_is_never_asked_from_the_live_node(self):
+        live = mock.Mock(side_effect=AssertionError)
+        scores.every(Together(*self.chains()), newest=HEAD - scores.DAY, live=live)
+        live.assert_not_called()
 
 
 class WordsTests(unittest.TestCase):

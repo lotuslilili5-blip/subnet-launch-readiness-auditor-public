@@ -150,7 +150,8 @@ class Votes:
         if method == "chain_getFinalizedHead":
             return block_hash(HEAD)
         if method == "chain_getBlockHash":
-            return block_hash(params[0])
+            asked = params[0]
+            return [block_hash(one) for one in asked] if isinstance(asked, list) else block_hash(asked)
         block = int(params[-1], 16)
         if HEAD - block > self.keeps:
             from auditor.chain import ChainError

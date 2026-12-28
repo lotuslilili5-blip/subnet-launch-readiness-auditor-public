@@ -132,8 +132,8 @@ def fill(ask, kept: Kept, today: int) -> None:
             kept.note(one, missing[0])
 
 
-def gather(ask, only, kept: Kept) -> dict:
-    every = scores.with_seats(ask, scores.every(ask, only))
+def gather(ask, only, kept: Kept, live=None) -> dict:
+    every = scores.with_seats(ask, scores.every(ask, only, live=live), live)
     shown = [one for one in every if one.netuid not in LEFT_OUT]
     latest = max(one.latest for one in every)
     today = latest // scores.DAY
@@ -341,15 +341,22 @@ def main(arguments: list[str] | None = None) -> int:
     )
     parser.add_argument("out", type=Path, help="folder of the page")
     parser.add_argument("--only", type=int, nargs="+", default=[], metavar="NETUID")
+    parser.add_argument(
+        "--day-before",
+        action="store_true",
+        help="read nothing but the newest day of the last week that is missing, for the next time",
+    )
     given = parser.parse_args(arguments)
     place = given.out / "votes.json"
     kept = Kept(place.read_text(encoding="utf-8") if place.is_file() else "")
     kept.add(brought())
     ask = node(scores.HISTORY)
-    found = gather(ask, given.only, kept)
+    if given.day_before:
+        fill(ask, kept, json.loads((given.out / "validators.json").read_text(encoding="utf-8"))["last"])
+        place.write_text(kept.text(), encoding="utf-8")
+        return 0
+    found = gather(ask, given.only, kept, node("finney"))
     given.out.mkdir(parents=True, exist_ok=True)
-    if not given.only:
-        fill(ask, kept, found["last"])  # for the next time
     place.write_text(kept.text(), encoding="utf-8")
     (given.out / "validators.json").write_text(json.dumps(found, separators=(",", ":")), encoding="utf-8")
     (given.out / "validators.xml").write_text(feed(found), encoding="utf-8")
