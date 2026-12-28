@@ -1,0 +1,36 @@
+# Starts the page (web/, every few hours) and the daily checks (early-warning.yml) when it is time for them.
+# GitHub starts only some of the planned runs, and hours late: here every run is one more chance, and one that comes
+# too early ends within seconds.
+name: clock
+
+on:
+  push:
+    paths:
+      - ".github/workflows/clock.yml"
+  schedule:
+    - cron: "8,28,48 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write # to start the two
+  contents: read
+
+jobs:
+  start:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start what was started too long ago
+        run: |
+          start() {
+            last=$(gh api "repos/$GH_REPO/actions/workflows/$1/runs?branch=main&per_page=1" --jq '.workflow_runs[0].created_at // "2000-01-01T00:00:00Z"')
+            age=$(( ($(date +%s) - $(date --date "$last" +%s)) / 60 ))
+            echo "$1 was started $age minutes ago."
+            if [ "$age" -ge "$2" ]; then gh workflow run "$1" --ref main; fi
+          }
+          start page.yml 150
+          start early-warning.yml 1200

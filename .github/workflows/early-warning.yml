@@ -15,9 +15,7 @@ on:
       - "tools/check_ledger.py"
       - "tools/check_scores.py"
       - "tools/check_owners.py"
-  schedule:
-    - cron: "37 3,15 * * *" # GitHub starts some of the planned runs hours late, or not at all: so twice
-  workflow_dispatch:
+  workflow_dispatch: # clock.yml does it every day
 
 permissions:
   contents: read
@@ -112,7 +110,7 @@ jobs:
 
   tell:
     needs: [sdk, ledger, scores, page, chain]
-    if: failure() && github.event_name == 'schedule'
+    if: failure() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
