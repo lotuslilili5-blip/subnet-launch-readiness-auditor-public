@@ -1,39 +1,28 @@
 name: probe
 on:
   push:
-    paths: [".github/workflows/probe.yml", "requests_made.py"]
+    paths: [".github/workflows/probe.yml", "probe.py"]
 permissions:
   contents: read
-env:
-  COPY: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/past.json
 jobs:
-  first-run:
+  scores:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
-    strategy:
-      fail-fast: false
-      matrix:
-        what: ["watch", "timeline 50", "timeline 11 --days 180", "watch --netuid 50 --netuid 11"]
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v7
-      - run: ROOT=$PWD python3 requests_made.py ${{ matrix.what }}
-      - run: ROOT=$PWD python3 requests_made.py ${{ matrix.what }}
-  study:
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
+        with: {ref: main}
       - uses: actions/checkout@v7
+        with: {path: trial}
+      - run: cp trial/probe.py . && timeout --signal=INT 480 python3 probe.py
+  one-by-one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - run: |
-          sed -i "s#^COPY = .*#COPY = '$COPY'#" auditor/update/memory.py
-          time python3 examples/held-back/study.py | head -30
-  bulletin:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          mkdir site; cp web/bulletin.html web/bulletin.css web/bulletin.js site/
-          gunzip --stdout web/past.json.gz > site/past.json
-          time timeout --signal=INT --kill-after=20 600 python3 web/bulletin.py site
-          ls -la site | head -20; ls site/timeline | wc -l
-          time timeout --signal=INT --kill-after=20 600 python3 web/bulletin.py site
+          for node in https://archive.chain.opentensor.ai https://entrypoint-finney.opentensor.ai; do
+            echo "$node"
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              curl -s -o /dev/null -w "%{http_code} connect %{time_connect} first %{time_starttransfer} all %{time_total}\n" --max-time 30 \
+                -H 'Content-Type: application/json' -d '{"id":1,"jsonrpc":"2.0","method":"chain_getFinalizedHead","params":[]}' "$node"
+            done
+          done
