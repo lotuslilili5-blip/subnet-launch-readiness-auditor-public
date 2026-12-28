@@ -118,7 +118,7 @@ then, so every other split of all rewards in the last week is told as well, with
 with such a step whose public history could be read, **19 had one without a commit on the main branch in the week before**:
 whoever follows only the code misses it. 9 of the steps came with another split, one that burns or recycles more.
 
-The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows both for more than 140 subnets, made anew up to eight times a day: the rewards held back over
+The [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows both for more than 140 subnets, made anew every day: the rewards held back over
 four weeks, and what the public code changed. It comes with a
 [feed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.xml), and `?subnets=11,50` shows only yours.
 

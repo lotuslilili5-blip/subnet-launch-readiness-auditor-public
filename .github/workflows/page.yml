@@ -11,19 +11,37 @@ on:
       - "demo-reports/chain-proof.json"
       - "examples/real-subnets/subnets.json"
   schedule:
-    - cron: "23 */3 * * *" # the bulletin: what the chain and the public code say now
+    # The bulletin: what the chain and the public code say now. GitHub starts only some of the planned runs, and late,
+    # so every hour is one more chance; the job `due` ends those that come soon after the last one.
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: read
 
-concurrency:
-  group: page-${{ github.ref }}
-
 jobs:
+  due:
+    if: github.event_name == 'schedule' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      now: ${{ steps.age.outputs.now }}
+    steps:
+      - name: Is the published bulletin older than two and a half hours?
+        id: age
+        run: |
+          made=$(curl --fail --silent --show-error --retry 3 \
+            https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.json | jq .moment || echo 0)
+          age=$(( ($(date +%s) - ${made:-0}) / 60 ))
+          echo "It is $age minutes old."
+          if [ "$age" -ge 150 ]; then echo "now=yes" >> "$GITHUB_OUTPUT"; fi
+
   build:
-    if: github.event_name != 'schedule' || !github.event.repository.private
+    needs: due
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.due.outputs.now == 'yes') }}
+    concurrency:
+      group: page-${{ github.ref }} # here, so that a run with nothing to do does not push out one that waits
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -79,7 +97,7 @@ jobs:
 
   publish:
     needs: build
-    if: needs.build.outputs.publish == 'yes'
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.publish == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -12,7 +12,7 @@ subnet-auditor watch                                           # now: which subn
 subnet-auditor migrate apply path/to/subnet --adapter --write  # to bittensor 11, with your code
 ```
 
-Nothing to install: the [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows more than 140 subnets, made anew up to eight times a day;
+Nothing to install: the [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) shows more than 140 subnets, made anew every day;
 [type a subnet's number](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) for its launch board; or [watch the demo](https://youtu.be/4z9DBwQQQ78) of the migration.
 
 | When | What goes wrong quietly | What you get | How it was checked |

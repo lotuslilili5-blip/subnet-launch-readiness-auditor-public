@@ -66,7 +66,7 @@ an MCP server for AI coding tools, a GitHub Action and a [web page](https://lotu
 
 ## Sustainability
 
-- The bulletin is a static page that a free public workflow makes anew up to eight times a day: nothing to host, nothing to pay.
+- The bulletin is a static page that a free public workflow makes anew every day: nothing to host, nothing to pay.
 - MIT licensed, standard library only. Each SDK release is checked by CI. We will seek an ecosystem grant.
 
 ## Status and honest limits

@@ -22,7 +22,7 @@ burned and recycled with what the chain has booked (`tools/check_ledger.py`).
 
 **The launch board** shows that split too, and says where it leaves the miners nothing, whatever the weights are.
 
-**A public bulletin**, made anew several times a day, with a feed to subscribe to and a page for each subnet that changed.
+**A public bulletin**, made anew every day, with a feed to subscribe to and a page for each subnet that changed.
 Three subnets connected with the contest that this tool takes part in are left out, and the page says so.
 
 **For AI coding tools**: three more questions, `explain_update`, `check_miner_rewards` and `show_subnet_timeline`.
