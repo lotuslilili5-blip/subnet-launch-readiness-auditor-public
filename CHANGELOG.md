@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+`subnet-auditor update URL` could end with "Directory not empty" instead of its page: with git 2.54 or newer, git was
+still tidying up in the folder that was being removed.
+
 ## 1.1.0
 
 The first version on PyPI.

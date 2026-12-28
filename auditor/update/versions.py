@@ -130,10 +130,18 @@ def fetched(url: str, old: str, new: str, days: int = 0) -> Iterator[tuple[Path,
         if not _REVISION.fullmatch(name):
             raise AuditError(f"{name[:80]!r} is no tag, branch or commit")
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    # After a fetch git tidies up in the background, from 2.54 on for as little as two packs: it would still write
+    # into the folder while that is removed.
+    alone = ("-c", "maintenance.auto=false", "-c", "gc.auto=0")
 
     def call(*args: str) -> None:
         subprocess.run(
-            ["git", *args], capture_output=True, check=True, timeout=120, env=env, stdin=subprocess.DEVNULL
+            ["git", *alone, *args],
+            capture_output=True,
+            check=True,
+            timeout=120,
+            env=env,
+            stdin=subprocess.DEVNULL,
         )
 
     with tempfile.TemporaryDirectory(prefix="auditor-update-") as folder:

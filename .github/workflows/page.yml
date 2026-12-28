@@ -25,7 +25,7 @@ jobs:
   build:
     if: github.event_name != 'schedule' || !github.event.repository.private
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     outputs:
       publish: ${{ steps.pages.outputs.publish }}
     steps:
@@ -44,8 +44,10 @@ jobs:
         run: |
           get() { curl --fail --silent --show-error --create-dirs --output "site/$1" "$LAST/$1" || true; }
           get past.json  # what was read of the chain's past does not have to be read again; the node would not answer it all
-          timeout --signal=INT --kill-after=20 600 python3 web/bulletin.py site || {
-            echo "The bulletin could not be made; the last one is kept, with its date." >> "$GITHUB_STEP_SUMMARY"
+          make() { timeout --signal=INT --kill-after=20 480 python3 web/bulletin.py site; }
+          # What fails once can be a server on the way. The daily check tells when the page has become old.
+          make || { sleep 60; make; } || {
+            echo "::warning::The bulletin could not be made; the last one is kept, with its date."
             for file in bulletin.json bulletin.xml; do get "$file"; done
             for number in $(jq ".subnets[].netuid" site/bulletin.json); do get "timeline/$number.json"; done
           }

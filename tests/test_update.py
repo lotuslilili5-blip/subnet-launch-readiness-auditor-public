@@ -14,7 +14,7 @@ from unittest.mock import patch
 from auditor.__main__ import main
 from auditor.chain import STANDARD, Split
 from auditor.model import AuditError
-from auditor.update import leaflet, receipt, show
+from auditor.update import leaflet, receipt, show, versions
 from auditor.update.rewards import shared
 
 
@@ -444,6 +444,31 @@ class LeafletTests(Versions):
         kept.unlink()
         with self.assertRaisesRegex(AuditError, "does not have all files"):
             leaflet.read(self.root, "HEAD~1")
+
+
+class FetchTests(Versions):
+    """Both versions of a repository on GitHub, here one on this disk."""
+
+    def test_git_does_not_go_on_working_in_a_folder_that_is_about_to_go(self):
+        """After a fetch git tidies up, and newer versions do so in the background: the folder could then not be
+        removed ("Directory not empty"), and everything that had been read was lost."""
+        old, new = self.commit({"a.py": "x = 1\n"}), self.commit({"a.py": "x = 2\n"})
+        git(self.root, "config", "uploadpack.allowAnySHA1InWant", "true")
+        told = self.root / ".git" / "told"
+        settings = {
+            "GIT_TRACE": str(told),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"url.{self.root.as_uri()}.insteadOf",
+            "GIT_CONFIG_VALUE_0": "https://github.com/a/b.git",
+        }
+        with patch.dict(os.environ, settings):
+            with versions.fetched("https://github.com/a/b", old, new) as (root, first, second, _):
+                self.assertEqual((first, second), (old, new))
+                self.assertTrue((root / ".git").is_dir())
+        did = told.read_text(encoding="utf-8")
+        self.assertIn("fetch", did)
+        self.assertNotRegex(did, r"git (maintenance run|gc) ")
+        self.assertFalse(root.exists())
 
 
 class PackingTests(Versions):

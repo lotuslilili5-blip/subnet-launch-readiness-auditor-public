@@ -3,6 +3,7 @@
 # usually reaches them in this order, so it can turn up here before it is live. An early warning, not
 # a guarantee: a change can also go through all three within hours.
 # And does the tool still read every way in which the chain burns rewards? The chain's own books say it.
+# And is the public bulletin still made anew?
 name: early-warning
 
 on:
@@ -42,6 +43,18 @@ jobs:
       - name: Is what the tool says is burned what the chain has booked as burned?
         run: python3 tools/check_ledger.py || { sleep 90; python3 tools/check_ledger.py; }
 
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Is the public bulletin from the last 24 hours?
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --output bulletin.json \
+            https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.json
+          age=$(( ($(date +%s) - $(jq .moment bulletin.json)) / 3600 ))
+          echo "The bulletin is $age hours old."
+          [ "$age" -lt 24 ]
+
   chain:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -80,7 +93,7 @@ jobs:
           done
 
   tell:
-    needs: [sdk, ledger, chain]
+    needs: [sdk, ledger, page, chain]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -89,8 +102,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TITLE: "Early warning: a newer bittensor or chain is different"
-      TEXT: "The daily check found something: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (its summary lists what is different)."
+      TITLE: "Early warning: the daily check found something"
+      TEXT: "Its summary lists what is different: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
     steps:
       - name: Open an issue, or add to the one that is open
         run: |
