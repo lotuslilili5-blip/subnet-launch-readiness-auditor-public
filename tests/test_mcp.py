@@ -18,6 +18,7 @@ from unittest import mock
 
 from auditor import __version__, mcp, tools
 from auditor.audit import run_audit
+from auditor.chain import ChainError
 from auditor.migrate.adapter import CORE
 from auditor.migrate.apply import apply_repo
 from auditor.migrate.deps import V10, V11
@@ -547,6 +548,10 @@ class ToolTests(unittest.TestCase):
         said = self.talk.call("explain_update", path=str(self.root), old="HEAD~1")
         self.assertIn("# Update leaflet: LOOK FIRST", said)
         self.assertIn("new: `BURN_SHARE` = `0.9`", said)
+        with mock.patch("auditor.tools.node", side_effect=ChainError("offline")):
+            partial = self.talk.refused("explain_update", path=str(self.root), old="HEAD~1", netuid=7)
+        self.assertIn("Chain verification unavailable for subnet 7", partial)
+        self.assertIn(said.strip(), partial)
         self.assertIn("`old` or `days`", self.talk.refused("explain_update", path=".", old="a", days=3))
         self.assertIn("does not go back 7 days", self.talk.refused("explain_update", path=str(self.root)))
         chain = Held({3: (5, "Three", lambda block: 0.25)})

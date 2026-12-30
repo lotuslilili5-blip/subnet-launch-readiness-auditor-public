@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from statistics import median
 
 from auditor.chain import (
@@ -63,6 +63,8 @@ class Receipt:
 
 
 def read(ask: Ask, netuid: int, moment: int) -> Receipt:
+    if not 0 <= netuid <= 0xFFFF:
+        raise ChainError("netuid must be a number from 0 to 65535")
     try:
         head = int(ask("chain_getHeader", [ask("chain_getFinalizedHead", [])])["number"], 16)
         block = _block(ask, head, moment)
@@ -158,11 +160,15 @@ def _moved(a: dict[int, float], b: dict[int, float]) -> float:
     return round(sum(abs(a.get(uid, 0.0) - b.get(uid, 0.0)) for uid in a.keys() | b.keys()) / 2, 4)
 
 
+def unavailable(netuid: int) -> str:
+    return f"**Chain verification unavailable for subnet {netuid}. Only the code comparison follows.**\n"
+
+
 def to_markdown(found: Receipt) -> str:
     when = time.strftime("%Y-%m-%d %H:%M", time.gmtime(found.moment))
     lines = [f"## Receipt: the rewards of subnet {found.netuid} once it was out", ""]
     lines += [f"Committed {when} UTC, after block {found.block:,}.", ""]
-    if not found.days:
+    if not found.days and found.born <= found.block:
         return "\n".join([*lines, "The update is less than a day old: ask again tomorrow.", ""])
     if found.born > found.block:
         text = f"Subnet {found.netuid} was registered later, at block {found.born:,}: there are no rewards to compare with."
@@ -197,42 +203,94 @@ def to_markdown(found: Receipt) -> str:
     return "\n".join(lines)
 
 
-def _withheld(found: Receipt) -> list[str]:
-    if found.partial_withheld and any(value is not None for _, value in found.partial_withheld):
-        samples = dict(found.partial_withheld)
-        baseline = [v for day, v in samples.items() if day <= 0 and v is not None]
-        total = sum(day <= 0 for day in samples)
-        report = [f"{len(baseline)} of {total} readings through the commit available."]
-        if baseline:
-            low, high = _part(min(baseline)), _part(max(baseline))
-            report.append(f"The recorded range was {low} to {high}." if low != high else f"All read {low}.")
-        for day, when in ((0, "At the commit"), (1, "A day later")):
-            value = samples.get(day)
-            report.append(f"{when} {_part(value)} {found.of} were held back." if value is not None
-                          else f"{when} the share held back was unavailable.")
-        missing = ", ".join(f"{day:+d}" for day, value in samples.items() if value is None)
-        later = [f"Day +{day} recorded {_part(value)}." for day, value in samples.items()
-                 if day > 1 and value is not None]
-        return [" ".join([*report, *later]), f"Missing readings in days relative to the commit (0): {missing}.", ""]
-    if not found.withheld_after:
-        return ["The chain has no note of what was held back on each of these days.", ""]
-    before, after = found.withheld_before, found.withheld_after[0]
-    low, high = min(before), max(before)
-    was = (
-        _part(low)
-        if _part(high) == _part(low)
-        else f"between {_part(low)} and {_part(high)}, on half of them "
-        + (f"or more {_part(high)}" if median(before) == high else f"{_part(median(before))} or less")
+@dataclass(frozen=True)
+class Window:
+    expected: int
+    observed: int
+    low: float | None
+    median: float | None
+    high: float | None
+    at_commit: float | None
+    # Day offset, share held back, change from day zero in percentage points.
+    following: tuple[tuple[int, float | None, float | None], ...]
+    missing_before: tuple[int, ...]
+
+
+def window(found: Receipt) -> Window:
+    # The legacy series includes day zero in withheld_before. Keep that wire format
+    # but never use the commit reading to estimate the historical range.
+    samples = dict(found.partial_withheld) if found.partial_withheld else dict(
+        enumerate(found.withheld_before + found.withheld_after, 1 - len(found.withheld_before))
     )
-    days = len(before) - 1
-    then = f"On the {days} days before it was {was}." if days > 1 else f"On the day before it was {was}."
-    if not days:
-        then = f"When it was committed it was {was}; the subnet was not a day old."
-    text = f"A day later {_part(after)} {found.of} were held back. {then}"
-    if after > high + 0.1 or after < low - 0.1:
-        text = f"**{text}**"
-    return [text, "", "Held back means that no miner gets it: the owner's split of all rewards burns or recycles it, or it goes "
-            "to neurons of the subnet's owner, and there the chain burns or recycles it.", ""]  # fmt: skip
+    prior = [v for day, v in samples.items() if day < 0 and v is not None]
+    missing = tuple(day for day, v in samples.items() if day < 0 and v is None)
+    at = samples.get(0)
+    following = tuple(
+        (day, v, None if at is None or v is None else round((v - at) * 100, 10))
+        for day, v in samples.items() if day > 0
+    )
+    return Window(len(prior) + len(missing), len(prior), min(prior, default=None),
+                  median(prior) if prior else None, max(prior, default=None), at, following, missing)
+
+
+def to_dict(found: Receipt) -> dict:
+    return {**asdict(found), "withheld_window": asdict(window(found))}
+
+
+def _reading(value: float | None) -> str:
+    if value is None:
+        return "unavailable"
+    if 0.01 <= value <= 0.99:
+        return f"{value * 100:.2f}".rstrip("0").rstrip(".") + " %"
+    return _part(value)
+
+
+def _points(value: float | None) -> str:
+    if value is None:
+        return "—"
+    if value == 0:
+        return "0"
+    if abs(value) < 0.01:
+        return "increase under 0.01" if value > 0 else "decrease under 0.01"
+    return f"{value:+.2f}".rstrip("0").rstrip(".")
+
+
+def _withheld(found: Receipt) -> list[str]:
+    w = window(found)
+    if not w.observed and w.at_commit is None and all(v is None for _, v, _ in w.following):
+        return ["The chain has no note of what was held back on each of these days.", ""]
+    after = next((v for day, v, _ in w.following if day == 1), None)
+    text = (f"A day later {_reading(after)} {found.of} were held back." if after is not None
+            else "A day later the share held back was unavailable.")
+    if w.observed:
+        low, high = _reading(w.low), _reading(w.high)
+        was = low if low == high else (
+            f"between {low} and {high}, on half of them "
+            + (f"or more {high}" if w.median == w.high else f"{_reading(w.median)} or less")
+        )
+        if w.missing_before:
+            text += f" On {w.observed} of {w.expected} readings before the commit it was {was}."
+        else:
+            days = f"{w.expected} days" if w.expected > 1 else "day"
+            text += f" On the {days} before it was {was}."
+        if after is not None and (after > w.high + 0.1 or after < w.low - 0.1):
+            text = f"**{text}**"
+    elif w.expected:
+        text += " No readings were available before the commit."
+    elif w.at_commit is not None:
+        text += f" When it was committed it was {_reading(w.at_commit)}; the subnet was not a day old."
+    lines = [text, ""]
+    if w.missing_before:
+        lines += ["Missing days before the commit: " + ", ".join(map(str, w.missing_before)) + ".", ""]
+    lines += ["| Sample | Share held back | Change from commit (percentage points) |", "|---|---:|---:|",
+              f"| Commit | {_reading(w.at_commit)} | — |"]
+    for day, value, delta in w.following:
+        share = _reading(value)
+        lines.append(f"| Day +{day} | {share} | {_points(delta)} |")
+    lines += ["", f"Samples are {_DAY:,} blocks apart (about one day).", "",
+              "Held back means that no miner gets it: the owner's split of all rewards burns or recycles it, or it goes "
+              "to neurons of the subnet's owner, and there the chain burns or recycles it.", ""]
+    return lines
 
 
 def _compared(found: Receipt) -> str:

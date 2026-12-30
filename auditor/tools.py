@@ -18,7 +18,7 @@ from pathlib import Path
 
 from auditor import scores
 from auditor.audit import run_audit
-from auditor.chain import node
+from auditor.chain import ChainError, node
 from auditor.files import existing_folder
 from auditor.launch import join, look, repository_of
 from auditor.launch import to_markdown as board_to_markdown
@@ -328,7 +328,11 @@ def explain_update(
     found, moment = compare(where, old, new, None if old else days or 7)
     said = show.to_markdown(found)
     if netuid is not None:
-        said += "\n" + receipt.to_markdown(receipt.read(node(watch.HISTORY), netuid, moment))
+        try:
+            paid = receipt.read(node(watch.HISTORY), netuid, moment)
+        except ChainError:
+            raise ChainError(receipt.unavailable(netuid) + "\n" + said) from None
+        said += "\n" + receipt.to_markdown(paid)
     return said
 
 

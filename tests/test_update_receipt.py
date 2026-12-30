@@ -212,6 +212,44 @@ class ReceiptTests(unittest.TestCase):
         text = receipt.to_markdown(receipt.read(node, 11, START - 5 * 86400))
         self.assertIn("| 1 | under 0.01 % | under 0.01 % | all entries zero |", text)
 
+    def test_commit_is_separate_from_the_fourteen_prior_days(self):
+        turn = 1_000_000 - 5 * DAY
+        node = Node(lambda b: {1: 1}, kept=lambda b: 0.0 if b < turn else 1.0)
+        found = receipt.read(node, 11, START - 5 * 86400)
+        w = receipt.window(found)
+        self.assertEqual((w.expected, w.observed, w.low, w.median, w.high, w.at_commit), (14, 14, 0, 0, 0, 1))
+        text = receipt.to_markdown(found)
+        self.assertIn("On the 14 days before it was 0 %.", text)
+        self.assertIn("| Day +1 | 100 % | 0 |", text)
+
+    def test_two_distinct_readings_keep_their_precision_in_the_table(self):
+        turn = 1_000_000 - 3 * DAY
+        node = Node(lambda b: {1: 1}, kept=lambda b: 0.2176 if b <= turn else 0.22)
+        text = receipt.to_markdown(receipt.read(node, 11, START - 3 * 86400))
+        self.assertIn("On the 14 days before it was 21.76 %.", text)
+        self.assertIn("| Commit | 21.76 % | — |", text)
+        self.assertIn("| Day +1 | 22 % | +0.24 |", text)
+
+    def test_reversal_and_a_missing_day_are_visible(self):
+        turn = 1_000_000 - 5 * DAY
+        node = Node(lambda b: {1: 1}, kept=lambda b: {1: 0.5, 2: None}.get((b - turn) // DAY, 0.2))
+        found = receipt.read(node, 11, START - 5 * 86400)
+        self.assertEqual(receipt.window(found).following, ((1, 0.5, 30), (2, None, None), (3, 0.2, 0)))
+        text = receipt.to_markdown(found)
+        self.assertIn("| Day +1 | 50 % | +30 |", text)
+        self.assertIn("| Day +2 | unavailable | — |", text)
+        self.assertIn("| Day +3 | 20 % | 0 |", text)
+
+    def test_no_delta_without_commit_and_no_future_samples(self):
+        turn = 1_000_000 - DAY
+        node = Node(lambda b: {1: 1}, kept=lambda b: None if b == turn else 0.25)
+        found = receipt.read(node, 11, START - 86400)
+        self.assertEqual(receipt.window(found).following, ((1, 0.25, None),))
+        text = receipt.to_markdown(found)
+        self.assertIn("| Commit | unavailable | — |", text)
+        self.assertIn("| Day +1 | 25 % | — |", text)
+        self.assertNotIn("Day +2", text)
+
     def test_partial_days_keep_their_offsets(self):
         turn = 1_000_000 - 5 * DAY
         node = Node(lambda b: {1: 1}, kept=lambda b: None if b == turn - 12 * DAY else 0.1 if b <= turn else 1.0)
@@ -219,10 +257,10 @@ class ReceiptTests(unittest.TestCase):
         readings = dict(found.partial_withheld)
         self.assertEqual((readings[-12], readings[0], readings[1]), (None, 0.1, 1.0))
         text = receipt.to_markdown(found)
-        self.assertIn("14 of 15 readings", text)
+        self.assertIn("13 of 14 readings", text)
         self.assertIn("A day later 100 %", text)
         self.assertIn("-12", text)
-        self.assertIn("Day +3 recorded 100 %", text)
+        self.assertIn("| Day +3 | 100 % | +90 |", text)
 
 
 if __name__ == "__main__":

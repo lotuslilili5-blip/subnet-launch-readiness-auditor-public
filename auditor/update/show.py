@@ -23,11 +23,15 @@ _ON = ("True", "true", "1", "on", "yes", "'1'", "'true'", "'True'", "'yes'", "'o
 _SAID, _TESTED, _WRITTEN, _FILES, _LINES = 6, 6, 4, 8, 10
 
 
-def to_json(found: Leaflet) -> str:
+def to_dict(found: Leaflet) -> dict:
     items = [{key: value for key, value in vars(one).items() if value not in (None, "", 0) or value is False}
              for one in found.items]  # fmt: skip
     said = {key: value for key, value in asdict(found.words).items() if key != "everything"}
-    return json.dumps({**vars(found), "words": said, "items": items}, indent=2)
+    return {**vars(found), "words": said, "items": items}
+
+
+def to_json(found: Leaflet) -> str:
+    return json.dumps(to_dict(found), indent=2)
 
 
 def _tame(text: str) -> str:

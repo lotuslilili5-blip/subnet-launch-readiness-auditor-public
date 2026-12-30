@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import asdict
+import sys
 from pathlib import Path
 
-from auditor.chain import node
+from auditor.chain import ChainError, node, plain
 from auditor.invocation import started_as
 from auditor.remote import is_url
 from auditor.update import leaflet, receipt, show, versions
@@ -20,7 +20,7 @@ def main(argv: list[str]) -> int:
         prog=f"{started_as()} update",
         description="What an update does to whoever runs the repository: what the authors say, what the code does, "
         "and with --netuid what the chain showed afterwards. Nothing of the repository is run.",
-        epilog="Exit code: 0 go on, 1 held for a person to look, 2 stop, 3 nothing could be read.",
+        epilog="Exit code: 0 go on, 1 held for a person to look, 2 stop, 3 a requested source could not be read.",
     )
     parser.add_argument("repository", help="local path, or https://github.com/<owner>/<repo>")
     since = parser.add_mutually_exclusive_group(required=True)
@@ -49,15 +49,29 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--json", action="store_true", help="emit JSON instead of Markdown")
     given = parser.parse_args(argv)
     found, moment = compare(given.repository, given.old, given.new, given.days)
-    paid = None if given.netuid is None else receipt.read(node(given.network), given.netuid, moment)
+    paid = None
+    failure = None
+    if given.netuid is not None:
+        try:
+            paid = receipt.read(node(given.network), given.netuid, moment)
+        except ChainError as error:
+            failure = plain(str(error))
+            print(f"error: {failure}", file=sys.stderr)
     if given.json:
-        text = show.to_json(found)
-        print(text if paid is None else json.dumps({**json.loads(text), "receipt": asdict(paid)}, indent=2))
+        report = show.to_dict(found)
+        if failure is not None:
+            report.update(receipt=None, receipt_error={"netuid": given.netuid, "message": failure}, exit_code=3)
+        elif paid is not None:
+            report["receipt"] = receipt.to_dict(paid)
+        print(json.dumps(report, indent=2))
     else:
-        print(
-            show.to_markdown(found, given.all) + ("" if paid is None else "\n" + receipt.to_markdown(paid)),
-            end="",
-        )
+        if failure is not None:
+            print(receipt.unavailable(given.netuid))
+        print(show.to_markdown(found, given.all), end="")
+        if paid is not None:
+            print("\n" + receipt.to_markdown(paid), end="")
+    if failure is not None:
+        return 3
     return 2 if found.verdict == leaflet.STOP else int(found.verdict in HOLD[given.hold])
 
 
