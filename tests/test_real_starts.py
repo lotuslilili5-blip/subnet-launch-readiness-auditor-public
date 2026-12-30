@@ -243,6 +243,35 @@ class CommandGroupTests(StartCase):
         self.put("pyproject.toml", '[project]\nname = "x"\n[project.scripts]\nsv = "demo:cli"\n')
         self.put("demo/core.py", "def loop():\n    metagraph = object()\n    return metagraph\n")
 
+    REGISTRY = (
+        "import typer\ncli = typer.Typer()\n\ndef bind():\n    import importlib\n"
+        "    for name in ('demo.work',):\n        module = importlib.import_module(name)\n"
+        "        add = getattr(module, 'register', None)\n        if callable(add):\n            add(cli)\n\nbind()\n"
+    )
+    WORK = (
+        "def go():\n    from demo.core import loop\n    loop()\n\n"
+        "def register(app):\n    app.command('mine')(go)\n"
+    )
+
+    def test_typer_literal_registry(self):
+        self.put("demo/__init__.py", self.REGISTRY)
+        self.put("demo/work.py", self.WORK)
+        self.assertStart("miner", "pass", "demo/work.py", 6)
+
+    def test_typer_registry_must_be_traceable(self):
+        self.put("demo/work.py", self.WORK)
+        for old, new in [("('demo.work',)", "modules"), ("\nbind()", ""), ("add(cli)", "add(other)"),
+                         ("import importlib", "return\n    import importlib"), ("import typer", "import fake as typer"),
+                         ("import importlib", "import custom as importlib"), ("module, 'register'", "other, 'register'")]:
+            with self.subTest(old=old):
+                self.put("demo/__init__.py", self.REGISTRY.replace(old, new))
+                self.assertStart("miner", "fail")
+
+    def test_typer_registry_needs_a_handler(self):
+        self.put("demo/__init__.py", self.REGISTRY)
+        self.put("demo/work.py", self.WORK.replace("(go)", "(absent)"))
+        self.assertStart("miner", "fail")
+
     def test_click_commands_and_groups(self):
         self.put("demo/__init__.py", self.CLICK)
         self.put("demo/tools/__init__.py", "from .miner import miner\n")

@@ -160,7 +160,7 @@ class OtherPointTests(BoardCase):
             self.assertIn("| Of the miners' part, held back at the last payout | 75 %, recycled |", text)
             self.assertEqual("| Split of all rewards |" in text, split is not None)
         text = to_markdown(self.board(withheld=0.0001))
-        self.assertIn("| Of the miners' part, held back at the last payout | 0 % |", text)
+        self.assertIn("| Of the miners' part, held back at the last payout | 0.01 %, burned |", text)
 
     def test_registration(self) -> None:
         self.assertEqual(self.point(self.board(registration=0), "registration").state, LOOK)

@@ -407,10 +407,10 @@ def to_markdown(found: Watch, asked: bool = False) -> str:
         ):
             lines += [f"## {title}", "", *(_table(some, "The step") if some else ["Nowhere.", ""])]
         paying = [one for one in found.subnets if one.paid is not None]
-        nothing = [one for one in paying if one.paid.miners < 0.005]
-        free = sum(one.now < 0.005 and one not in nothing for one in paying)
+        nothing = [one for one in paying if one.paid.miners == 0]
+        free = sum(one.now == 0 and one not in nothing for one in paying)
         silent = len(found.subnets) - len(paying)
-        lines += [f"On {free} of {len(found.subnets)} subnets nothing is held back; on {len(nothing)} the miners get nothing."
+        lines += [f"On {free} of {len(found.subnets)} subnets the recorded share held back is 0 %. On {len(nothing)} the recorded miner share is 0 %."
                   + (f" {silent} {'pays' if silent == 1 else 'pay'} no rewards now." if silent else ""), ""]  # fmt: skip
     recuts = [
         f"- Subnet {one.netuid}, {_named(one)}: {said}" for one in found.subnets if (said := recut(one))

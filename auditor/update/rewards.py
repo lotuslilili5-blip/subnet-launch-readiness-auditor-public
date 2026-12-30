@@ -64,6 +64,13 @@ CALL = "That is a call on the chain, and not a change of the code."
 
 
 def part(share: float) -> str:
+    """Keep small recorded shares distinct from zero, and near-total shares from 100%."""
+    if 0 < share < 0.0001:
+        return "under 0.01 %"
+    if 0.9999 < share < 1:
+        return "over 99.99 %"
+    if 0 < share < 0.01 or 0.99 < share < 1:
+        return f"{share * 100:.2f}".rstrip("0").rstrip(".") + " %"
     return f"{share * 100:.0f} %"
 
 
@@ -79,12 +86,12 @@ def words(some: Shares | None) -> str:
     if some is None:
         return "none are paid now"
     named = zip((NAMES.get(one.name, one.name) for one in fields(some)), astuple(some))
-    return ", ".join(f"{name} {part(value)}" for name, value in named if value >= 0.005 or name == "miners")
+    return ", ".join(f"{name} {part(value)}" for name, value in named if value > 0 or name == "miners")
 
 
 def alike(old: Shares, new: Shares) -> bool:
-    """As it is shown, in whole percents."""
-    return all(part(a) == part(b) for a, b in zip(astuple(old), astuple(new)))
+    """Keep the existing whole-percent alert threshold independent of display precision."""
+    return all(round(a * 100) == round(b * 100) for a, b in zip(astuple(old), astuple(new)))
 
 
 def difference(old: Shares, new: Shares) -> str:

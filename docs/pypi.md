@@ -1,8 +1,8 @@
 # subnet-auditor
 
 **It holds a Bittensor subnet's code against the live chain: before a launch, at every update, and through the move to
-bittensor 11.** The code alone can look fine while the chain counts nobody's weights, or pays no miner. This tool reads
-both, runs nothing of the repository, and needs no key and no wallet.
+bittensor 11.** The code alone can look fine while the chain counts nobody's weights, or pays no miner. The static checks read the repository without executing it. Public chain queries need no wallet or key.
+`migrate prove` installs SDKs. Only run `migrate rehearse` on trusted projects. It installs dependencies and runs the project's tests.
 
 ```bash
 # which subnets hold back their miners' rewards now

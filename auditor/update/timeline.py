@@ -411,11 +411,11 @@ def state(found: Timeline) -> tuple[str, str]:
         return "The subnet pays no rewards now", steps_
     if now is None:
         return "The chain has no note of it yet", ""
-    if found.paid.miners < 0.005:
+    if found.paid.miners == 0:
         if found.paid.validators > found.split.validators + 0.004:
-            return "Now the miners get nothing: no miner has a part, and the validators get theirs", steps_
-        if now < 0.005:
-            return "Now the miners get nothing: their part of all is 0 %", steps_
+            return "The recorded miner share is 0 %. Validators receive that allocation", steps_
+        if now == 0:
+            return "The recorded miner share of all rewards is now 0 %", steps_
     while at and (one := shares[at - 1]) is not None and abs(one - now) < _NEAR:
         at -= 1
     step = next(
@@ -437,10 +437,11 @@ def state(found: Timeline) -> tuple[str, str]:
     else:
         since = f"So it is since {watch.when(moments[at])[:10]}."
     since = f"{since} {steps_}".rstrip()
-    if now < 0.005:
-        return "Now nothing is held back", since
+    if now == 0:
+        return "Now the recorded share held back is 0 %", since
     kinds = [kind for kind in ("burned", "recycled") if getattr(found.paid, kind) > 0]
-    return f"Now {part(now)} {whose(found.split)} are held back ({' and '.join(kinds)})", since
+    how = f" ({' and '.join(kinds)})" if kinds else ""
+    return f"Now {part(now)} {whose(found.split)} are held back{how}", since
 
 
 def ends(one: Step) -> tuple[float, float]:
@@ -552,7 +553,7 @@ def _bar(shares: tuple[float | None, ...]) -> str:
     if max(known) - min(known) >= LEAST:
         return "▒"  # a height between the two was never there
     share = median_high(known)
-    return " " if share < 0.005 else "▁▂▃▄▅▆▇█"[max(0, round(share * 8) - 1)]
+    return " " if share == 0 else "▁▂▃▄▅▆▇█"[max(0, round(share * 8) - 1)]
 
 
 def _step(number: int, one: Step, found: Timeline, how: Callable[[str, str, str], str]) -> list[str]:

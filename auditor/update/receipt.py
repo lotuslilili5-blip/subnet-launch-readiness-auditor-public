@@ -22,13 +22,14 @@ from auditor.chain import (
     ChainError,
     Split,
     _compact,
+    _returned_values,
     _values,
     split,
     storage_key,
     twox,
     withheld,
 )
-from auditor.update.rewards import CALL, Shares, difference, held_back, shared, whose
+from auditor.update.rewards import CALL, Shares, difference, held_back, part as _part, shared, whose
 
 HISTORY = "https://archive.chain.opentensor.ai"  # the public node that keeps every block's state
 TIME_KEY = "0x" + (twox(b"Timestamp", 2) + twox(b"Now", 2)).hex()
@@ -55,7 +56,10 @@ class Receipt:
     )
     # which rewards, see rewards.whose(): the split itself can have burned some on one of these days
     of: str = whose(STANDARD)
-    born: int = 0  # the block where the subnet was registered: days before it were another one's
+    born: int = 0  # block where the current subnet was registered
+    incentive_samples: tuple[str, ...] = ()  # at the commit and on each day after
+    # Keep complete numeric series backwards compatible. For gaps retain the day offsets explicitly.
+    partial_withheld: tuple[tuple[int, float | None], ...] = ()
 
 
 def read(ask: Ask, netuid: int, moment: int) -> Receipt:
@@ -70,7 +74,7 @@ def read(ask: Ask, netuid: int, moment: int) -> Receipt:
         back = min(_BEFORE, (block - max(born, 1)) // _DAY)
         with ThreadPoolExecutor(AT_ONCE) as pool:
             read_ = pool.map(lambda day: _day(ask, netuid, block + day * _DAY), range(-back, days + 1))
-            splits, parts, divided_ = zip(*read_)
+            splits, parts, divided_, states = zip(*read_)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError):
         raise ChainError("the node gave no answer that can be read") from None
     except ChainError as error:
@@ -89,12 +93,15 @@ def read(ask: Ask, netuid: int, moment: int) -> Receipt:
     moved = _moved(before[-1], first) if known else None
     shown = tuple(sorted(top)) if after else ()
     kept, now = parts[: back + 1], parts[back + 1 :]
-    if None in (*kept, *now):
+    partial = ()
+    if None in parts:
+        partial = tuple(enumerate(parts, -back))
         kept, now = (), ()
     both = divided_[back], divided_[back + 1] if after else None
     changed = tuple(map(shared, both)) if None not in both and both[0] != both[1] else None
     of = whose(next((one for one in divided_ if one and one.burned + one.recycled), STANDARD))
-    return Receipt(netuid, moment, block, days, moved, usual, shown, kept, now, changed, of, born)
+    return Receipt(netuid, moment, block, days, moved, usual, shown, kept, now, changed, of, born,
+                   states[back:], partial)
 
 
 def _hash(ask: Ask, block: int) -> str:
@@ -122,13 +129,17 @@ def _block(ask: Ask, head: int, moment: int) -> int:
     return block - (now > moment)
 
 
-def _day(ask: Ask, netuid: int, block: int) -> tuple[dict[int, float], float | None, Split | None]:
+def _day(ask: Ask, netuid: int, block: int) -> tuple[dict[int, float], float | None, Split | None, str]:
     """neuron -> its part of the miners' rewards at that block, the part that is held back, and the split of all."""
     keys = [storage_key(name, netuid) for name in ("Incentive", "MinerBurned", "SubnetEmissionWeights")]
-    found = _values(ask, keys, _hash(ask, block))
-    earned, noted, set_ = (found[key] for key in keys)
+    found = _returned_values(ask, keys, _hash(ask, block))
+    earned, noted, set_ = (found.get(key) for key in keys)
     whole = split(set_)
-    return incentives(earned), held_back(withheld(noted), whole), whole
+    # A missing row for either component makes the total unknown. A returned null has chain semantics.
+    held = held_back(withheld(noted), whole) if keys[1] in found and keys[2] in found else None
+    vector = incentives(earned)
+    state = "positive" if vector else ("zero" if earned and _compact(earned, 0)[0] else "missing")
+    return vector, held, whole, state
 
 
 def incentives(data: bytes | None) -> dict[int, float]:
@@ -156,29 +167,60 @@ def to_markdown(found: Receipt) -> str:
     if found.born > found.block:
         text = f"Subnet {found.netuid} was registered later, at block {found.born:,}: there are no rewards to compare with."
         return "\n".join([*lines, text, ""])
-    if found.moved is None:
-        return "\n".join([*lines, "The subnet paid no miner on the day of the update or after it.", ""])
     lines += _withheld(found)
+    if found.split:
+        lines += [f"In that day the owner changed the split of all rewards: {difference(*found.split)}. {CALL}", ""]
+    lines += ["UID shares refer to the default mechanism only.", ""]
+    caution = ("A change in rewards does not prove the update caused it. "
+               "The chain does not show who installed the update or when.")
+    if found.moved is None:
+        states = found.incentive_samples[:2]
+        for when, state in zip(("At the commit", "A day later"), states):
+            if state == "missing":
+                lines.append(f"{when} the incentive vector was unavailable.")
+            elif state == "zero":
+                lines.append(f"{when} all entries in the incentive vector were zero.")
+        lines += ["The UID shares cannot be compared for these two readings.", "", caution, ""]
+        return "\n".join(lines)
     lines += [f"In the day after it, {_part(found.moved)} of the miners' rewards went to other neurons than before. "
               + _compared(found), ""]  # fmt: skip
     last = f" | after {found.days} days" if found.days > 1 else ""
     lines += [f"| Neuron | before | a day later{last} |", "|---|---:|---:|" + ("---:|" if last else "")]
+    last_state = found.incentive_samples[-1] if found.incentive_samples else "positive"
     for uid, *parts in found.shares:
-        shown = [f"{part * 100:.1f} %" for part in (parts if last else parts[:2])]
+        shown = [_part(value) if 0 < value < 0.01 or 0.99 < value < 1 else f"{value * 100:.1f} %"
+                 for value in (parts if last else parts[:2])]
+        if last and last_state != "positive":
+            shown[-1] = "unavailable" if last_state == "missing" else "all entries zero"
         lines.append(f"| {uid} | {' | '.join(shown)} |")
-    lines += ["", "That the two came together does not prove that the update did it: who installed it when, and what "
-              "else happened that day, is not on the chain.", ""]  # fmt: skip
+    lines += ["", caution, ""]
     return "\n".join(lines)
 
 
 def _withheld(found: Receipt) -> list[str]:
+    if found.partial_withheld and any(value is not None for _, value in found.partial_withheld):
+        samples = dict(found.partial_withheld)
+        baseline = [v for day, v in samples.items() if day <= 0 and v is not None]
+        total = sum(day <= 0 for day in samples)
+        report = [f"{len(baseline)} of {total} readings through the commit available."]
+        if baseline:
+            low, high = _part(min(baseline)), _part(max(baseline))
+            report.append(f"The recorded range was {low} to {high}." if low != high else f"All read {low}.")
+        for day, when in ((0, "At the commit"), (1, "A day later")):
+            value = samples.get(day)
+            report.append(f"{when} {_part(value)} {found.of} were held back." if value is not None
+                          else f"{when} the share held back was unavailable.")
+        missing = ", ".join(f"{day:+d}" for day, value in samples.items() if value is None)
+        later = [f"Day +{day} recorded {_part(value)}." for day, value in samples.items()
+                 if day > 1 and value is not None]
+        return [" ".join([*report, *later]), f"Missing readings in days relative to the commit (0): {missing}.", ""]
     if not found.withheld_after:
         return ["The chain has no note of what was held back on each of these days.", ""]
     before, after = found.withheld_before, found.withheld_after[0]
     low, high = min(before), max(before)
     was = (
         _part(low)
-        if high - low < 0.01
+        if _part(high) == _part(low)
         else f"between {_part(low)} and {_part(high)}, on half of them "
         + (f"or more {_part(high)}" if median(before) == high else f"{_part(median(before))} or less")
     )
@@ -189,16 +231,8 @@ def _withheld(found: Receipt) -> list[str]:
     text = f"A day later {_part(after)} {found.of} were held back. {then}"
     if after > high + 0.1 or after < low - 0.1:
         text = f"**{text}**"
-    if found.split:
-        text += (
-            f"\n\nIn that day the owner changed the split of all rewards: {difference(*found.split)}. {CALL}"
-        )
     return [text, "", "Held back means that no miner gets it: the owner's split of all rewards burns or recycles it, or it goes "
             "to neurons of the subnet's owner, and there the chain burns or recycles it.", ""]  # fmt: skip
-
-
-def _part(share: float) -> str:
-    return f"{share * 100:.0f} %"
 
 
 def _compared(found: Receipt) -> str:
@@ -206,7 +240,7 @@ def _compared(found: Receipt) -> str:
         return "There are no days before to compare it with."
     days = len(found.usual)
     often = sum(one >= found.moved for one in found.usual)
-    usual = f" (half of them moved less than {median(found.usual) * 100:.0f} %)."
+    usual = f" (median change {_part(median(found.usual))})."
     if not often:
         return f"On none of the {days} days before was it as much{usual}"
     return f"On {often} of the {days} days before it was as much or more{usual}"

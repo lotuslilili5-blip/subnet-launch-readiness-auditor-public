@@ -322,7 +322,7 @@ class WordsTests(unittest.TestCase):
             "Without it, the other 2 accounts would pay 38 % of the miners' pay to other neurons.", text
         )
         self.assertIn("Two / (b)", text)
-        self.assertIn("the same as the chain wrote down", text)
+        self.assertIn("within the 1% tolerance for the recorded payout distribution", text)
 
     def test_how_the_pay_is_spread(self):
         text = scores.to_markdown(read(subnet()))

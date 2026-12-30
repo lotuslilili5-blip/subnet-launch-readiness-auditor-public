@@ -2,6 +2,13 @@
 
 ## 1.2.0
 
+**Update reports.** Reward receipts retain partial readings and distinguish absent incentive vectors from
+all-zero vectors. The report identifies unambiguous launcher target changes, preserves runtime checkpoint versions
+and treats numeric reward identifiers as values. Small shares stay visible near 0 % and 100 %.
+
+**Launch checks.** The auditor follows fixed Typer command registries without importing the target project.
+The website links directly to a historical reward case, a launch check and a migration example.
+
 **Who decides what the miners are paid?** `subnet-auditor validators N` works out the last payout of a subnet from the
 validators' scores, says whether one account decided it alone, what the others would have paid without it, whose power is
 lent, what happens if it falls silent, and what somebody new would need. The launch board has the answer in one line, AI

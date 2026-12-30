@@ -32,7 +32,13 @@
 </header>
 
 <main>
-  <h1>Can your subnet launch? See what stops it, and take the patch.</h1>
+  <h1>Can your subnet launch?</h1>
+  <p class="intro">Check the code against the chain. See what changed, who gets paid and what to fix before launch.</p>
+  <nav class="examples" aria-label="Try an example">
+    <div><span>01 / Rewards</span><a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/1251751ea6a8557e4c6299ddd84f0b20aaf9e4d1/docs/updates.md">SN50 case report</a> · <a href="bulletin.html?subnets=50">Recent data</a></div>
+    <div><span>02 / Launch</span><a href="?repo={{data-universe}}&amp;netuid=13">Check SN13 on mainnet</a></div>
+    <div><span>03 / Migration</span><a href="?repo={{data-universe}}">See the bittensor 11 patch</a></div>
+  </nav>
 
   <noscript>
     <p>This page needs JavaScript. Without it, run the same tool on your computer:</p>
@@ -58,7 +64,7 @@
       Private, or not on GitHub? Open its
       <label class="open"><input id="folder" type="file" webkitdirectory>folder</label> or a
       <label class="open"><input id="zip" type="file" accept=".zip,application/zip">zip file</label>.
-      No subnet at hand? Try <a href="?repo={{data-universe}}&amp;netuid=13">SN13</a> or <a href="?repo={{bitmind-subnet}}&amp;netuid=34">SN34</a>.
+      Another example is <a href="?repo={{bitmind-subnet}}&amp;netuid=34">SN34</a>.
     </p>
     <p class="quiet">The check runs in this tab. Your files are read, never run, and sent nowhere. The chain is asked for public settings only.</p>
   </form>

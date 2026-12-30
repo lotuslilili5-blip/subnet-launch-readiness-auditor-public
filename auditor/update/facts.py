@@ -49,7 +49,7 @@ class Fact(NamedTuple):
 
 def label(name: str) -> bool:
     """A name that only says which build this is. The key that weights are signed with is none of these."""
-    return bool(_LABEL.search(name)) and not re.search(r"(?i)version_?key|spec_?version", name)
+    return bool(_LABEL.search(name)) and not re.search(r"(?i)version_?key|spec_?version|(?:^|[.])checkpoint_init_version$", name)
 
 
 def about_money(name: str) -> bool:

@@ -124,7 +124,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual((found.turned.before, found.turned.after), (0.5, 0.0))
         text = watch.to_markdown(watch.read(self.node))
         self.assertIn("| 1 | Again | 35 %, most of the last day 0 % | 50 % | block ", text)
-        self.assertIn("On 0 of 1 subnets nothing is held back; on 0 the miners get nothing.", text)
+        self.assertIn("On 0 of 1 subnets the recorded share held back is 0 %. On 0 the recorded miner share is 0 %.", text)
 
     def test_a_turn_is_looked_for_where_payouts_are_due(self):
         def turn(block, netuid=9, beat=None, blink=0):
@@ -159,7 +159,7 @@ class WatchTests(unittest.TestCase):
         )
         self.assertLess(text.index("## More than before"), text.index("## Less than before"))
         self.assertNotIn("Moves daily", text)
-        self.assertIn("On 1 of 5 subnets nothing is held back; on 1 the miners get nothing.", text)
+        self.assertIn("On 1 of 5 subnets the recorded share held back is 0 %. On 1 the recorded miner share is 0 %.", text)
         self.assertIn("does not say why", text)
 
     def test_what_the_owner_burns_before_anybody_gets_a_part(self):
@@ -183,7 +183,7 @@ class WatchTests(unittest.TestCase):
         text = watch.to_markdown(found)
         self.assertIn("| 22 | Burns | 100 % | 30 % | block 978,323, 2026-09-18 13:57 UTC | miners 0 %, validators 6 %, "
                       "burned 94 % |", text)  # fmt: skip
-        self.assertIn("On 1 of 3 subnets nothing is held back; on 1 the miners get nothing.", text)
+        self.assertIn("On 1 of 3 subnets the recorded share held back is 0 %. On 1 the recorded miner share is 0 %.", text)
         text = watch.to_markdown(watch.read(self.node, [22]), True)
         self.assertIn(
             "- Subnet 22, Burns: at block 978,323 its owner's split of all rewards changed: miners from 41 % to 0 %",
@@ -206,7 +206,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(found.subnets[2].paid.validators, 0.82)
         text = watch.to_markdown(found)
         self.assertIn(
-            "On 1 of 3 subnets nothing is held back; on 1 the miners get nothing. 1 pays no rewards now.",
+            "On 1 of 3 subnets the recorded share held back is 0 %. On 1 the recorded miner share is 0 %. 1 pays no rewards now.",
             text,
         )
         self.assertIn("| none are paid now |", watch.to_markdown(watch.read(self.node, [2]), True))

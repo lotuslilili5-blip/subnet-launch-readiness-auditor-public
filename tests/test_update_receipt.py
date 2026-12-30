@@ -60,7 +60,7 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(found.shares, ((2, 0.0, 1.0, 1.0), (5, 1.0, 0.0, 0.0)))
         text = receipt.to_markdown(found)
         self.assertIn("In the day after it, 100 % of the miners' rewards went to other neurons", text)
-        self.assertIn("On none of the 14 days before was it as much", text)
+        self.assertIn("On none of the 14 days before was it as much (median change 0 %)", text)
         self.assertIn("does not prove", text)
         self.assertIn("The chain has no note of what was held back on each of these days.", text)
 
@@ -160,7 +160,69 @@ class ReceiptTests(unittest.TestCase):
     def test_a_subnet_that_pays_nobody(self):
         found = receipt.read(Node(lambda block: {}), 11, START - 5 * 86400)
         self.assertEqual(found.moved, None)
-        self.assertIn("paid no miner", receipt.to_markdown(found))
+        self.assertIn("all entries in the incentive vector were zero", receipt.to_markdown(found))
+
+    def test_no_vector_does_not_hide_a_change_in_the_held_share(self):
+        turn = 1_000_000 - 5 * DAY
+        for empty_before in (True, False):
+            node = Node(lambda b: {} if (b <= turn) == empty_before else {1: 3},
+                        kept=lambda b: 0.10 if b <= turn else 1.0)
+            found = receipt.read(node, 11, START - 5 * 86400)
+            text = receipt.to_markdown(found)
+            self.assertIn("A day later 100 %", text)
+            self.assertIn("days before it was 10 %", text)
+            self.assertIn("cannot be compared", text)
+            self.assertIsNone(found.moved)
+
+    def test_missing_is_not_an_all_zero_vector(self):
+        node = Node(lambda b: {1: 1}, kept=lambda b: 0.5)
+        def missing(method, params):
+            answer = node(method, params)
+            if isinstance(answer, list):
+                for row in answer[0]["changes"]:
+                    if row[0] == storage_key("Incentive", 11):
+                        row[1] = None
+            return answer
+        found = receipt.read(missing, 11, START - 5 * 86400)
+        self.assertEqual(found.incentive_samples, ("missing",) * 4)
+        self.assertIn("vector was unavailable", receipt.to_markdown(found))
+        self.assertNotIn("paid no miner", receipt.to_markdown(found))
+
+    def test_omitted_storage_rows_are_independent(self):
+        node = Node(lambda b: {1: 1}, kept=lambda b: 0.1)
+        for name in ("Incentive", "MinerBurned", "SubnetEmissionWeights"):
+            def omitted(method, params):
+                answer = node(method, params)
+                if isinstance(answer, list):
+                    rows = answer[0]["changes"]
+                    rows[:] = [row for row in rows if row[0] != storage_key(name, 11)]
+                return answer
+
+            found = receipt.read(omitted, 11, START - 5 * 86400)
+            if name == "Incentive":
+                self.assertIsNone(found.moved)
+                self.assertEqual(found.withheld_after, (0.1,) * 3)
+            else:
+                self.assertEqual(found.moved, 0)
+                self.assertIsNone(dict(found.partial_withheld)[1])
+
+    def test_an_empty_last_vector_is_not_a_column_of_zero_percentages(self):
+        turn = 1_000_000 - 5 * DAY
+        node = Node(lambda b: {1: 1, 2: 65535} if b < turn + 3 * DAY else {})
+        text = receipt.to_markdown(receipt.read(node, 11, START - 5 * 86400))
+        self.assertIn("| 1 | under 0.01 % | under 0.01 % | all entries zero |", text)
+
+    def test_partial_days_keep_their_offsets(self):
+        turn = 1_000_000 - 5 * DAY
+        node = Node(lambda b: {1: 1}, kept=lambda b: None if b == turn - 12 * DAY else 0.1 if b <= turn else 1.0)
+        found = receipt.read(node, 11, START - 5 * 86400)
+        readings = dict(found.partial_withheld)
+        self.assertEqual((readings[-12], readings[0], readings[1]), (None, 0.1, 1.0))
+        text = receipt.to_markdown(found)
+        self.assertIn("14 of 15 readings", text)
+        self.assertIn("A day later 100 %", text)
+        self.assertIn("-12", text)
+        self.assertIn("Day +3 recorded 100 %", text)
 
 
 if __name__ == "__main__":

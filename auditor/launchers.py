@@ -111,7 +111,7 @@ def find_starts(repo: Repo) -> tuple[Start, ...]:
     for rel in repo.files:
         if entry_excluded(rel) or _SKIP_DIRS & {part.lower() for part in rel.parts[:-1]}:
             continue
-        kind = _launch_kind(rel)
+        kind = launch_kind(rel)
         text = repo.text(rel) if kind else None
         if text is None or len(text) > _MAX_CHARS:
             continue
@@ -148,7 +148,7 @@ def handed_on(starts: list[Start]) -> list[Start]:
 # --- which file is what ---------------------------------------------------------------------------
 
 
-def _launch_kind(rel: Path) -> str | None:
+def launch_kind(rel: Path) -> str | None:
     name = rel.name.lower()
     suffix = rel.suffix.lower()
     if suffix in {".sh", ".bash", ".zsh"}:

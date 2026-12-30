@@ -89,12 +89,12 @@ class BulletinTests(Versions):
         self.assertEqual((one["schema"], one["netuid"], one["code"]), ("slra-timeline/1", 1, "read"))
         self.assertEqual((one["steps"][0]["block"], two["steps"][0]["block"]), (None, HEAD - 9 * DAY))
         self.assertEqual((later[1]["steps"][0]["block"], later[1]["code"]), (HEAD - 30 * DAY, "unread"))
-        self.assertEqual((two["name"], two["shares"][0], len(two["moments"])), ("Two (b)", 0.7, 180))
+        self.assertEqual((two["name"], two["shares"][0], len(two["moments"])), ("Two (b)", 0.7004, 180))
         self.assertEqual(set(two), {"schema", "netuid", "name", "repository", "block", "moments", "shares", "steps",
                                     "code", "commits", "short", "now", "since", "about", "split", "splits",
                                     "split_since", "paid", "words"})  # fmt: skip
         self.assertEqual(two["words"], "miners 41 %, validators 41 %, owner 18 %")
-        self.assertEqual(two["now"], "Now nothing is held back")
+        self.assertEqual(two["now"], "Now the recorded share held back is 0 %")
         self.assertRegex(
             two["since"], r"^So it is since 2026-09-12, step 1\. In 90 days there was one step of "
         )

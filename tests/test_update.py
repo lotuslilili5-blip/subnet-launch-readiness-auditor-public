@@ -55,6 +55,29 @@ class Versions(unittest.TestCase):
         return [(one.what, one.before, one.after) for one in found.items if one.topic == topic]
 
 
+class LaunchTests(Versions):
+    def test_switch_with_old_program_still_present(self):
+        found = self.read({"validator.sh": "python original.py\n", "original.py": "", "next.py": ""},
+                          {"validator.sh": "python next.py\n"})
+        self.assertEqual(self.lines(found, leaflet.RUNNING), [("validator launch target", "original.py", "next.py")])
+        self.assertIn("validator.sh", found.unread)
+        self.assertEqual(found.verdict, leaflet.LOOK)
+
+    def test_entrypoint_branch(self):
+        guard = 'if [ "$NODE_TYPE" = "validator" ]; then\n    echo "Starting validator..."\n    exec python '
+        found = self.read({"entrypoint.sh": guard + "validator.py\nfi\n", "validator.py": ""},
+                          {"entrypoint.sh": guard + "burn.py\nfi\n", "burn.py": "UID = 1\n"})
+        self.assertIn(("validator launch target", "validator.py", "burn.py"), self.lines(found, leaflet.RUNNING))
+        self.assertIn("Not read in full", show.to_markdown(found))
+
+    def test_ambiguous_and_unresolved_changes(self):
+        old = self.commit({"validator.sh": "python original.py\n", "original.py": "", "next.py": ""})
+        for command in ["python $TARGET\n", "python missing.py\n", "python original.py\npython next.py\n",
+                        "# python next.py\npython original.py\n"]:
+            new = self.commit({"validator.sh": command, "spare.py": ""})
+            self.assertFalse(any(i.kind == "launch" for i in leaflet.read(self.root, old, new).items))
+
+
 class LeafletTests(Versions):
     def test_a_number_that_decides_about_rewards(self):
         found = self.read({"sub/reward.py": "PAID_RANKS = 3\n"}, {"sub/reward.py": "\nPAID_RANKS = 2\n"})
@@ -72,6 +95,20 @@ class LeafletTests(Versions):
             self.lines(found, "money"), [("C.burn_all", None, "True"), ("BURN_ALL", None, "'1'")]
         )
         self.assertIn("on unless you turn it off", show.to_markdown(found))
+
+    def test_numeric_settings_are_not_switches(self):
+        found = self.read({}, {"miner.py": "BURN_UID = 1\nREWARD_THRESHOLD = 1\n"})
+        text = show.to_markdown(found)
+        self.assertNotIn("on unless", text)
+        self.assertIn("BURN_UID", text)
+
+    def test_checkpoint_version_moves_with_window(self):
+        before = '{"checkpoint_init_version":"2.1.24","checkpoint_init_window":63571,"version":"a"}'
+        after = '{"checkpoint_init_version":"2.1.18","checkpoint_init_window":62834,"version":"b"}'
+        text = show.to_markdown(self.read({"hparams.json": before}, {"hparams.json": after}))
+        self.assertIn("checkpoint_init_version", text)
+        self.assertIn("checkpoint_init_window", text)
+        self.assertNotIn("`version`", text)
 
     def test_the_code_that_sets_weights_changed(self):
         before = {"v.py": "def tick(s, w):\n    s.set_weights(weights=w)\n"}
@@ -396,6 +433,18 @@ class LeafletTests(Versions):
             self.run_with("--from", old, "--netuid", "66", "--json")
         found = json.loads(self.out.getvalue())["receipt"]
         self.assertEqual((found["netuid"], found["split"][1]["burned"]), (66, 0.5))
+
+    def test_partial_receipt_as_json(self):
+        old = self.commit({"reward.py": "SHARE = 0.4\n"})
+        self.commit({"reward.py": "SHARE = 0.25\n"})
+        paid = receipt.Receipt(66, 1, 2, 1, None, (), (), (), (), incentive_samples=("positive", "missing"),
+                               partial_withheld=((-1, None), (0, 0.1), (1, 1.0)))
+        with patch("auditor.update.command.receipt.read", return_value=paid):
+            self.run_with("--from", old, "--netuid", "66", "--json")
+        found = json.loads(self.out.getvalue())["receipt"]
+        self.assertEqual(found["incentive_samples"], ["positive", "missing"])
+        self.assertEqual(found["partial_withheld"], [[-1, None], [0, 0.1], [1, 1.0]])
+        self.assertIsNone(found["moved"])
 
     def run_with(self, *args: str) -> int:
         with redirect_stdout(io.StringIO()) as self.out:

@@ -633,7 +633,7 @@ def _checked(found: Found, one: Round) -> str:
         )
         return f"not compared with the chain, as {why}"
     if one.apart <= SAME:
-        return "the same as the chain wrote down"
+        return f"within the {SAME:.0%} tolerance for the recorded payout distribution"
     return (
         f"it does not agree with what the chain wrote down, by {_part(one.apart)} of the pay: "
         "do not rely on what follows"

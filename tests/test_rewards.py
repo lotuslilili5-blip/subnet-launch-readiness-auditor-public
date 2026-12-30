@@ -72,6 +72,12 @@ class RewardsTests(unittest.TestCase):
         self.assertEqual(rewards.whose(shared(Split(0.45, 0.0, 0.18, 0.12, 0.25))),
                          "of the rewards that neither validators nor owner get")  # fmt: skip
 
+    def test_endpoint_precision_does_not_move_alert_boundaries(self):
+        for value, shown in [(0, "0 %"), (0.0002, "0.02 %"), (0.001, "0.1 %"), (0.005, "0.5 %"),
+                             (0.995, "99.5 %"), (0.9998, "99.98 %"), (1, "100 %")]:
+            self.assertEqual(rewards.part(value), shown)
+        self.assertTrue(rewards.alike(shared(STANDARD), shared(STANDARD, noted=0.001)))
+
     def test_in_words(self):
         some = shared(Split(0.0, 0.21, 0.33, 0.28, 0.1), 0.0)
         self.assertEqual(

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import tempfile
 import tomllib
@@ -18,7 +19,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from auditor.dependencies import _declared, normalized
-from auditor.files import load_repo
+from auditor.files import Repo, load_repo
+from auditor.launchers import Start, find_starts, launch_kind
 from auditor.model import AuditError
 from auditor.secrets import has_key_material
 from auditor.testsuite import is_test_path
@@ -110,6 +112,63 @@ class Leaflet:
     verdict: str
 
 
+class _LaunchTree(Repo):
+    """Only committed launcher text and Python paths. Never fall back to the working tree."""
+
+    def text(self, rel: Path) -> str | None:
+        return self._cache.get(rel)
+
+
+_ROLE_GUARD = re.compile(
+    r'(?:if|elif)\s+\[\s+(?P<q>"?)\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*)(?P=q)\s+==?\s+'
+    r"""(?P<quote>["']?)(?P<role>miner|validator)(?P=quote)\s+\]\s*;\s*then"""
+)
+
+
+def _branch(lines: list[str], line: int) -> str | None:
+    """Only the first command under a literal role check, optionally after a simple status message."""
+    at = line - 2
+    if at >= len(lines):
+        return None
+    if at >= 0 and re.fullmatch(r'echo\s+"[\w .-]+"', lines[at].strip()):
+        at -= 1
+    guard = _ROLE_GUARD.fullmatch(lines[at].strip()) if at >= 0 else None
+    return guard["role"] if guard else None
+
+
+def _targets(root: Path, version: str, names: list[str]) -> dict[tuple[Path, str], Start]:
+    sources = {Path(name): text for name, text in versions.texts(root, version, names).items() if text}
+    if not sources:
+        return {}
+    paths = list(sources)
+    for entry in versions.git(root, "ls-tree", "-r", "-z", version).split(b"\0"):
+        if entry.startswith(b"100") and entry.endswith(b".py"):
+            paths.append(Path(os.fsdecode(entry.partition(b"\t")[2])))
+    grouped: dict[tuple[Path, str], list[Start]] = {}
+    scripts = {path: text.splitlines() for path, text in sources.items() if text and launch_kind(path) == "shell script"}
+    for start in find_starts(_LaunchTree(root, tuple(paths), sources)):
+        if start.path in scripts and not start.role and start.line > 0:
+            start = replace(start, role=_branch(scripts[start.path], start.line))
+        if start.path in sources and start.role in ("miner", "validator"):
+            grouped.setdefault((start.path, start.role), []).append(start)
+    return {key: group[0] for key, group in grouped.items()
+            if len(group) == 1 and group[0].target and not group[0].helper}
+
+
+def _launch_changes(root: Path, old: str, new: str, changed: list[str]) -> Iterator[Item]:
+    names = [name for name in changed if launch_kind(Path(name))]
+    if not names:
+        return
+    before, after = _targets(root, old, names), _targets(root, new, names)
+    for key in sorted(before.keys() & after.keys()):
+        previous, current = before[key], after[key]
+        if previous.name and current.name and previous.name != current.name:
+            continue
+        if previous.target != current.target:
+            yield Item(RUNNING, f"{current.role} launch target", str(previous.target), str(current.target),
+                       str(current.path), current.line, "launch")
+
+
 def read(
     root: str | Path, old: str, new: str = "HEAD", *, target: str = "", history: Path | None = None
 ) -> Leaflet:
@@ -130,6 +189,7 @@ def read(
     known = {normalized(one.what) for one in asked}
     items = [Item(RUNNING, "the database", None, None, name, 0, "database") for name in database]
     items += [*asked, *_locked(before, after, known, unread), *_images(before, after), *_compared(then, now)]
+    items += _launch_changes(root, old, new, telling)
     items += _other_lines(before, after, {one.path for one in items} | unread)
     told = {one.path for one in items if one.what not in (REST, "the whole file()")}
     items = [one for one in items if one.what not in (REST, "the whole file()") or one.path not in told]

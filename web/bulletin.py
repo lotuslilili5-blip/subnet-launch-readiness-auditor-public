@@ -74,7 +74,7 @@ def gather(ask, only: list[int], memory: Memory | None = None, workers: int = 4)
                 "cut": _cut(one),
                 "paid": one.paid and asdict(one.paid),  # what becomes of all its rewards; null: it pays none
                 "words": words(one.paid),
-                "shares": [None if share is None else round(share, 3) for share in one.shares],
+                "shares": [None if share is None else round(share, 4) for share in one.shares],
                 "code": read.get(where[one.netuid] or ""),
             }
             for one in shown
@@ -142,7 +142,7 @@ def _page(found: timeline.Timeline) -> dict:
     for one, step in zip(told["steps"], found.steps):
         one["from"], one["to"] = timeline.ends(step)
         one["around"], one["listed"] = timeline.around(step), timeline.listed(step)
-    told["shares"] = [None if share is None else round(share, 3) for share in found.shares]
+    told["shares"] = [None if share is None else round(share, 4) for share in found.shares]
     told["commits"] = [[one.moment, int(one.speaks), one.said[:100]] for one in found.commits]
     return told
 

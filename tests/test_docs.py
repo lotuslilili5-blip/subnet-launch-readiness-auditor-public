@@ -58,6 +58,7 @@ class DocsTests(unittest.TestCase):
         self.pitch = _text(PITCH)
 
     def test_readme_first_screen_names_the_three_moments(self):
+        self.assertNotIn("payouts the same", self.readme)
         head = "\n".join(self.readme.splitlines()[:45])
         for text in ("GO, LOOK FIRST or", "path/to/subnet --netuid N", "update path/to/subnet", "watch", "bittensor 11", "migrate apply path/to/subnet --adapter",
                      "migrate prove", "demo-reports/real-subnets.md", "https://youtu.be/4z9DBwQQQ78"):
@@ -109,11 +110,12 @@ class DocsTests(unittest.TestCase):
         scored = json.loads(_text(ROOT / "demo-reports" / "score-check.json"))
         self.assertEqual(scored["same"], scored["compared"])
         same, who = f"{scored['same']} of {scored['compared']} mechanisms", scored["who_decides"]
-        for name in ("README.md", "docs/validators.md"):
+        for name in ("README.md", "docs/validators.md", "PITCH.md"):
             text = _flat(_text(ROOT / name))
             self.assertIn(f"{same} on {scored['subnets']} subnets", text)
-            self.assertIn(f"to {scored['points']} % of the miners' pay", text)
-        self.assertIn(f"{100 * scored['largest_difference']:.2f} %", _flat(_text(DOCS[4])))
+            self.assertIn(f"passed the {scored['points']} % tolerance check", text)
+            self.assertIn(f"{100 * scored['largest_difference']:.3f} percentage points", text)
+            self.assertIn(f"block {scored['block']:,}", text)
         self.assertIn(f"on {who['owner'] + who['other']} of {scored['subnets']} subnets: on {who['owner']} it was the owner, on {who['other']} another account. On {who['single']} more", _flat(self.readme))
         owners = json.loads(_text(ROOT / "demo-reports" / "owner-check.json"))
         self.assertIn(f"on {owners['same']} of {owners['subnets']} subnets", _flat(_text(DOCS[4])))

@@ -372,17 +372,19 @@ class TimelineTests(Versions):
         self.assertEqual(now(0.5, recycling=(7,)), "Now 50 % of the miners' rewards are held back (recycled)")
         self.assertEqual(now(0.5, Split(0.0, 0.3, 0.0, 0.4, 0.3)), "Now 75 % of the rewards that neither validators nor "
                          "owner get are held back (burned and recycled)")  # fmt: skip
-        self.assertEqual(now(0.0), "Now nothing is held back")
+        self.assertIn("Now 0.1 %", now(0.001))
+        self.assertIn("Now 99.98 %", now(0.9998))
+        self.assertEqual(now(0.0), "Now the recorded share held back is 0 %")
         self.assertEqual(
-            now(0.0, Split(0.0, 0.0, 0.5, 0.5, 0.0)), "Now the miners get nothing: their part of all is 0 %"
+            now(0.0, Split(0.0, 0.0, 0.5, 0.5, 0.0)), "The recorded miner share of all rewards is now 0 %"
         )
         self.assertEqual(
             now(0.0, idle=(7,)),
-            "Now the miners get nothing: no miner has a part, and the validators get theirs",
+            "The recorded miner share is 0 %. Validators receive that allocation",
         )
         self.assertEqual(
             now(0.0, Split(0.45, 0.0, 0.0, 0.12, 0.43), idle=(7,)),
-            "Now the miners get nothing: no miner has a part, and the validators get theirs",
+            "The recorded miner share is 0 %. Validators receive that allocation",
         )
         self.assertEqual(now(0.0, silent=(7,)), "The subnet pays no rewards now")
 
@@ -555,7 +557,7 @@ class TimelineTests(Versions):
 
         self.assertRegex(
             state(self.node.subnets[7][2]),
-            r"^Now nothing is held back So it is since 2026-08-22, step 2\. In 90 days there were 2 steps ",
+            r"^Now the recorded share held back is 0 % So it is since 2026-08-22, step 2\. In 90 days there were 2 steps ",
         )
         self.assertRegex(state(lambda block: 0.35 if block > HEAD - 400 else 0.0),
                          r"^Now 35 % of the miners' rewards are held back \(burned\) That is new: on 2026-09-21 \d\d:\d\d UTC it was 0 %\.$")  # fmt: skip

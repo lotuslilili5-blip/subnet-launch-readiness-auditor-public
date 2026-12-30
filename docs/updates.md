@@ -65,6 +65,16 @@ subnet-auditor update https://github.com/owner/repo --days 7     # without a clo
 | `--all` | every line, however long the page gets |
 | `--json` | for programs |
 
+When a launch script changes, the report can show a different miner or validator target if it resolves
+one program for that role in each revision. Other script behavior still needs review. This comparison
+cannot establish what operators actually deployed.
+
+The receipt compares the share held back independently of the default mechanism's UID distribution.
+In JSON, `incentive_samples` distinguishes missing, all-zero and positive vectors from the commit onward.
+If a daily reading is absent, `partial_withheld` lists pairs of day offset and share. Day 0 is the commit
+and `null` means unavailable. For complete histories the original numeric arrays are unchanged.
+At the limits, 0 % and 100 % refer to recorded precision. Older rounded samples cannot recover smaller differences.
+
 The first line is the verdict:
 
 | Verdict | Meaning | Exit code |

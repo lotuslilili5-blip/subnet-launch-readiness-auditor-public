@@ -49,6 +49,18 @@ code, .code, pre { font-family: Recursive, ui-monospace, monospace; font-variati
 .top .name { display: flex; align-items: center; gap: 0.75rem; font-weight: 700; }
 .top nav { display: flex; gap: 1.5rem; }
 
+h1:has(+ .intro) { padding-bottom: 0.75rem; }
+.intro { max-width: none; font-size: clamp(1rem, 1.7vw, 1.25rem); color: var(--quiet); }
+.examples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-block: 1.5rem 2rem; }
+.examples div { border-top: 2px solid var(--ink); padding-top: 0.7rem; }
+.examples span { display: block; font-size: 0.82rem; color: var(--quiet); font-weight: 600; }
+.examples a { display: inline-block; padding-block: 0.45rem; font-weight: 700; }
+@media (max-width: 54rem) {
+  .examples { grid-template-columns: 1fr; gap: 0; margin-block: 1rem 1.5rem; }
+  .examples div { border-top: 1px solid var(--rule); padding-top: 0.4rem; }
+  .examples a { padding-block: 0.55rem; }
+}
+
 /* the form */
 button, .button {
   display: inline-block;

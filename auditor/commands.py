@@ -14,9 +14,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from auditor.files import Repo
+from auditor.files import Repo, entry_excluded
 from auditor.imports import FUNCTIONS, Definition, call_name, locate
-from auditor.launchers import NOT_THE_ROLE, STAND_INS, role_in, words_of
+from auditor.launchers import NOT_THE_ROLE, STAND_INS, role_in, stand_in, words_of
 
 _MAX_DEPTH = 5
 
@@ -132,7 +132,101 @@ def _entries(repo: Repo, program: Definition) -> list[_Entry]:
                 if not own:
                     own, line, path = *_own_label(target), target.path
                 found.append(_Entry(own, path, line, target))
+    found.extend(_registered(repo, program, tree))
     return found
+
+
+def _registered(repo: Repo, program: Definition, tree: ast.Module) -> Iterator[_Entry]:
+    """Follow only an invoked, literal import loop and its direct register(app) calls."""
+    if not isinstance(program.node, (ast.Assign, ast.AnnAssign)):
+        return
+    factory = program.node.value
+    if not isinstance(factory, ast.Call) or not _is_method(factory.func, "typer", {"Typer"}):
+        return
+    if not any(isinstance(n, ast.Import) and any(a.name == "typer" and not a.asname for a in n.names)
+               for n in tree.body if n.lineno < program.node.lineno):
+        return
+    helpers = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for statement in tree.body:
+        match statement:
+            case ast.Expr(value=ast.Call(func=ast.Name(id=name), args=[], keywords=[])):
+                helper = helpers.get(name)
+            case _:
+                continue
+        if not helper or max(helper.lineno, program.node.lineno) >= statement.lineno:
+            continue
+        if helper.decorator_list or helper.args.args or helper.args.kwonlyargs or helper.args.posonlyargs:
+            continue
+        match _body(helper):
+            case [ast.Import(names=[ast.alias(name="importlib", asname=None)]), ast.For() as loop]:
+                pass
+            case _:
+                continue
+        if not isinstance(loop.iter, (ast.Tuple, ast.List)) or not _calls_register(loop, program.name):
+            continue
+        modules = loop.iter.elts
+        if not 0 < len(modules) <= 64 or not all(
+            isinstance(m, ast.Constant) and isinstance(m.value, str)
+            and all(part.isidentifier() for part in m.value.split(".")) for m in modules
+        ):
+            continue
+        for module in modules:
+            path = repo.find_module(module.value, program.path)
+            if path is not None and not entry_excluded(path) and not stand_in(path):
+                yield from _registrations(repo, path)
+
+
+def _body(function: ast.FunctionDef) -> list[ast.stmt]:
+    return function.body[1:] if ast.get_docstring(function) is not None else function.body
+
+
+def _registrations(repo: Repo, path: Path) -> Iterator[_Entry]:
+    register = locate(repo, path, ast.Name("register"))
+    if not register or register.path != path or not isinstance(register.node, ast.FunctionDef):
+        return
+    args = register.node.args
+    if register.node.decorator_list or len(args.args) != 1 or args.kwonlyargs or args.posonlyargs:
+        return
+    for line in _body(register.node):
+        match line:
+            case ast.Expr(value=ast.Call(func=ast.Call() as command, args=[ast.Name() as fn], keywords=[])):
+                if not _is_method(command.func, args.args[0].arg, {"command"}):
+                    return
+                label = _label(command)
+                target = locate(repo, path, fn)
+                if label and target and target.path == path and isinstance(target.node, FUNCTIONS):
+                    yield _Entry(label, path, line.lineno, target)
+            case _:
+                return
+
+
+def _calls_register(loop: ast.For, app: str) -> bool:
+    """Require module = import_module(name), getattr on that module, and the matching guard."""
+    if len(loop.body) != 3 or loop.orelse or not isinstance(loop.target, ast.Name):
+        return False
+    load, bind, guard = loop.body
+    match load:
+        case ast.Assign(targets=[ast.Name(id=module)], value=ast.Call(func=method, args=[ast.Name(id=var)], keywords=[])):
+            if var != loop.target.id or not _is_method(method, "importlib", {"import_module"}):
+                return False
+        case _:
+            return False
+    match bind:
+        case ast.Assign(targets=[ast.Name(id=fn)], value=get) | ast.AnnAssign(target=ast.Name(id=fn), value=get):
+            pass
+        case _:
+            return False
+    match get:
+        case ast.Call(func=ast.Name(id="getattr"), args=[ast.Name(id=source), ast.Constant(value="register"), ast.Constant(value=None)], keywords=[]):
+            if source != module:
+                return False
+        case _:
+            return False
+    match guard:
+        case ast.If(test=ast.Call(func=ast.Name(id="callable"), args=[ast.Name(id=checked)], keywords=[]),
+                    body=[ast.Expr(value=ast.Call(func=ast.Name(id=called), args=[ast.Name(id=arg)], keywords=[]))]):
+            return checked == called == fn and arg == app
+    return False
 
 
 def _own_label(target: Definition) -> tuple[str, int]:

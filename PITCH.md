@@ -1,25 +1,25 @@
 # Subnet Launch Readiness Auditor: pitch
 
-Code can look fine while the chain counts nobody's weights, or pays no miner. This tool holds a Bittensor subnet's
-code against the live chain at the three moments when that hurts: a launch, an update, and the move to bittensor 11.
+A validator can report success while the chain ignores its weights. This auditor checks Bittensor code against chain data before a launch, update or SDK migration.
+
+## One-minute demo
+
+Open the [SN50 case report](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/1251751ea6a8557e4c6299ddd84f0b20aaf9e4d1/docs/updates.md) and compare what the authors announced with the reward change.
+Then open [SN13](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?repo=https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e&netuid=13) for a launch check and [the same code](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?repo=https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e) for the bittensor 11 patch.
 
 ## Problem and why now
 
-Miners and validators run code that somebody else changes, often many times a week, and many install it by a timer.
-What a change does to them is spread over three places that nobody puts together: the authors' words, the code, and
-the chain. In 90 days we counted 104 steps up in the part of the miners' rewards that no miner gets. Of the 49
-subnets with such a step whose public history could be read, 19 had one without a commit in the week before
+Automatic updates can change payouts before operators read the code.
+
+In 90 days we counted 104 steps up by a fifth or more in the part of the miners' rewards that no miner gets. Of the 49
+subnets with such a step whose public history could be read, 19 had one without a commit on the main branch in the week before
 ([study](demo-reports/held-back.md), in totals).
 
-A launch fails as quietly: a validator that sends too low a version key loses its weights, and the chain still answers
-"success". And bittensor 11 is a breaking release: of 107 public subnet repositories that use bittensor, it breaks
-something in 78 ([census](demo-reports/census.md)).
+Our [census](demo-reports/census.md) found that bittensor 11 breaks 78 of 107 public subnet repositories using the SDK.
 
 ## What it does
 
-**1. At every update: three witnesses.** `subnet-auditor update` puts what the authors say, what the code does and what
-the chain showed on one page, and says where they do not agree: "the authors do not name it". In front of an
-automatic updater, one line lets harmless changes through and holds the others for a look.
+**1. Before an update.** `subnet-auditor update` compares release notes, code and on-chain observations. It flags changes the authors omitted and can pause an automatic updater for review.
 
 **2. Every day, for everybody.** Two public pages with feeds, for more than 140 subnets: [which part of the miners' rewards
 is held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), since when, and what the code changed; and [who decides what the miners are paid](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html). On 98 of 145
@@ -32,7 +32,9 @@ Behind it stand 20 static checks, tried on 30 public repositories.
 adds a file that carries bittensor 10's API. The code stays, and old and new neurons work together, so there is no
 flag day. `migrate prove` asks the chain the same questions through both versions, on the team's own subnet.
 
-All of it reads and never runs the repository, and needs no key, no wallet and no package but Python. It is also an
+Install with `pip install subnet-auditor`. Static checks read the code without running it. Public chain reads need no key or wallet.
+`migrate prove` installs SDKs. `migrate rehearse` installs dependencies and runs project tests, so use it only with trusted code.
+The tool is also an
 MCP server for AI coding tools, a GitHub Action and a [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/).
 
 ## Proof
@@ -40,8 +42,8 @@ MCP server for AI coding tools, a GitHub Action and a [web page](https://lotusli
 - **Blind exams for the leaflet.** AI readers wrote down what matters in 75 real updates before they saw the tool's
   page. It missed 1 of the 32 most important changes, and named only the place of 8. Its sentences: 12 of 36
   leaflets [held a wrong statement](demo-reports/update-exam.md), so the page now claims less.
-- **Checked against the chain's own books, daily.** Who is paid, worked out from the validators' scores: the same for 152 of
-  152 mechanisms.
+- **Checked against the chain's own books, daily.** At [block 9,821,641](demo-reports/score-check.json),
+  152 of 152 mechanisms on 145 subnets passed the 1 % tolerance check. The largest allocation gap was 0.322 percentage points.
 - **The board is right.** On the official local chain it foretold in 16 of 16 cases whose weights are counted.
 - **Same answers after the move.** 3,915 comparisons between bittensor 10.5.0 and the adapter on 11.3: reads, weights,
   payments, signed messages. None differs but for [11 known cases](demo-reports/chain-proof.md).

@@ -411,11 +411,16 @@ def read_subnet(ask: Ask, netuid: int, network: str = "finney") -> Subnet:
     )
 
 
-def _values(ask: Ask, keys: list[str], at: str) -> dict[str, bytes | None]:
+def _returned_values(ask: Ask, keys: list[str], at: str) -> dict[str, bytes | None]:
+    """Keep an omitted row distinct from a row whose storage value is unset."""
     if not keys:
         return {}
     answer = ask("state_queryStorageAt", [keys, at])
-    found = {key: None if value is None else bytes.fromhex(value[2:]) for key, value in answer[0]["changes"]}
+    return {key: None if value is None else bytes.fromhex(value[2:]) for key, value in answer[0]["changes"]}
+
+
+def _values(ask: Ask, keys: list[str], at: str) -> dict[str, bytes | None]:
+    found = _returned_values(ask, keys, at)
     return {key: found[key] for key in keys}  # an item without an answer is an error, not an unset one
 
 

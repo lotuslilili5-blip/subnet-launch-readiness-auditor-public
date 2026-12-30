@@ -601,7 +601,7 @@ def _facts(subnet: Subnet) -> list[tuple[str, str]]:
         *([("Split of all rewards", words(shared(subnet.split)))] if subnet.split else []),
         (
             "Of the miners' part, held back at the last payout",
-            f"{part(subnet.withheld)}{', ' + ('recycled' if subnet.recycles else 'burned') if subnet.withheld >= 0.005 else ''}",
+            f"{part(subnet.withheld)}{', ' + ('recycled' if subnet.recycles else 'burned') if subnet.withheld > 0 else ''}",
         ),
         ("Neurons", f"{subnet.neurons:,} of {subnet.places:,}"),
         ("Registration", f"{'open' if subnet.registration else 'closed'}, {_tao(subnet.price)}"),

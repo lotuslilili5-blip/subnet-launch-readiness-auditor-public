@@ -79,6 +79,19 @@ beforeEach(async () => {
 
 const text = (place) => page.locator(place).innerText().then((found) => found.replace(/\s+/g, " "));
 
+test("small and nearly complete shares stay distinct from zero and all", async () => {
+  data = JSON.stringify({ ...BULLETIN, subnets: [subnet(28, 0.001, 0.6, -1, null), subnet(46, 0.9998, 0, 1, null)] });
+  await page.goto(home);
+  await page.waitForSelector(".subnet");
+  assert.match(await text("#subnet-28 .told"), /^0.1 % held back/);
+  assert.match(await text("#subnet-46 .told"), /^99.98 % held back/);
+  const shown = await page.evaluate(async () => {
+    const { percent } = await import("./dom.js");
+    return [null, 0, 0.0002, 0.005, 0.995, 1].map(value => percent(value).replace(/\s/g, " "));
+  });
+  assert.deepEqual(shown, ["unknown", "0 %", "0.02 %", "0.5 %", "99.5 %", "100 %"]);
+});
+
 test("the largest changes stand first, and each subnet stands once", async () => {
   await page.goto(home);
   await page.waitForSelector(".subnet");
@@ -86,7 +99,7 @@ test("the largest changes stand first, and each subnet stands once", async () =>
   assert.deepEqual(await page.locator("#board h2").allInnerTexts(), ["More held back than before", "Less held back than before", "Code that may touch rewards or powers changed", "The others"]);
   assert.deepEqual(await page.locator(".subnet .number").allInnerTexts(), ["3", "2", "1", "4"]);
   assert.match(await text("#subnet-3 .told"), /^100 % held back since .* UTC, block 9,003\. Before: 0 %\. Of all its rewards now: miners 0 %, and so on\. No commit in its repository in 9 days\.$/);
-  assert.match(await text("#subnet-1 .told"), /^Nothing held back since .* The chain names no repository/);
+  assert.match(await text("#subnet-1 .told"), /^0 % held back since .* The chain names no repository/);
   assert.match(await text(".rest"), /^5 Subnet 5 100 % 6 without a name 0 %$/);
   assert.match(await text("#left-out"), /3 subnets/);
 });
@@ -95,16 +108,16 @@ test("now is the last block, and not most of a day", async () => {
   data = JSON.stringify({ ...BULLETIN, subnets: [subnet(1, 0.35, 0.55, -1, null, "Again", 0), subnet(2, 0.5, 0.2, 0, changed, "Up", 0.2)] });
   await page.goto(home);
   await page.waitForSelector(".subnet");
-  assert.match(await text("#subnet-1 .told"), /^35 % held back at the last block read\. Nothing held back for most of the last day, and mostly so since .* UTC, block 9,001\. Before: 55 %\. Of all its rewards now: miners 27 %, and so on\./);
+  assert.match(await text("#subnet-1 .told"), /^35 % held back at the last block read\. 0 % held back for most of the last day, and mostly so since .* UTC, block 9,001\. Before: 55 %\. Of all its rewards now: miners 27 %, and so on\./);
   assert.match(await text("#subnet-2 .told"), /^50 % held back at the last block read\. 20 % held back for most of the last day\. So it was in the weeks before: 20 %\. Of all its rewards now: /);
 });
 
-test("a zero does not hide that the miners get nothing", async () => {
+test("a zero does not hide that the recorded miner share is 0 %", async () => {
   const nothing = { paid: { miners: 0, validators: 0.82, owner: 0.18, burned: 0, recycled: 0, others: 0 }, words: "miners 0 %, validators 82 %, owner 18 %" };
   data = JSON.stringify({ ...BULLETIN, subnets: [{ ...subnet(7, 0, 0, 0, null), ...nothing }, { ...subnet(8, 0, 0, 0, null), paid: null, words: "none are paid now" }] });
   await page.goto(home);
   await page.waitForSelector(".rest");
-  assert.match(await text(".rest"), /^7 Subnet 7 0 %, and the miners get nothing 8 Subnet 8 0 %, pays no rewards$/);
+  assert.match(await text(".rest"), /^7 Subnet 7 0 %, and the recorded miner share is 0 % 8 Subnet 8 0 %, pays no rewards$/);
   await page.goto(`${home}?subnets=7,8`);
   await page.waitForSelector(".subnet");
   assert.match(await text("#subnet-7 .told"), /Of all its rewards now: miners 0 %, validators 82 %, owner 18 %\./);
@@ -119,7 +132,7 @@ test("an owner who takes from the miners and burns nothing is no small thing", a
   await page.waitForSelector(".subnet");
   assert.deepEqual(await page.locator("#board h2").allInnerTexts(), ["More held back than before", "Another split of all rewards", "The others"]);
   assert.match(await text("#summary"), /^1 subnet holds back more than before, 0 less\. On 1 more, the owner changed the split of all rewards in the last week\./);
-  assert.match(await text("#subnet-31 .told"), /^Nothing held back\. .* Of all its rewards now: .*\. In the last week its owner changed .* miners from 41 % to 20 %/);
+  assert.match(await text("#subnet-31 .told"), /^0 % held back\. .* Of all its rewards now: .*\. In the last week its owner changed .* miners from 41 % to 20 %/);
   assert.match(await text("#subnet-9 .told"), /In the last week its owner changed/);
   await page.goto(`${home}?subnets=31`);
   await page.waitForSelector(".subnet");
@@ -139,7 +152,7 @@ test("a week that went to and fro is not called the same as before", async () =>
   await page.goto(home);
   await page.waitForSelector(".subnet");
   assert.match(await text("#board > section:first-child > p"), /^What is held back is within the range of the weeks before\.$/);
-  assert.match(await text("#subnet-8 .told"), /^Nothing held back\. So it was in the weeks before; in the last week it was between 0 % and 100 %\./);
+  assert.match(await text("#subnet-8 .told"), /^0 % held back\. So it was in the weeks before; in the last week it was between 0 % and 100 %\./);
 });
 
 test("what others wrote stays text", async () => {

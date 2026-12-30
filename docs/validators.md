@@ -21,7 +21,7 @@ Subnet 105 on 28 December 2026, shortened:
 One account decides alone: the subnet's owner, with 90 % of the scoring power. Without it, the other 5 accounts
 would pay 12 % of the miners' pay to other neurons.
 
-The last payout, at block 9,821,522, worked out again from the validators' scores: the same as the chain wrote down.
+The last payout, at block 9,821,522, worked out again from the validators' scores: within 1 % of the recorded distribution.
 
 Account                      Scoring power   Of it lent by others    To its own neurons   Counted by the chain
 5G3ic2…aCCX (the owner)      90 %            86 %, by 45 validators  20 %, held back      100 %
@@ -99,9 +99,8 @@ says so, and whether the owner's validator would decide once it scores.
 ## Is it right?
 
 The chain writes down what each miner got. [`tools/check_scores.py`](../tools/check_scores.py) works out the last payout of
-every subnet from the validators' scores and compares. [On 28 December 2026](../demo-reports/score-check.json) it was the
-same for 152 of 152 mechanisms on 145 subnets, to 1 % of the miners' pay; the largest difference was 0.32 %, which comes from how
-the chain rounds the power. The check runs [every day](../.github/workflows/early-warning.yml), so that a change of the
+every subnet from the validators' scores and compares. [On 28 December 2026](../demo-reports/score-check.json) 152 of 152 mechanisms on 145 subnets passed the 1 % tolerance check.
+The largest allocation gap was 0.322 percentage points at block 9,821,641. The comparison uses total variation distance between the two payout distributions. The check runs [every day](../.github/workflows/early-warning.yml), so that a change of the
 chain's rule would be seen. And each report says for its own payout whether it agrees.
 
 Who could take a subnet over is checked in another way: the node has its own program for that, and

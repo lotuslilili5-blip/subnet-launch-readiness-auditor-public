@@ -113,7 +113,10 @@ def to_markdown(found: Leaflet, everything: bool = False) -> str:
     if found.unread:
         more = f" and {len(found.unread) - 10} more" if len(found.unread) > 10 else ""
         shown = ", ".join(f"`{name}`" for name in found.unread[:10])
-        lines += ["### Not read", "", f"These changed too, and only a person can say how: {shown}{more}.", ""]
+        if any(one.kind == "launch" and one.path in found.unread for one in found.items):
+            lines += ["### Not read in full", "", f"Review {shown}{more}. Only the launch targets shown above were compared.", ""]
+        else:
+            lines += ["### Not read", "", f"These changed too, and only a person can say how: {shown}{more}.", ""]
     lines += [_account(found, "\n".join(lines)), "", "Read from the repository; nothing was run."]
     return "\n".join(lines) + "\n"
 
@@ -281,7 +284,14 @@ def _other(items: list[Item], everything: bool) -> Iterator[str]:
 
 def _on(one: Item) -> bool:
     """A new switch that acts although nobody has set it."""
-    return one.topic == MONEY and one.kind == "new" and one.after in _ON
+    if one.topic != MONEY or one.kind != "new" or one.after not in _ON:
+        return False
+    if one.after in ("True", "true"):
+        return True
+    # A quoted environment default or the integer 1 may also be a UID, rank or threshold.
+    tokens = set(re.split(r"[^a-z0-9]+", one.what.lower()))
+    return bool(tokens & {"enable", "enabled", "disable", "disabled", "allow", "use", "toggle"}
+                or one.what.lower().endswith("burn_all")) and not tokens & {"uid", "id", "count", "threshold"}
 
 
 def _sentence(one: Item) -> str:

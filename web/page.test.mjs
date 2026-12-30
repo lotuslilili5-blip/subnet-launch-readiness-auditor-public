@@ -126,6 +126,29 @@ async function downloaded(page) {
   return readFileSync(await download.path(), "utf8");
 }
 
+test("the examples work with the keyboard and fit a phone", async () => {
+  const { page } = await visit();
+  const links = page.locator(".examples a");
+  const urls = (await links.evaluateAll(nodes => nodes.map(node => node.href))).map(href => new URL(href));
+  assert.match(urls[0].pathname, /\/blob\/[a-f0-9]{40}\/docs\/updates\.md$/);
+  assert.equal(urls[1].search, "?subnets=50");
+  assert.ok(urls[1].pathname.endsWith("/bulletin.html"));
+  assert.equal(urls[2].searchParams.get("netuid"), "13");
+  assert.match(urls[2].searchParams.get("repo"), /data-universe\/tree\/[a-f0-9]{40}$/);
+  assert.equal(urls[3].searchParams.get("repo"), urls[2].searchParams.get("repo"));
+  assert.equal(urls[3].searchParams.has("netuid"), false);
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await links.first().focus();
+    for (let i = 0; i < 4; i++) {
+      assert.ok(await links.nth(i).evaluate(node => node === document.activeElement));
+      const box = await links.nth(i).boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width);
+      await page.keyboard.press("Tab");
+    }
+  }
+});
+
 test("the first visit shows the official template, and asks nobody but the page", async () => {
   const { page, asked, errors } = await visit();
   await heading(page, EXAMPLE);

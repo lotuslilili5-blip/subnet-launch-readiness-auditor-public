@@ -17,10 +17,8 @@ function pay(one) {
 const cut = (one) => (one.cut ? make("p", {}, one.cut) : null);
 const WEEK = 15; // samples
 
-const FREE = 0.005; // less than that is shown as 0 %
-
 function held(one) {
-  const held = (share) => (share < FREE ? "Nothing held back" : `${percent(share)} held back`);
+  const held = (share) => `${percent(share)} held back`;
   const blink = Math.abs(one.now - one.day) >= 0.1; // the last block says something else than most of the last day
   if (one.turned) {
     const since = ` since ${on(minute, one.turned.moment)} UTC, block ${one.turned.block.toLocaleString("en")}. Before: ${range(one)}.`;
@@ -224,7 +222,7 @@ function splits(found) {
 /** What the figure alone would hide. */
 function besides(one) {
   if (!one.paid) return ", pays no rewards";
-  return one.now < FREE && one.paid.miners < FREE ? ", and the miners get nothing" : "";
+  return one.now === 0 && one.paid.miners === 0 ? ", and the recorded miner share is 0 %" : "";
 }
 
 function code(one, all, open) {
