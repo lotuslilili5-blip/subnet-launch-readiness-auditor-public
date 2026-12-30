@@ -21,6 +21,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
+from urllib.parse import urlsplit
 
 from auditor import files
 from auditor.__main__ import main
@@ -297,6 +298,9 @@ class BuildTests(unittest.TestCase):
         made |= {place for package in build.PACKAGES for place in package.files.values()} | {"example.json", "example.patch"}
         made |= {"bulletin.json", "bulletin.xml", "validators.json", "validators.xml"}  # web/bulletin.py and web/validators.py make them
         asked = set(re.findall(r'(?:src|href)="(?!https?:|[#?]|\./")([^"]+)"', text))
+        self.assertIn("bulletin.html?subnets=50", asked)
+        # A filtered link still requests the same static asset.
+        asked = {urlsplit(link).path for link in asked}
         for path in out.glob("*.js"):
             code = path.read_text(encoding="utf-8")
             asked |= {name.removeprefix("./") for name in re.findall(r'(?:from |Worker\(|fetch\()"([^"]+)"', code)}

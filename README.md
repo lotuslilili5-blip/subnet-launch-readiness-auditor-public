@@ -169,8 +169,13 @@ installed:
 uvx subnet-auditor migrate scan https://github.com/RaoFoundation/bittensor-subnet-template
 ```
 
-For your own subnet install the command, with `pip install subnet-auditor` or `uv tool install subnet-auditor`. The newest
-state between two releases is at `git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public`.
+Install with `pip install subnet-auditor`. For an isolated command-line tool, use `uv tool install subnet-auditor` or run
+
+```bash
+pipx install subnet-auditor
+```
+
+The newest state between releases is at `git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public`.
 
 ```bash
 subnet-auditor migrate scan path/to/subnet               # what bittensor 11 breaks, line by line
