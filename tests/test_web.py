@@ -6,6 +6,7 @@ import base64
 import contextlib
 import dataclasses
 import datetime
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -286,6 +287,26 @@ class BuildTests(unittest.TestCase):
         missing = dataclasses.replace(package, files={"b.wasm": "b.wasm"})
         with self.assertRaisesRegex(SystemExit, "b.wasm"):
             build.unpack(data, missing, out)
+
+    def test_sn50_evidence_matches_the_archived_step_and_samples(self) -> None:
+        case = json.loads((ROOT / "web/sn50.json").read_text(encoding="utf-8"))
+        archive = json.loads(gzip.decompress((ROOT / "web/past.json.gz").read_bytes()))
+        step = case["step"]
+        moment = datetime.datetime.fromisoformat(case["committed_utc"]).timestamp()
+        block, when, before, after, _ = archive["turns"][step["archive_key"]]
+        self.assertEqual((block, when, before, after), (
+            step["block"], datetime.datetime.fromisoformat(step["utc"]).timestamp(),
+            step["previous_block_share"], step["share"],
+        ))
+        self.assertEqual(round((when - moment) / 60), 34)
+        readings = []
+        for sample in case["samples"]:
+            t, shares, splits = archive["blocks"][sample["block_hash"]]
+            self.assertNotIn("50", splits or {})
+            self.assertEqual((t, shares["50"]), (datetime.datetime.fromisoformat(sample["utc"]).timestamp(), sample["share"]))
+            readings.append((t, shares["50"]))
+        self.assertEqual([v for t, v in readings if moment - 14 * 86400 < t < moment], [0] * 28)
+        self.assertEqual([v for t, v in readings if t > moment], [0.2176, 0.22, 0.22])
 
     def test_the_page_is_whole(self) -> None:
         out = self.folder()

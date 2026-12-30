@@ -120,9 +120,11 @@ async function visit(address = "", options = {}) {
 const heading = (page, name) => page.getByRole("heading", { name, exact: true }).waitFor({ timeout: 60_000 });
 const EXAMPLE = "An example: the official subnet template";
 
-async function downloaded(page) {
+async function downloaded(page, source) {
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByText("Download the patch").click()]);
-  assert.equal(download.suggestedFilename(), "bittensor-11.patch");
+  const name = "bittensor-11-" + source + ".patch";
+  assert.equal(download.suggestedFilename(), name);
+  assert.ok((await page.locator(".take pre").first().innerText()).includes("git apply ~/Downloads/" + name + "\n"));
   return readFileSync(await download.path(), "utf8");
 }
 
@@ -149,20 +151,62 @@ test("the examples work with the keyboard and fit a phone", async () => {
   }
 });
 
+test("the SN50 case links the commit to its line, including on a phone", async () => {
+  const { page, asked, errors } = await visit("#sn50", { viewport: { width: 360, height: 740 } });
+  const panel = page.locator("#sn50");
+  const code = panel.locator("pre");
+  await code.waitFor();
+  const revision = "c337e20495e659b5c278823a69a7daf183261c04";
+  assert.ok((await code.innerText()).includes("--to " + revision));
+  assert.ok((await panel.locator("a").first().getAttribute("href")).endsWith("/commit/" + revision));
+  assert.ok((await panel.locator("a").nth(1).getAttribute("href")).endsWith(revision + "/synth/validator/forward.py#L87"));
+  const [download] = await Promise.all([page.waitForEvent("download"), panel.locator("a[download]").click()]);
+  const record = JSON.parse(readFileSync(await download.path(), "utf8"));
+  assert.equal(record.to, revision);
+  assert.equal(record.step.block, 9320097);
+  assert.equal(record.step.share, 0.2176);
+  assert.match(await panel.innerText(), /9,320,097/);
+  assert.match(await panel.innerText(), /21\.76%/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await panel.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await code.isVisible(), false);
+  assert.deepEqual([asked, errors], [[], []]);
+});
+
+test("a late sample cannot replace a failed check", async () => {
+  const { page } = await visit("?repo=a/nothing");
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/example.json", async route => {
+    await held;
+    await route.continue();
+  });
+  const ready = page.waitForEvent("requestfinished", request => request.url().endsWith("/example.json"));
+  await page.goto(home);
+  await page.locator("#repository").fill("invalid name");
+  await page.keyboard.press("Enter");
+  await page.locator("#problem").waitFor();
+  release();
+  await ready;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  assert.equal(await page.locator("#result").innerText(), "");
+});
+
 test("the first visit shows the official template, and asks nobody but the page", async () => {
   const { page, asked, errors } = await visit();
   await heading(page, EXAMPLE);
   const { result } = JSON.parse(readFileSync(join(SITE, "example.json"), "utf8"));
   assert.equal(await page.locator(".strips a").count(), result.files.length);
   assert.match(await page.locator(".verdict").innerText(), new RegExp(`^${result.summary.findings_before} places in ${result.files.length} files break`));
-  assert.equal(await downloaded(page), readFileSync(join(SITE, "example.patch"), "utf8"));
+  assert.equal(await downloaded(page, "example"), readFileSync(join(SITE, "example.patch"), "utf8"));
   assert.deepEqual([asked, errors], [[], []]);
 });
 
 test("a repository on GitHub gets the patch that the command-line tool writes", async () => {
   const { page, asked, errors } = await visit("?repo=a/subnet");
   await heading(page, "a/subnet");
-  assert.equal(await downloaded(page), patch);
+  assert.equal(await downloaded(page, "a-subnet-" + sha.slice(0, 8)), patch);
   writeFileSync(join(temporary, "page.patch"), patch);
   git("apply", "--check", join(temporary, "page.patch"));
   assert.deepEqual([...new Set(asked.map((url) => new URL(url).host))].sort(), ["api.github.com", "raw.githubusercontent.com"]);
@@ -173,6 +217,13 @@ test("a repository on GitHub gets the patch that the command-line tool writes", 
   for (const file of await page.locator(".every details").all()) await file.locator("summary").click();
   assert.ok((await page.locator(".every").innerText()).includes(HOSTILE));
   assert.equal(await page.locator("#result img").count(), 0);
+
+  const blob = await page.locator("#result a[download]").getAttribute("href");
+  await page.locator("#repository").fill("not a repository");
+  await page.keyboard.press("Enter");
+  await page.locator("#problem").waitFor();
+  assert.equal(await page.locator("#result").innerText(), "");
+  assert.equal(await page.evaluate(url => fetch(url).then(() => true, () => false), blob), false);
   assert.notEqual(await page.title(), "1");
   assert.deepEqual(errors, []);
 });
@@ -189,10 +240,10 @@ test("a folder and a zip from this computer give the same patch, and leave no tr
   await page.locator("#zip").setInputFiles(zip);
   await heading(page, "subnet");
   const same = (text) => assert.equal(text.replaceAll("subnet-main", "subnet"), patch);
-  same(await downloaded(page));
+  same(await downloaded(page, "subnet"));
   await page.locator("#folder").setInputFiles(repository);
   await page.waitForFunction(() => document.getElementById("status").hidden, null, { timeout: 60_000 });
-  same(await downloaded(page));
+  same(await downloaded(page, "subnet"));
   assert.equal(await page.locator("#result a.code").count(), 0, "there is no address to link to");
   const steps = await page.evaluate(() => steps);
   assert.ok(steps.includes("Reading the files") && steps.includes("Running the launch check"), steps);
@@ -243,6 +294,7 @@ test("a check can be stopped, and the next one works", async () => {
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Stop" }).click();
   assert.equal(await page.locator("#status").isVisible(), false);
+  assert.equal(await page.locator("#result a[download]").count(), 0);
   assert.ok(page.url().endsWith("?repo=https://github.com/a/subnet/tree/main"));
   await page.keyboard.press("Enter"); // the address has the focus again
   await heading(page, "a/subnet");

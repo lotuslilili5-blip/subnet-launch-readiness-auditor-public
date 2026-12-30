@@ -61,6 +61,34 @@ h1:has(+ .intro) { padding-bottom: 0.75rem; }
   .examples a { padding-block: 0.55rem; }
 }
 
+/* The historical case stays readable without JavaScript or a live chain. */
+.case { margin-block: -0.75rem 1.75rem; }
+.case details { border: 0; background: var(--wash); }
+.case summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 1.5rem;
+  padding: 0.8rem 1rem; background: var(--ink); color: var(--paper);
+}
+.case summary::-webkit-details-marker { display: none; }
+.case summary strong { font-size: 1.125rem; }
+.case summary span, .case li span { font-size: 0.875rem; font-weight: 550; }
+.case .inspect { margin-left: auto; }
+.case .inspect::after { content: " +"; }
+.case [open] .inspect::after { content: " −"; }
+.case ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; list-style: none; margin: 0; padding: 1.25rem 1rem; }
+.case li span { display: block; color: var(--quiet); margin-bottom: 0.4rem; }
+.case li a { font-weight: 700; text-decoration-color: var(--blue); }
+.case li p { margin: 0.55rem 0 0; }
+.case details > p { max-width: none; padding-inline: 1rem; color: var(--quiet); }
+.case .replay { border-top: 1px solid var(--rule); padding: 0.9rem 1rem; }
+.case .replay > pre, .case .commands { margin: 0.5rem 0 0; padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.case .commands pre { min-width: 0; }
+@media (max-width: 54rem) {
+  .case ol { grid-template-columns: 1fr; }
+  .case summary { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; }
+  .case summary strong, .case summary span:nth-child(3) { grid-column: 1 / -1; }
+  .case .inspect { grid-area: 1 / 2; }
+}
+
 /* the form */
 button, .button {
   display: inline-block;

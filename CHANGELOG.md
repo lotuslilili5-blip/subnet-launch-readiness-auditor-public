@@ -2,6 +2,14 @@
 
 ## 1.2.0
 
+**Update evidence.** The code verdict remains visible when a requested chain receipt fails. Automation
+still stops. The daily reward comparison separates the commit from its historical baseline and shows
+up to three later readings, including gaps and changes in percentage points.
+
+**Browser checks.** Starting another check clears the previous patch. The download and its command
+identify the project and, for GitHub, its revision. The SN50 example includes an offline extract of
+31 readings and the block where the miner share changed.
+
 **Update reports.** Reward receipts retain partial readings and distinguish absent incentive vectors from
 all-zero vectors. The report identifies unambiguous launcher target changes, preserves runtime checkpoint versions
 and treats numeric reward identifiers as values. Small shares stay visible near 0 % and 100 %.

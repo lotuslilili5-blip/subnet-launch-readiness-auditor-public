@@ -40,6 +40,40 @@
     <div><span>03 / Migration</span><a href="?repo={{data-universe}}">See the bittensor 11 patch</a></div>
   </nav>
 
+  <section class="case">
+    <details id="sn50">
+      <summary>
+        <span>SN50 &nbsp; / &nbsp; 19 Oct 2026</span>
+        <strong>0% → 21.76% held back</strong>
+        <span>About 34 minutes after a commit</span>
+        <span class="inspect">Evidence</span>
+      </summary>
+      <ol>
+        <li>
+          <span>20:29 UTC · Commit</span>
+          <a href="https://github.com/mode-network/synth-subnet/commit/c337e20495e659b5c278823a69a7daf183261c04">“burn 22% of miner emission”</a>
+          <p>The authors announced the change in commit <code>c337e20</code>.</p>
+        </li>
+        <li>
+          <span>Line 87 · Validator code</span>
+          <a href="https://github.com/mode-network/synth-subnet/blob/c337e20495e659b5c278823a69a7daf183261c04/synth/validator/forward.py#L87"><code>OWNER_BURN = 0.22</code></a>
+          <p>The validator sets the owner burn share to 22% in this revision.</p>
+        </li>
+        <li>
+          <span>21:03 UTC · Chain</span>
+          <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/1251751ea6a8557e4c6299ddd84f0b20aaf9e4d1/docs/updates.md">Block 9,320,097</a>
+          <p>The share held back rose from 0% to 21.76%. The next morning’s reading was 22%.</p>
+        </li>
+      </ol>
+      <p>All 28 samples in the preceding 14 days were 0%. The timing alone cannot establish who installed the update or what caused the change.</p>
+      <p><a href="sn50.json" download>Download the historical readings (JSON)</a> · 31 samples and the exact block of the change</p>
+      <div class="replay">
+        <strong>Reproduce the comparison</strong>
+        <pre><code>subnet-auditor update https://github.com/mode-network/synth-subnet --netuid 50 --from dda9b34cae0c76b8eed76538c5749b24266943e6 --to c337e20495e659b5c278823a69a7daf183261c04</code></pre>
+      </div>
+    </details>
+  </section>
+
   <noscript>
     <p>This page needs JavaScript. Without it, run the same tool on your computer:</p>
     <pre><code>uvx subnet-auditor migrate apply path/to/subnet --adapter --write</code></pre>

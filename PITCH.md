@@ -4,7 +4,7 @@ A validator can report success while the chain ignores its weights. This auditor
 
 ## One-minute demo
 
-Open the [SN50 case report](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/1251751ea6a8557e4c6299ddd84f0b20aaf9e4d1/docs/updates.md) and compare what the authors announced with the reward change.
+Open [SN50](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/#sn50). About 34 minutes after a commit, the share held back rose from 0% to 21.76%. It reached 22% by the next morning. Read the [SN50 case report](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/1251751ea6a8557e4c6299ddd84f0b20aaf9e4d1/docs/updates.md) and compare what the authors announced with the reward change.
 Then open [SN13](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?repo=https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e&netuid=13) for a launch check and [the same code](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?repo=https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e) for the bittensor 11 patch.
 
 ## Problem and why now

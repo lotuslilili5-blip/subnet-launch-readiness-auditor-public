@@ -45,8 +45,14 @@ Committed 2026-10-19 20:29 UTC, after block 9,319,928.
 **A day later 22 % of the miners' rewards were held back. On the 14 days before it was 0 %.**
 ```
 
-Three witnesses, one story: the authors wrote 22 %, the code says 0.22, and the chain shows 22 %. (Shortened; the
-command prints the rest.)
+The authors announced 22 % and the code sets `OWNER_BURN` to 0.22. About 34 minutes later, the
+share held back moved from 0 % to **21.76 %** at block 9,320,097. The next morning's sample was 22 %.
+The timeline below rounds to whole percentages. This sequence cannot establish when anyone deployed the code.
+
+The [historical extract](../web/sn50.json) contains the step and 31 independent observations from the
+[archived bulletin](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3/web/past.json.gz).
+All 28 observations in the preceding 14 days were zero. Bulletin samples and the daily receipt use different
+sampling times.
 
 ## The command
 
@@ -75,7 +81,16 @@ If a daily reading is absent, `partial_withheld` lists pairs of day offset and s
 and `null` means unavailable. For complete histories the original numeric arrays are unchanged.
 At the limits, 0 % and 100 % refer to recorded precision. Older rounded samples cannot recover smaller differences.
 
-The first line is the verdict:
+The receipt uses up to 14 readings strictly before the commit as its baseline. A separate row
+shows the reading at the commit. Days +1 through +3 are sampled every 7,200 blocks (about 24 hours).
+A move from 20 % to 50 % is +30 percentage points. A missing reading leaves a gap, and a missing
+commit reading leaves every change blank.
+
+In JSON, `receipt.withheld_window` gives the prior count (`observed` out of `expected`), `low`,
+`median`, `high`, `missing_before` day offsets and `at_commit`. Each `following` entry contains
+`[day, share, change_in_percentage_points]`. Shares are fractions from 0 to 1.
+
+The code comparison gives one verdict.
 
 | Verdict | Meaning | Exit code |
 |---|---|---:|
@@ -84,7 +99,10 @@ The first line is the verdict:
 | `LOOK FIRST` | a name that speaks of rewards or rules, a new power, a needed setting or another package | 1, with `--hold stop` 0 |
 | `STOP` | a changed file reads the coldkey and talks to a new address | 2 |
 
-3 means that a version could not be read. No verdict says "safe".
+Exit code 3 means a requested source could not be read. If only the chain request fails, the report
+keeps the code verdict and evidence, with a warning above them. JSON keeps the same comparison and
+adds `"receipt": null`, `receipt_error` (subnet number and message) and `"exit_code": 3`.
+Even `--hold stop` blocks the next command in this case. No verdict guarantees safety.
 
 ## In front of an automatic update
 

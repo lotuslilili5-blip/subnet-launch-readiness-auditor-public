@@ -4,6 +4,14 @@ import { test } from "node:test";
 
 import { address, command, folder, github, isRead, Problem, subnet } from "./source.js";
 
+import { patchSource } from "./result.js";
+
+test("the download name stays a single shell argument", () => {
+  assert.equal(patchSource({ name: "../name; echo $(x) ", sha: "123; command" }), "name-echo-x");
+  assert.equal(patchSource({ name: "...", sha: "" }), "local");
+  assert.equal(patchSource({ name: "a".repeat(300), sha: "" }).length, 80);
+});
+
 const RULES = {
   folders: ["node_modules", ".git", "dist"],
   endings: [".png", ".lock", ".gz"],

@@ -9,6 +9,7 @@ const rules = fetch("tool.json").then((answer) => answer.json());
 rules.catch(() => {}); // it is said when a check needs them
 let worker; // Python takes seconds to start, so it is kept for the next check
 let running; // the check that runs now
+let checked = false; // a delayed example must never replace a failed or cancelled check
 let made = ""; // the address of the patch that was made last
 
 const STEPS = {
@@ -52,6 +53,10 @@ function examine(task, signal) {
 async function check(read, where) {
   running?.abort();
   const mine = (running = new AbortController());
+  checked = true;
+  page.replaceChildren();
+  if (made) URL.revokeObjectURL(made);
+  made = "";
   problem.hidden = true;
   status.hidden = false;
   start();
@@ -71,8 +76,8 @@ async function check(read, where) {
     mine.signal.throwIfAborted();
     const { files, ...from } = source;
     const result = await examine({ name: from.name, time: from.time, files, zip: from.zip, chain: chain && JSON.stringify(chain), address: from.address }, mine.signal);
+    mine.signal.throwIfAborted();
     const { patch, ...shown } = result;
-    URL.revokeObjectURL(made);
     made = URL.createObjectURL(new Blob([patch], { type: "text/x-patch" }));
     show(page, { result: shown, source: { ...from, unasked }, patch: made, run: command(".", " --write") });
     document.getElementById("found").focus();
@@ -158,6 +163,15 @@ function local(read) {
   check(read, ".");
 }
 
+const replay = document.querySelector("#sn50 pre");
+replay.replaceWith(commands(replay.textContent));
+
+function revealCase() {
+  if (location.hash === "#sn50") document.getElementById("sn50").open = true;
+}
+revealCase();
+window.addEventListener("hashchange", revealCase);
+
 const wanted = new URLSearchParams(location.search);
 if (wanted.get("repo") || wanted.get("netuid")) {
   field.value = wanted.get("repo") ?? "";
@@ -166,7 +180,7 @@ if (wanted.get("repo") || wanted.get("netuid")) {
   repository(field.value.trim());
 } else {
   fetch("example.json").then((answer) => answer.json()).then((example) => {
-    if (running || page.childElementCount) return;
+    if (checked) return;
     show(page, { ...example, patch: "example.patch", run: command(".", " --write"), title: "An example: the official subnet template" });
   });
 }

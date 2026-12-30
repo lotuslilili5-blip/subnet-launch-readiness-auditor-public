@@ -52,7 +52,7 @@ export function show(page, { result, source, patch, run, title }) {
       board(result.board, source.unasked, at),
       verdict(result, counts),
       counts.all ? map(result.files, counts, files) : undefined,
-      result.change.files || result.change.new.length ? take(result.change, patch, run) : undefined,
+      result.change.files || result.change.new.length ? take(result.change, patch, run, title ? "example" : patchSource(source)) : undefined,
       left ? toDo(result.files, left, at) : undefined,
       notes(result.notes, source.large, at),
       launch(result.audit, at),
@@ -205,7 +205,14 @@ function miniature({ outline }, height) {
   return canvas;
 }
 
-function take({ files, added, removed, new: copies }, patch, run) {
+// The name is also part of a shell command. Keep only safe characters from the input.
+export function patchSource({ name, sha }) {
+  const slug = name.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 80).replace(/^-+|-+$/g, "") || "local";
+  return /^[0-9a-f]{40}$/i.test(sha) ? slug + "-" + sha.slice(0, 8) : slug;
+}
+
+function take({ files, added, removed, new: copies }, patch, run, source) {
+  const download = "bittensor-11-" + source + ".patch";
   const folders = copies.filter((path) => path.endsWith("/bittensor_v10.py") || path === "bittensor_v10.py");
   const adds = folders.length
     ? `, and adds the adapter, which keeps bittensor 10's names on bittensor 11, as ${folders.join(" and ")}`
@@ -219,9 +226,9 @@ function take({ files, added, removed, new: copies }, patch, run) {
         ? `It changes ${many(files, "file")} of yours, ${many(added, "line")} added and ${number(removed)} removed${adds}.`
         : `It changes none of your files${adds}.`,
     }),
-    el("a", { className: "button", href: patch, download: "bittensor-11.patch", textContent: "Download the patch" }),
+    el("a", { className: "button", href: patch, download, textContent: "Download the patch" }),
     el("p", { textContent: "In your repository, on a new branch:" }),
-    commands("git switch -c bittensor-11\ngit apply ~/Downloads/bittensor-11.patch\ngit diff --stat"),
+    commands(`git switch -c bittensor-11\ngit apply ~/Downloads/${download}\ngit diff --stat`),
     el("p", { textContent: "Or let the command-line tool write the same change:" }),
     commands(run),
     el("p", {

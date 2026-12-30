@@ -1,0 +1,178 @@
+{
+  "netuid": 50,
+  "source": "https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/ac4178fcacb6fd518c8ec65df6ef9f6eea7261d3/web/past.json.gz",
+  "repository": "https://github.com/mode-network/synth-subnet",
+  "from": "dda9b34cae0c76b8eed76538c5749b24266943e6",
+  "to": "c337e20495e659b5c278823a69a7daf183261c04",
+  "committed_utc": "2026-10-19T20:29:17Z",
+  "code": {
+    "file": "synth/validator/forward.py",
+    "line": 87,
+    "OWNER_BURN": 0.22
+  },
+  "units": "Fractions of miner rewards held back. These historical samples are independent of the commit-relative receipt. Timing alone does not establish causation.",
+  "step": {
+    "archive_key": "50 0xa896262d988e0aeb380c9214d72a63177f65f37d38e0e0fa3f0c2cfeaf9d454c 0x99a0f1e4f76283af2ae9da6cb89f09422a854b5c591f2841005eceda90387819",
+    "block": 9320097,
+    "utc": "2026-10-19T21:03:00Z",
+    "previous_block_share": 0.0,
+    "share": 0.2176
+  },
+  "samples": [
+    {
+      "utc": "2026-10-05T22:02:36Z",
+      "block_hash": "0x20191a4102388975bccbfeb1893e09052d3a5c8c4087dfcdc00412a791368a91",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-06T10:02:36Z",
+      "block_hash": "0xbbb541cb1d8ffe296b78f40085016696e485c9b91e1b5b2ca723a53a49cae3dc",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-06T22:02:36Z",
+      "block_hash": "0x7fb63ed10d1e3b6b9f18331c68bc5794fae4c485fa1f2b9832f3060d1b6fcb20",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-07T10:02:36Z",
+      "block_hash": "0x761468110493177fd36a68c95280913f8f391b781a379f858baa5a632b71d335",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-07T22:02:36Z",
+      "block_hash": "0xd2c496f9bb0f0ba681d92ed687f85023eb953e7befc60c301e846eb9a99da48c",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-08T10:02:36Z",
+      "block_hash": "0x6acfd6f690430cfe3b491e050290746482752305151c19b131cbd9e6de0ac3ba",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-08T22:03:24Z",
+      "block_hash": "0xa4fc10a5f6f106691e2e2a4c542d5ade823da8a7fc63ff12a70c4cf90decd51a",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-09T10:03:24Z",
+      "block_hash": "0x09c7874e6f295c1e5397a3e49b524ad50c43d75730b50ddba9e5108c62e5b239",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-09T22:03:24Z",
+      "block_hash": "0x14c70f0d30a4d29ce2ca3eb0456b7339785b72ecc15c7f36b3369434af823ce1",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-10T10:03:24Z",
+      "block_hash": "0x0e77660589143f3a47da4029131c11386cb53bfeb91501e6b90e4b5c8b0287f3",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-10T22:03:24Z",
+      "block_hash": "0x819863a3a21cea8764aadd3951531afca86ec02452da8d20626fa9d52c956028",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-11T10:03:24Z",
+      "block_hash": "0xfd9ab89ba8e4b3b3eacb71b21d45f67d6d1a96550797588c6740976b29e1f165",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-11T22:03:24Z",
+      "block_hash": "0x02d7e8b7471ecf7f8a472260a8d26b0452849c5a7bbcd5f236fb3ab152241f87",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-12T10:03:24Z",
+      "block_hash": "0x52e5f18cd39c8761f03a865ea36cd81806f3ff72955dc5bf0a31146a4456df77",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-12T22:03:36Z",
+      "block_hash": "0x1b7cadae2cfc3d2cc96053c13b8b21cbd05738b3142196b42b508add50543531",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-13T10:03:36Z",
+      "block_hash": "0x040e35513c1c12d5cc30e83fd1a7cd421993701fca6e83dc23acaffad3d40553",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-13T22:03:36Z",
+      "block_hash": "0x88cb88af55d6f27d6ef81446c762fd0965ea622b2f76795fef94da1c565f427e",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-14T10:03:36Z",
+      "block_hash": "0x7f7582c1706c3ba42df1a8b051caf126656284bc2b0ae3f01218822a4e9b3b56",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-14T22:03:36Z",
+      "block_hash": "0x39c401c1352f029d4562a09d8cfbaff62114879a306e20dba3a3c240dab10561",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-15T10:03:36Z",
+      "block_hash": "0x0ebbd0e7850366fad450a5d2f2eb6073932423bf92a912cfe6633509cd34878b",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-15T22:03:36Z",
+      "block_hash": "0xa626d63f8be0a3c021bc1ca71b7f1aab352e1432cde53ec8ce8070ffe9533da8",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-16T10:03:36Z",
+      "block_hash": "0x45b4ea2aeb6cbba2d18eddc85410e8c8e10168c1fa61add5e4f2bbabebd593af",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-16T22:03:36Z",
+      "block_hash": "0xc3846d6542f12ceb73acc59b674b9c391489aa06b2f95ecbfa48fdb12ef4855e",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-17T10:03:36Z",
+      "block_hash": "0xec9abef78a9e0bd25047a1d582497be861865d71b2b507ed98a2aea2b8cf787e",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-17T22:03:36Z",
+      "block_hash": "0xb2cb50d79ffc2a0c64e58263cf56c0e64695ae60a6e2c07977401b1887756402",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-18T10:03:36Z",
+      "block_hash": "0x4f8c6735c5201cf0ebb68d2b34c48cf2d1fac96bdb02bc697d775e7d6d8dbdb4",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-18T22:03:36Z",
+      "block_hash": "0x5e0b341e974ace9f283b2b02f2ed2cbed00540639dceee0b1343693422e83ccd",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-19T10:03:36Z",
+      "block_hash": "0xa896262d988e0aeb380c9214d72a63177f65f37d38e0e0fa3f0c2cfeaf9d454c",
+      "share": 0.0
+    },
+    {
+      "utc": "2026-10-19T22:03:36Z",
+      "block_hash": "0x99a0f1e4f76283af2ae9da6cb89f09422a854b5c591f2841005eceda90387819",
+      "share": 0.2176
+    },
+    {
+      "utc": "2026-10-20T10:03:36Z",
+      "block_hash": "0xa073115d115be7af64ed0e812733d532c1c4ef268112c0d8acada1b8a0861ac4",
+      "share": 0.22
+    },
+    {
+      "utc": "2026-10-20T22:03:36Z",
+      "block_hash": "0x1ca6389d46fef56a2357b88ac2b6d475321268c47b3b587cec74246a2de903f6",
+      "share": 0.22
+    }
+  ]
+}

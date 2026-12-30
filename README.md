@@ -10,7 +10,7 @@ bittensor 11.** The code alone can look fine while the chain counts nobody's wei
 
 ## Try it in one minute
 
-1. **Review an update.** In the [SN50 case report](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/1251751ea6a8557e4c6299ddd84f0b20aaf9e4d1/docs/updates.md), compare the release notes with the reward change. The [rolling chart](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html?subnets=50) covers recent readings and may no longer include the event.
+1. **Review an update.** Trace [SN50’s move from 0% to 21.76% held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/#sn50) from the commit to the chain. In the [SN50 case report](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/1251751ea6a8557e4c6299ddd84f0b20aaf9e4d1/docs/updates.md), compare the release notes with the reward change. The [rolling chart](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html?subnets=50) covers recent readings and may no longer include the event.
 2. **Check a launch.** [Open SN13](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?repo=https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e&netuid=13) to compare a fixed code revision with the latest available chain settings.
 3. **Inspect a migration.** [Check the same code against bittensor 11](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/?repo=https://github.com/macrocosm-os/data-universe/tree/45adf5a142a19194b30f438f26bb050812911a3e) and inspect the proposed patch in your browser.
 

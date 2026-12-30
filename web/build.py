@@ -34,6 +34,7 @@ from auditor.migrate.deps import LOCK_TOOLS  # noqa: E402
 
 PAGE = (
     "index.html",
+    "sn50.json",
     "style.css",
     "app.js",
     "result.js",
