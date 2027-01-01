@@ -299,7 +299,7 @@ class PageTests(unittest.TestCase):
     def test_an_owner_who_has_announced_to_move(self):
         kept, day = page.Kept(), scores.DAY
         soon, past, old = (Votes(ACCOUNTS, ALONE, SAME, {3: 1.0}, netuid=one, name="N", moves=HEAD + ago * day)
-                           for one, ago in ((1, 3), (2, -20), (3, -31)))  # fmt: skip
+                           for one, ago in ((1, 3), (2, -35), (3, -91)))  # fmt: skip
         found = {}
         for one in (soon, past, old):  # each by itself: here they would all have the same owner
             found |= {some["netuid"]: some for some in gather(one, kept=kept)["subnets"]}
@@ -307,7 +307,7 @@ class PageTests(unittest.TestCase):
             found[1]["heir"]["said"], r"^The owner has announced .* to another one, from \d+ \w+ 20\d\d on\.$"
         )
         self.assertRegex(found[2]["heir"]["said"], r"It can do so since \d+ \w+ 20\d\d\.$")
-        self.assertIsNone(found[3]["heir"])  # announced long ago and not done: no news
+        self.assertIsNone(found[3]["heir"])  # possible for long and not done: no news
         self.assertIn("The owner has announced", found[3]["told"]["seat"])
         self.assertEqual(kept.heirs[1], (f"move-{HEAD + 3 * day}", HEAD // day))
         entry = ElementTree.fromstring(page.feed(gather(soon, kept=kept))).find(
@@ -341,6 +341,25 @@ class PageTests(unittest.TestCase):
             self.assertEqual(sorted(page.Kept((out / "votes.json").read_text()).days), [TODAY - 4, TODAY])
             self.assertIn("<feed", (out / "validators.xml").read_text(encoding="utf-8"))
             self.assertIn("2 subnets", said.getvalue())
+
+    def test_a_corrected_past_wins_over_what_the_page_kept(self):
+        mine, brought = page.Kept(), page.Kept()
+        mine.days = {TODAY - 5: {1: (OTHER, 0.5), 2: (THIRD, None)}, TODAY - 1: {1: (OTHER, 0.1)}}
+        mine.names, mine.heirs = {OTHER: "Other", THIRD: "Third"}, {2: (THIRD, TODAY - 5)}
+        brought.days, brought.names = {TODAY - 5: {1: (None, None)}}, {THIRD: ""}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "votes.json").write_text(mine.text(), encoding="utf-8")
+            with (
+                patch.object(page, "node", return_value=Together(subnet(1), subnet(2))),
+                patch.object(page, "brought", return_value=brought),
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(page.main([str(out), "--only", "1"]), 0)
+            kept = page.Kept((out / "votes.json").read_text(encoding="utf-8"))
+        self.assertEqual(kept.days[TODAY - 5], {1: (None, None), 2: (THIRD, None)})
+        self.assertEqual(kept.days[TODAY - 1], {1: (OTHER, 0.1)})
+        self.assertEqual((kept.names[THIRD], kept.heirs), ("Third", {2: (THIRD, TODAY - 5)}))
 
     def test_what_the_repository_brings_along_can_be_read(self):
         kept = page.brought()

@@ -10,8 +10,8 @@ on:
       - ".github/workflows/clock.yml"
   schedule:
     - cron: "8,28,48 * * * *"
-  workflow_run: # the end of the tests rings it too: that comes without delay
-    workflows: [readiness]
+  workflow_run: # the end of the tests and of the page rings it too: that comes without delay
+    workflows: [readiness, page]
     types: [completed]
   workflow_dispatch:
 
@@ -34,10 +34,16 @@ jobs:
             last=$(gh api "repos/$GH_REPO/actions/workflows/$1/runs?branch=main&per_page=1" --jq '.workflow_runs[0].created_at // "2000-01-01T00:00:00Z"')
             age=$(( ($(date +%s) - $(date --date "$last" +%s)) / 60 ))
             echo "$1 was started $age minutes ago."
-            if [ "$age" -ge "$2" ]; then gh workflow run "$1" --ref main; fi
+            [ "$age" -ge "$2" ] && gh workflow run "$1" --ref main
           }
-          start page.yml 150
-          start early-warning.yml 1200
+          # Both ask the same public node, which is soon too much for it: the checks wait until the page is made. Its end
+          # rings here again.
+          making=$(gh api "repos/$GH_REPO/actions/workflows/page.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0] | select(.status != "completed") | .id')
+          if start page.yml 150 || [ -n "$making" ]; then
+            echo "The page is being made now."
+          else
+            start early-warning.yml 1200 || true
+          fi
       - name: Start again what never began, as GitHub had no machine for it
         run: |
           runs="repos/$GH_REPO/actions/runs"

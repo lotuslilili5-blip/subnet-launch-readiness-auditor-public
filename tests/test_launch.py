@@ -122,6 +122,7 @@ class OtherPointTests(BoardCase):
         board = launch_board(self.root, 8, ask=Chain(7))
         self.assertEqual((board.verdict, self.point(board, "exists").state), (NO_GO, STOP))
         self.assertNotIn("What the chain says", to_markdown(board))
+        self.assertNotIn("`rules 8`", to_markdown(board))
         self.assertEqual(
             [one.id for one in board.points if one.id in ("version-key", "identity", "started")], []
         )
@@ -191,6 +192,9 @@ class OtherPointTests(BoardCase):
     def test_a_newer_runtime_is_said(self) -> None:
         self.assertIn("checked against runtime 603", to_markdown(self.board(runtime=604)))
         self.assertNotIn("checked against runtime", to_markdown(self.board()))
+
+    def test_it_leads_to_all_the_rules(self) -> None:
+        self.assertIn("\n`rules 7` shows all its settings in plain words", to_markdown(self.board()))
 
     def test_reports(self) -> None:
         self.sends(", version_key=1")

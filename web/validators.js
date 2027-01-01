@@ -1,6 +1,6 @@
 // Who decides what the miners are paid: validators.json, written by web/validators.py, as a page. Names that others
 // wrote on the chain are shown as text, never as markup.
-import { count, day, drawn, make, minute, on, percent } from "./dom.js";
+import { count, day, drawn, elsewhere, make, minute, on, percent } from "./dom.js";
 
 const BLOCKS = 7200; // of a day
 const WIDE = 1000; // of a drawing
@@ -134,7 +134,7 @@ function mine(all, numbers) {
   const found = all.subnets.filter((one) => numbers.includes(one.netuid));
   const missing = numbers.filter((number) => !found.some((one) => one.netuid === number));
   const said = [found.length === 1 ? `Subnet ${found[0].netuid}.` : found.length ? `${count(found.length, "subnet")}.` : "", missing.length ? `Not on this page: ${missing.join(", ")}.` : ""];
-  return [said.filter(Boolean).join(" "), [make("section", {}, ...found.map((one) => subnet(one, all, true)), make("p", {}, make("a", { href: "validators.html" }, "Show all subnets")))]];
+  return [said.filter(Boolean).join(" "), [make("section", {}, ...found.map((one) => subnet(one, all, true)), elsewhere(found.map((one) => one.netuid), "validators.html"), make("p", {}, make("a", { href: "validators.html" }, "Show all subnets")))]];
 }
 
 const summary = document.querySelector("#summary");

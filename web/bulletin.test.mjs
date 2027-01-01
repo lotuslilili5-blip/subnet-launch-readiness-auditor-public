@@ -121,6 +121,7 @@ test("a zero does not hide that the recorded miner share is 0 %", async () => {
   await page.goto(`${home}?subnets=7,8`);
   await page.waitForSelector(".subnet");
   assert.match(await text("#subnet-7 .told"), /Of all its rewards now: miners 0 %, validators 82 %, owner 18 %\./);
+  assert.deepEqual(await page.locator(".elsewhere a").evaluateAll((all) => all.map((one) => one.getAttribute("href"))), ["validators.html?subnets=7,8", "rules.html?subnets=7,8", "newcomers.html?subnets=7,8"]);
   assert.match(await text("#subnet-8 .told"), /It pays no rewards now\./);
 });
 

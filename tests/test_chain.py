@@ -99,6 +99,9 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(found.name, "A # B (img src=x) 'c' / d [31m")
         self.assertEqual(len(found.repository), 200)
         self.assertEqual(plain("\u202eabc"), "abc")
+        self.assertEqual(
+            plain("[Claim](https://here)"), "[Claim] (https://here)"
+        )  # no link that shows other words
 
     def test_answers_that_are_no_answers(self) -> None:
         for wrong in (None, [], {}, "x", 7, [{}], [{"changes": 3}]):
@@ -413,6 +416,7 @@ class NodeTests(unittest.TestCase):
 
     def test_an_answer_that_breaks_off(self) -> None:
         with (
+            mock.patch("auditor.chain.time.sleep"),
             mock.patch("auditor.chain.urllib.request.urlopen", side_effect=http.client.IncompleteRead(b"[")),
             ThreadPoolExecutor(4) as pool,
         ):
@@ -420,6 +424,39 @@ class NodeTests(unittest.TestCase):
             for one in [pool.submit(ask, "state_get", [number]) for number in range(4)]:
                 with self.assertRaisesRegex(ChainError, "cannot be reached"):
                     one.result(timeout=10)
+
+    def test_a_connection_that_breaks_is_made_again(self) -> None:
+        """A node far away drops one now and then: a minute of reading is not thrown away for it."""
+        broken = [
+            http.client.IncompleteRead(b"["),
+            http.client.RemoteDisconnected("gone"),
+            TimeoutError("The read operation timed out"),
+            urllib.error.URLError(ConnectionResetError(104, "reset")),
+        ]
+        for one in broken:
+            answers = [one, io.BytesIO(b'{"id": 1, "result": "here"}')]
+            with (
+                self.subTest(repr(one)),
+                mock.patch("auditor.chain.time.sleep") as sleep,
+                mock.patch("auditor.chain.urllib.request.urlopen", side_effect=answers),
+            ):
+                self.assertEqual(node("local")("state_get", [1]), "here")
+                self.assertEqual(sleep.call_count, 1)
+
+    def test_a_connection_that_breaks_every_time_is_given_up(self) -> None:
+        for one, times in (
+            (ConnectionResetError(104, "reset"), 3),
+            (urllib.error.URLError(ConnectionRefusedError(111, "refused")), 1),  # nobody is there: at once
+            (urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")), 1),
+        ):
+            with (
+                self.subTest(repr(one)),
+                mock.patch("auditor.chain.time.sleep"),
+                mock.patch("auditor.chain.urllib.request.urlopen", side_effect=one) as opened,
+                self.assertRaisesRegex(ChainError, "cannot be reached.*nothing about it was checked"),
+            ):
+                node("local")("state_get", [1])
+            self.assertEqual(opened.call_count, times)
 
     def test_an_error_of_the_node(self) -> None:
         with self.assertRaisesRegex(

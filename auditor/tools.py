@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from auditor import scores
+from auditor import newcomers, rulebook, scores
 from auditor.audit import run_audit
 from auditor.chain import ChainError, node
 from auditor.files import existing_folder
@@ -54,10 +54,10 @@ INSTRUCTIONS = (
     "11.3. To rewrite it for 11's own API, `list_migration_tasks` gives the work in steps. `verify_migration` checks "
     "the result. `audit_launch_readiness` is about documentation, structure, tests and security, and `check_launch` "
     "holds a subnet's code against the live settings of its number on the chain; `check_validators` tells whose scores "
-    "decide what its miners are paid. For whoever runs a miner or a "
-    "validator, `explain_update` tells what a new version of a repository changes, and `check_miner_rewards` who gets "
-    "a subnet's rewards and which part is burned or recycled; `show_subnet_timeline` puts months of that beside the "
-    "commits of its repository. Everything is read and "
+    "decide what its miners are paid, and `show_subnet_rules` its settings beside those of all others. For whoever runs "
+    "a miner or a validator, `explain_update` tells what a new version of a repository changes, `show_newcomers` what "
+    "became of those who came last, and `check_miner_rewards` who gets a subnet's rewards and which part is burned or "
+    "recycled; `show_subnet_timeline` puts months of that beside the commits of its repository. Everything is read and "
     "nothing of the repository is run, so run its tests afterwards. Only `apply_migration` writes, and only where git "
     "can undo it."
 )
@@ -309,7 +309,9 @@ def check_launch(netuid: int, path: str | None = None, network: str = "finney") 
     said = _in_tools(board_to_markdown(board)).replace(
         "The audit alone shows", "`audit_launch_readiness` shows"
     )
-    return said.replace(f"`validators {netuid}` shows", "`check_validators` shows")
+    for command, tool in (("validators", "check_validators"), ("rules", "show_subnet_rules")):
+        said = said.replace(f"`{command} {netuid}` shows", f"`{tool}` shows")
+    return said
 
 
 def check_validators(netuid: int, days: int = 7, network: str = "finney") -> str:
@@ -317,6 +319,16 @@ def check_validators(netuid: int, days: int = 7, network: str = "finney") -> str
     found = scores.read(ask, netuid, network)
     found = scores.with_days(ask, found, days) if days else found
     return scores.to_markdown(*scores.with_seats(ask, [found]))
+
+
+def show_subnet_rules(netuid: int, days: int = 30, network: str = "finney") -> str:
+    ask = node(scores.HISTORY if network == "finney" else network)
+    return rulebook.to_markdown(rulebook.look(ask, netuid, network, days))
+
+
+def show_newcomers(netuid: int, days: int = newcomers.DAYS, network: str = "finney") -> str:
+    ask = node(scores.HISTORY if network == "finney" else network)
+    return newcomers.to_markdown(newcomers.look(ask, netuid, network, days))
 
 
 def explain_update(
@@ -501,10 +513,9 @@ def _text(description: str, **more: object) -> dict:
 
 
 _ANYWHERE = _text(
-    "The repository's folder (absolute, or from where the server was started) or https://github.com/OWNER/REPO "
-    "(cloned for this answer)."
+    "The repository's folder, best with its whole path, or https://github.com/OWNER/REPO (cloned for this answer)."
 )
-_FOLDER = _text("The repository's folder (absolute, or from where the server was started).")
+_FOLDER = _text("The repository's folder, best with its whole path.")
 _FILE = _text("Only this file or folder.")
 _BEFORE = _text(
     "A folder with the code before the migration (`git worktree add FOLDER REVISION`): tells what the migration broke from what was there."
@@ -577,7 +588,12 @@ TOOLS = {
             "Make the change",
             "Makes the change that `plan_migration` shows with the same `mode`, in the files of the folder. It needs "
             "a git work tree without uncommitted changes, and does not commit.",
-            _takes(("path",), path=_FOLDER, mode=_MODE, keep_pins=_KEEP_PINS),
+            _takes(
+                ("path",),
+                path=_FOLDER,
+                mode=_text("As in `plan_migration` (default adapter).", enum=list(_MODES)),
+                keep_pins=_KEEP_PINS,
+            ),
             apply_migration,
             writes=True,
             near=True,
@@ -602,7 +618,7 @@ TOOLS = {
                 file=_FILE,
                 phase=_text("Only this phase.", enum=[phase for phase, _heading in PHASES]),
                 task=_text("Only this task, such as T12."),
-                baseline=_BEFORE,
+                baseline=_text("As in `verify_migration`."),
                 offset={
                     "type": "integer",
                     "minimum": 0,
@@ -614,8 +630,8 @@ TOOLS = {
         Tool(
             "audit_launch_readiness",
             "Audit a subnet's launch readiness",
-            "Whether a subnet's repository has what a launch needs: 20 checks of documentation, structure (miner and "
-            "validator programs, protocol, reward), tests and security, with a score of 100 and the evidence for each.",
+            "Whether a subnet's repository has what a launch needs: 20 checks of documentation, structure, "
+            "tests and security, with a score of 100 and the evidence for each.",
             _takes(
                 ("path",),
                 path=_ANYWHERE,
@@ -630,8 +646,7 @@ TOOLS = {
                     "The one file that starts both the miner and the validator, if it is not found."
                 ),
                 miner_entrypoint=_text(
-                    "PATH or PATH:FUNCTION of what starts the miner, if it is not found; none if there is no miner "
-                    "program by design."
+                    "PATH or PATH:FUNCTION that starts the miner, if it is not found; none if there is none by design."
                 ),
                 validator_entrypoint=_text("The same for the validator."),
             ),
@@ -719,6 +734,51 @@ TOOLS = {
                 network=_NETWORK,
             ),
             check_validators,
+        ),
+        Tool(
+            "show_subnet_rules",
+            "A subnet's rules and their changes",
+            "A subnet's settings in plain words, what most others have, and what was changed in which block.",
+            _takes(
+                ("netuid",),
+                netuid={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "The subnet's number.",
+                },
+                days={
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90,
+                    "description": "Days back (default 30).",
+                },
+                network=_NETWORK,
+            ),
+            show_subnet_rules,
+        ),
+        Tool(
+            "show_newcomers",
+            "What became of new miners",
+            "How many miners took a place on a subnet, how many of them were paid and how soon, how many were "
+            "pushed out unpaid, and what a place costs now.",
+            _takes(
+                ("netuid",),
+                netuid={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "The subnet's number.",
+                },
+                days={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90,
+                    "description": "Days back (default 30).",
+                },
+                network=_NETWORK,
+            ),
+            show_newcomers,
         ),
         Tool(
             "show_subnet_timeline",

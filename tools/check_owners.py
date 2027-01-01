@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from auditor import owner, scores  # noqa: E402
 from auditor.accounts import address, u16  # noqa: E402
-from auditor.chain import AT_ONCE, RAO, Ask, node  # noqa: E402
+from auditor.chain import AT_ONCE, RAO, Ask, ChainError, node  # noqa: E402
 
 API = "StakeInfoRuntimeApi_"
 CLOSE = 1e-6  # of the conviction: the chain counts in whole steps of its own
@@ -80,4 +80,8 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except ChainError as error:
+        print(f"Not checked to the end: {error}", file=sys.stderr)
+        raise SystemExit(3) from None

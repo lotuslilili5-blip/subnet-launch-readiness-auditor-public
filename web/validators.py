@@ -33,7 +33,7 @@ BROUGHT = Path(__file__).with_name("votes.json.gz")
 DAYS = 90
 WEEK = 7
 SOON = 90  # days: another owner that comes later than that is not announced yet
-STALE = 30  # days: an owner who could have moved for so long and has not is no news
+STALE = 90  # days: an announced move that has been possible for so long is not shown any more; one came after 35 days
 _SHOWN = 12  # accounts of one subnet
 _ALONE, _COUNTED = -1, -2  # in votes.json: nobody decided alone, and no score counted
 NOTE = "The chain does not show why anybody scores as they do. An account can stand for many people."
@@ -94,6 +94,7 @@ class Kept:
         self.names = other.names | {
             who: name for who, name in self.names.items() if name or who not in other.names
         }
+        self.heirs = other.heirs | self.heirs
 
     def note(self, found: scores.Found, day: int | None = None) -> None:
         one = found.main
@@ -348,8 +349,8 @@ def main(arguments: list[str] | None = None) -> int:
     )
     given = parser.parse_args(arguments)
     place = given.out / "votes.json"
-    kept = Kept(place.read_text(encoding="utf-8") if place.is_file() else "")
-    kept.add(brought())
+    kept = brought()  # what was corrected here later wins over what the page has kept
+    kept.add(Kept(place.read_text(encoding="utf-8") if place.is_file() else ""))
     ask = node(scores.HISTORY)
     if given.day_before:
         fill(ask, kept, json.loads((given.out / "validators.json").read_text(encoding="utf-8"))["last"])

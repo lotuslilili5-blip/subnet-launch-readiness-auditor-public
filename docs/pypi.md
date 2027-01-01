@@ -20,6 +20,10 @@ subnet-auditor path/to/subnet --netuid N
 subnet-auditor update path/to/subnet --days 7 --netuid N
 # when a subnet's rewards changed, and the commits before
 subnet-auditor timeline N
+# who decides what its miners are paid, which rules its owner changed, and what becomes of new miners
+subnet-auditor validators N
+subnet-auditor rules N
+subnet-auditor newcomers N
 # what bittensor 11 breaks, and the move to it with your code
 subnet-auditor migrate scan path/to/subnet
 subnet-auditor migrate apply path/to/subnet --adapter --write
@@ -38,7 +42,8 @@ It is a tool for a careful look, not a promise: it reads the code by names, and 
 checked.
 
 - [Without installing](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/): type a subnet's
-  number, or look at the [bulletin](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html)
+  number, or look at [the rewards that are held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html),
+  or [who decides the pay](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html).
 - [The README](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/main/README.md), with the
   limits, and every report
 - [Updates](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/main/docs/updates.md),

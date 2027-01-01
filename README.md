@@ -17,23 +17,25 @@ bittensor 11.** The code alone can look fine while the chain counts nobody's wei
 ## Run locally
 
 ```bash
-pip install subnet-auditor
+pipx install subnet-auditor
 subnet-auditor path/to/subnet --netuid N                       # before a launch: GO, LOOK FIRST or NO-GO
 subnet-auditor update path/to/subnet --days 7 --netuid N       # before an update: what it changes for you
 subnet-auditor watch                                           # every day: who holds back the miners' rewards
 subnet-auditor validators N                                    # every day: who decides what the miners are paid
+subnet-auditor rules N                                         # every day: which rules its owner changed
+subnet-auditor newcomers N                                     # before you mine: what became of the last newcomers
 subnet-auditor migrate apply path/to/subnet --adapter --write  # to bittensor 11, with your code
 ```
 
-Nothing to install: more than 140 subnets, read anew every day, with [the rewards that are held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) and
-[who decides the pay](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html); [type a subnet's number](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) for its launch board; or
-[watch the demo](https://youtu.be/4z9DBwQQQ78) of the migration.
+Without installing anything, browse [rewards held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), [who decides the pay](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html),
+[which rules changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.html) and [what becomes of new miners](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/newcomers.html).
+[Check a launch](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) or [watch the migration demo](https://youtu.be/4z9DBwQQQ78).
 
 | When | What goes wrong quietly | What you get | How it was checked |
 |---|---|---|---|
 | [Launch](#before-a-launch-your-code-against-the-live-subnet) | weights are dropped, and the chain answers "success" | GO, LOOK FIRST or NO-GO, with the line to change | [right in 16 of 16 cases](demo-reports/launch-board.md) on a local chain |
 | [Update](#at-every-update-three-witnesses) | the rules or the pay change, and the message says "refactor" | the authors' words, the code and the chain side by side | [blind exams](demo-reports/update-exam.md): 1 of 32 important changes missed, but a wrong statement in 12 of 36 leaflets |
-| [Every day](#every-day-who-decides-what-the-miners-are-paid) | the miners' pay is burned, one account alone decides who gets it, or the subnet is about to get another owner | all three for every subnet, with the day | against the chain's own books, daily: what is burned on [135 of 135 subnets](docs/updates.md#checked-against-the-chains-own-books), payouts within 1 % tolerance for [152 of 152 mechanisms](docs/validators.md#is-it-right), who could take over on [145 of 145](docs/validators.md#is-it-right) |
+| [Every day](#every-day-who-decides-what-the-miners-are-paid) | the miners' pay is burned, one account decides who gets it, a rule is changed, new miners are pushed out unpaid, or the subnet gets another owner | four public dashboards, made anew several times a day | against the chain's own books, [again every day](#how-it-was-checked): 152 of 152 mechanisms within 1 % tolerance |
 | [bittensor 11](#to-bittensor-11-with-your-code) | code for bittensor 10 stops working | one command; `migrate prove` compares both on your subnet | [3,915 comparisons](demo-reports/chain-proof.md), 97.4% of what breaks in [nine public subnets](demo-reports/real-subnets.md) settled |
 
 ## At every update: three witnesses
@@ -93,7 +95,7 @@ account. On 11 more, the owner had switched the vote off. From `subnet-auditor v
 ```text
 One account decides alone: the subnet's owner, with 90 % of the scoring power. Without it, the other 5 accounts
 would pay 12 % of the miners' pay to other neurons.
-The last payout, at block 9,821,522, worked out again from the validators' scores: within 1 % of the recorded distribution.
+The last payout, at block 9,821,522, worked out again from the validators' scores: the same as the chain wrote down.
 ```
 
 It is a second opinion, not an accusation: it works out the last payout once more without the account that decides. It also
@@ -102,10 +104,36 @@ The launch board warns when another account than the owner's decides on a fresh 
 
 **And who owns it next?** A year after its registration, the chain gives a subnet to whoever has locked enough of its alpha
 for long enough, and the owner need not agree. `validators N` says who is how close, and when it would happen. Of
-[17 real changes of owner](docs/validators.md#who-could-take-over-the-subnet) in 90 days it would have told 12 beforehand.
+[31 real changes of owner](docs/validators.md#who-could-take-over-the-subnet) in 90 days it would have told 24 beforehand.
 
 The [page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) shows it
 for every subnet, day by day, with a [feed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.xml) of changes ([more](docs/validators.md)).
+
+## Every day: which rules did the owner change?
+
+What a place costs, how long a newcomer is safe, whose scores count, who gets the new alpha: a subnet has more than 40 such
+settings, and its owner can change most of them. The chain sends nobody a message. In the 90 days up to
+28 December 2026 rules changed 540 times, on 108 of 142 subnets; 30 of these changes no owner can make directly. Some of what subnet 3 did within five hours, from
+`subnet-auditor rules 3`:
+
+```text
+- 2026-12-20 21:56 UTC, block 9,766,611: **Places**: 256 → **2,500**
+- 2026-12-20 21:55 UTC, block 9,766,608: **Whose scores decide the pay**: all validators together → **the validator with the most stake**
+- 2026-12-20 21:06 UTC, block 9,766,360: **Who gets the new alpha**: burned 94.6 % → **84.6 %**, miners 0 % → **10 %**
+- 2026-12-20 17:14 UTC, block 9,765,200: **Lowest price of a place**: 0.05 TAO → **0 TAO**
+```
+
+It says each of 42 rules in plain words, beside what is most frequent on the other subnets: for miners who wonder what happened, and for whoever
+launches a subnet and has never heard of half of the settings. See the [rules guide](docs/rules.md) for the dashboard and feed.
+
+## Every day: what becomes of new miners?
+
+A miner pays for a place before earning anything, and has some hours to be paid before somebody else can take it. In the
+30 days up to 1 January 2027 miners took 32,126 places: 52 % were paid at least once, 10 % were paid at the last sample, and 23 % were replaced without observed pay.
+On 18 of the 91 subnets where ten or more came, no newcomer pay was observed. 6 of these had not been started yet.
+
+`subnet-auditor newcomers N` says it for one subnet: how many came, how soon pay first appeared in 12-hour samples, and how that compares with today's protection period. For miners before they pay, and for owners who wonder whether the protection of
+newcomers is long enough. See the [sampling method](docs/newcomers.md).
 
 ## To bittensor 11, with your code
 
@@ -169,13 +197,8 @@ installed:
 uvx subnet-auditor migrate scan https://github.com/RaoFoundation/bittensor-subnet-template
 ```
 
-Install with `pip install subnet-auditor`. For an isolated command-line tool, use `uv tool install subnet-auditor` or run
-
-```bash
-pipx install subnet-auditor
-```
-
-The newest state between releases is at `git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public`.
+For your own subnet install the command, with `pipx install subnet-auditor` or `uv tool install subnet-auditor`. The newest
+state between two releases is at `git+https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public`.
 
 ```bash
 subnet-auditor migrate scan path/to/subnet               # what bittensor 11 breaks, line by line
@@ -222,7 +245,7 @@ what was right and what was wrong, in a line or two.
 | Criterion | Look at |
 |---|---|
 | Relevance | whoever mines or validates runs code that others change: in 90 days, [104 steps](demo-reports/held-back.md) up in what no miner gets; on [98 of 145 subnets](#every-day-who-decides-what-the-miners-are-paid) one account alone decides who is paid; a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); bittensor 11 breaks [78 of 107](demo-reports/census.md) public repositories |
-| Practical value | [two](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) [pages](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) for every miner without an installation; [one line](docs/updates.md#in-front-of-an-automatic-update) in front of an updater; [GO or NO-GO](#before-a-launch-your-code-against-the-live-subnet) for a subnet's number; [one command](#try-it) to bittensor 11 |
+| Practical value | Public [rewards](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) and [validator](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) dashboards, [rule changes](docs/rules.md) and [newcomer outcomes](docs/newcomers.md), [one line](docs/updates.md#in-front-of-an-automatic-update) in front of an updater; [GO or NO-GO](#before-a-launch-your-code-against-the-live-subnet) for a subnet's number; [one command](#try-it) to bittensor 11 |
 | Technical execution | [three blind exams](demo-reports/update-exam.md), with what it failed; [3,915 comparisons on a chain](demo-reports/chain-proof.md); [the table of checks](#how-it-was-checked); [the limits](#what-it-does-not-do) |
 | Originality | an update's authors, its code and the chain held against each other; a board that holds code against the live chain; the same payout once more without the account that decides it; an adapter that lets old and new neurons share a subnet |
 | Developer experience | one line to install, no key, a dry run by default, pages that need nothing installed, reports that name file and line |
@@ -236,6 +259,8 @@ what was right and what was wrong, in a line or two.
 | [Rewards held back](demo-reports/held-back.md): every subnet, every twelve hours of 90 days | a script counts them again in less than a minute, from [published readings](docs/updates.md#where-the-readings-come-from) that anybody can check |
 | What is said to be burned or recycled, against [the chain's own books](docs/updates.md#checked-against-the-chains-own-books) | on 135 of 135 subnets the same, to 1 % of all rewards; checked again every day |
 | What each miner is paid, worked out from the validators' scores, against [what the chain wrote down](docs/validators.md#is-it-right) | 152 of 152 mechanisms on 145 subnets passed the 1 % tolerance check. The largest allocation gap was 0.322 percentage points at [block 9,821,641](demo-reports/score-check.json) |
+| Each rule of a subnet, against [the node's own list of them](docs/rules.md#is-it-right) | 4,495 of 4,495 values on 145 subnets the same; checked again every day |
+| When each place was taken, by whom, and what it is paid, against [the node's own list](docs/newcomers.md#is-it-right) | 36,256 of 36,256 places on 146 subnets the same, and 5,438 of 5,438 miners got what the tool says; checked again every day |
 | [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,915 comparisons: 3,888 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
 | The main network, read only: subnet 1 at block 9,807,205 (2026-12-26), blocking and async client | 1,349 questions, the same answers, 3 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |

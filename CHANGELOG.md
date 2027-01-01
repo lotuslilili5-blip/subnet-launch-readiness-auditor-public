@@ -1,6 +1,19 @@
 # Changelog
 
-## 1.2.0
+## 1.3.0
+
+**Which rules did a subnet change?** A subnet has more than 40 settings, its owner can change most of them, and the chain
+sends nobody a message. `subnet-auditor rules N` says 42 of them in plain words, shows how the other subnets have each, and
+lists what was changed in the last days with the block. AI coding tools ask with `show_subnet_rules`, and the dashboard
+shows the last 90 days of every subnet, for miners, validators or holders alone, with a feed (`docs/rules.md`). A daily
+check compares what the tool reads with the node's own answer, and each name, key and default with the catalogue that the
+chain itself carries (`tools/check_rules.py`).
+
+**What becomes of new miners?** `subnet-auditor newcomers N` samples miner pay every 12 hours: how many of the last
+newcomers were ever paid, how many are paid now, and how many were replaced without pay.
+It compares the first observed payment interval with current protection and reports separate times for the last
+sample and current settings. The dashboard and `show_newcomers` use the same readings ([method](docs/newcomers.md)). What a
+miner is paid is compared every day with the chain's own record of the last payouts (`tools/check_newcomers.py`).
 
 **Update evidence.** The code verdict remains visible when a requested chain receipt fails. Automation
 still stops. The daily reward comparison separates the commit from its historical baseline and shows
@@ -16,6 +29,28 @@ and treats numeric reward identifiers as values. Small shares stay visible near 
 
 **Launch checks.** The auditor follows fixed Typer command registries without importing the target project.
 The website links directly to a historical reward case, a launch check and a migration example.
+
+`validators N` says so when a subnet is not started yet, as then nobody is paid whatever the scores say.
+
+Correction: the list of real changes of owner held 17 for 90 days. It had left out young subnets, and subnets whose owner
+changed more than once. There were 31, and the tool tells of 24 of them beforehand (`demo-reports/owner-changes.json`).
+
+Correction: the days that the page about validators brought along came from a quicker reading. Of 2,601 readings 58, on four
+subnets, named another account as the one that decides, and 11 gave another share to the others. The days since 2 December
+2026 were worked out anew with the tool itself; the older ones are left out.
+
+The daily check tells a node that does not answer from a number that differs, and only the second opens an issue.
+
+The page about validators shows an announced move of the owner for 90 days instead of 30: one came after 35 days.
+
+`subnet-auditor --help` names every command.
+
+A connection to the chain that breaks off is made again before the tool gives up.
+
+Fewer false alarms in code that already runs on bittensor 11: a name that the class itself has set, an import with a
+second way out further up, and the chain's own runtime calls are left alone.
+
+## 1.2.0
 
 **Who decides what the miners are paid?** `subnet-auditor validators N` works out the last payout of a subnet from the
 validators' scores, says whether one account decided it alone, what the others would have paid without it, whose power is

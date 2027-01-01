@@ -28,7 +28,8 @@ _PUTS = re.compile(r"^[ \t]*[\w.]+\.\w+[ \t]*(?::[^=\n]*)?=[^=]", re.MULTILINE)
 _TEST_DIRS = frozenset({"tests", "test", "testing"})
 _SDK_IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+bittensor\b", re.MULTILINE)
 _DEFINED = re.compile(
-    r"^(?:[ \t]*class[ \t]+(\w+)|[ \t]+(?:async[ \t]+)?def[ \t]+(\w+)|[ \t]+(\w+)[ \t]*=[ \t]*(?:static|class)method\()",
+    r"^(?:[ \t]*class[ \t]+(\w+)|[ \t]+(?:async[ \t]+)?def[ \t]+(\w+)|[ \t]+(\w+)[ \t]*=[ \t]*(?:static|class)method\("
+    r"|[ \t]+(self\.\w+(?:[ \t]*,[ \t]*self\.\w+)*)[ \t]*(?::[^=\n]+)?=(?!=))",
     re.MULTILINE,
 )
 
@@ -47,6 +48,7 @@ class Own:
 
     uses_sdk: bool = False  # whether any file, tests aside, imports bittensor or the adapter
     methods: dict[str, frozenset[str]] = field(default_factory=dict)  # method -> the classes that define it
+    sets: dict[str, frozenset[str]] = field(default_factory=dict)  # attribute -> the classes that set it on self
     classes: frozenset[str] = frozenset()
     fields: frozenset[str] = frozenset()
     given: dict[str, Evidence] = field(default_factory=dict)  # bittensor.X -> where the program sets it
@@ -54,7 +56,7 @@ class Own:
 
     @classmethod
     def of(cls, texts: Iterable[str]) -> Own:
-        uses, methods, classes, fields = False, {}, set(), set()
+        uses, methods, sets, classes, fields = False, {}, {}, set(), set()
         for text in texts:
             uses = uses or _SDK_IMPORT.search(text) is not None
             fields.update(_FIELD.findall(text))
@@ -63,10 +65,13 @@ class Own:
                 if match[1]:
                     current = match[1].lower()
                     classes.add(current)
+                elif match[4]:
+                    for name in match[4].split(","):
+                        sets.setdefault(name.strip().removeprefix("self."), set()).add(current)
                 else:
                     methods.setdefault(match[2] or match[3], set()).add(current)
-        return cls(uses, {name: frozenset(found) for name, found in methods.items()}, frozenset(classes),
-                   frozenset(fields))
+        made_by, set_by = ({name: frozenset(found) for name, found in all_of.items()} for all_of in (methods, sets))
+        return cls(uses, made_by, set_by, frozenset(classes), frozenset(fields))
 
 
 def _puts(tree: ast.Module | None) -> list[tuple[str, int]]:

@@ -395,6 +395,13 @@ class WordsTests(unittest.TestCase):
         self.assertIn("not compared with the chain, as the node has forgotten the last payout.", forgotten)
         nothing = scores.to_markdown(read(subnet(scores={}, booked={})))
         self.assertIn("**No score counts yet, so the chain pays no miner.**", nothing)
+        self.assertNotIn("not started yet", nothing)
+
+    def test_a_subnet_that_is_not_started(self) -> None:
+        found = read(Votes([1, 2, 3], {0: 0.2, 1: 0.8}, {1: {2: 1}}, started=False))
+        for said in (scores.to_markdown(found), scores.told(found)["decides"]):
+            self.assertIn("The subnet is not started yet: until its owner does that, nobody is paid.", said)
+            self.assertIn("with 80 % of the scoring power", said)
 
     def test_the_words_about_a_newcomer(self):
         text = scores.to_markdown(read(subnet()))

@@ -1,18 +1,22 @@
 """README.md, docs/, PITCH.md and the migration-report issue template agree with what was measured."""
 
 import ast
+import gzip
 import json
 import re
+import time
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from auditor.migrate.command import SUBCOMMANDS
+from auditor.rulebook import RULES
 from auditor.tools import TOOLS
 
 ROOT = Path(__file__).resolve().parents[1]
 PITCH = ROOT / "PITCH.md"
 TEMPLATE = ROOT / ".github" / "ISSUE_TEMPLATE" / "migration-report.md"
-DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md", "validators.md")]
+DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md", "validators.md", "rules.md", "newcomers.md")]
 TOTALS = json.loads((ROOT / "demo-reports" / "real-subnets.json").read_text(encoding="utf-8"))["totals"]
 PROOF = json.loads((ROOT / "demo-reports" / "chain-proof.json").read_text(encoding="utf-8"))
 
@@ -121,12 +125,79 @@ class DocsTests(unittest.TestCase):
         self.assertIn(f"on {owners['same']} of {owners['subnets']} subnets", _flat(_text(DOCS[4])))
         self.assertIn(f"on {owners['with_locks']} of {owners['subnets']} subnets, somebody else than the owner on {owners['others_have_locked']}, and on one of them", _flat(_text(DOCS[4])))
         self.assertEqual(owners["about_to_change"], 1)
-        seen = [one["seen_at_the_block_before"] for one in json.loads(_text(ROOT / "demo-reports" / "owner-changes.json"))["changes"]]
-        self.assertEqual((seen.count("locks"), seen[-5:].count(None), seen.count(None)), (1, 4, 5))
-        told, moves = len(seen) - seen.count(None), len(seen) - 1
-        self.assertIn(f"{len(seen)} subnets had another owner than 90 days before", _flat(_text(DOCS[4])))
-        self.assertIn(f"The other {moves} were moves: {seen.count('announced')} of them had been announced on the chain, and the newest {seen.count(None)} had not", _flat(_text(DOCS[4])))
-        self.assertIn(f"So it tells of {told} of {len(seen)} beforehand", _flat(_text(DOCS[4])))
+        real = json.loads(_text(ROOT / "demo-reports" / "owner-changes.json"))
+        seen = Counter(one["seen_at_the_block_before"] for one in real["changes"])
+        times, on = sum(seen.values()), len({one["subnet"] for one in real["changes"]})
+        self.assertEqual((seen["locks"], set(seen)), (1, {"locks", "announced", None}))
+        told = _flat(_text(DOCS[4]))
+        self.assertIn(f"the owner changed {times} times, on {on} of {real['subnets']} subnets", told)
+        self.assertIn(f"The other {times - 1} were moves: {seen['announced']} of them had been announced on the chain, and {seen[None]} had not", told)
+        self.assertIn(f"So it tells of {times - seen[None]} of {times} beforehand", told)
+        self.assertRegex(_flat(self.readme), rf"\[{times} real changes of owner\]\S+ in 90 days it would have told {times - seen[None]} beforehand")
+        every = json.loads(gzip.decompress((ROOT / "web" / "rules.json.gz").read_bytes()))["changes"]
+        self.assertEqual(sorted((one["subnet"], one["block"]) for one in real["changes"]), sorted((one[0], one[2]) for one in every if one[1] == "SubnetOwner"))
+        rules = json.loads(_text(ROOT / "demo-reports" / "rule-check.json"))
+        self.assertEqual(rules["same"], rules["values"])
+        same = f"{rules['same']:,} of {rules['values']:,} values"
+        for name in ("README.md", "PITCH.md", "docs/rules.md"):
+            self.assertIn(same, _flat(_text(ROOT / name)))
+        self.assertIn(f"{same} on {rules['subnets']} subnets the same", self.readme)
+        left = len(rules["not_compared"])
+        self.assertIn(f"{rules['rules']} rules on each of {rules['subnets']} subnets. The other {left} are", _flat(_text(ROOT / "docs" / "rules.md")))
+        self.assertEqual(rules["rules"] + left, len(RULES))
+        self.assertEqual(rules["as_in_the_catalogue"], len(RULES))
+        self.assertIn(f"{len(RULES)} of {len(RULES)} have the name, the key and the default", _flat(_text(ROOT / "docs" / "rules.md")))
+        self.assertIn(f"which of its {len(RULES)} rules", _flat(_text(PITCH)))
+        places = json.loads(_text(ROOT / "demo-reports" / "newcomer-check.json"))
+        self.assertEqual(places["same"], places["places"])
+        for name in ("README.md", "docs/newcomers.md"):
+            self.assertIn(f"{places['same']:,} of {places['places']:,} places", _flat(_text(ROOT / name)))
+        came = json.loads(_text(ROOT / "demo-reports" / "newcomers.json"))
+        paid, lost = (f"{100 * came[kind] / came['came']:.0f} %" for kind in ("paid", "pushed_out_without_pay"))
+        now = f"{100 * came['paid_at_the_last_reading'] / came['came']:.0f} %"
+        self.assertEqual(came["came"], came["paid"] + came["pushed_out_without_pay"] + came["waiting"])
+        nobody, ten, asleep = came["of_these_were_paid"]["nobody"], came["ten_or_more_came"], came["nobody_paid_and_not_started"]
+        self.assertIn(f"miners took {came['came']:,} places: {paid} were paid at least once, {now} were paid at the last sample, and {lost} were replaced without observed pay. On {nobody} of the {ten} subnets where ten or more came, no newcomer pay was observed. {asleep} of these", _flat(self.readme))
+        self.assertIn(f"of {came['came']:,} places taken in {came['days']} days, {now} were paid at the last sample", _flat(_text(ROOT / "PITCH.md")))
+        told = _flat(_text(ROOT / "docs" / "newcomers.md"))
+        self.assertIn(f"miners took {came['came']:,} places, on {came['with_newcomers']} of the {came['subnets']} subnets", told)
+        self.assertIn(f"{paid} of these newcomers were paid at least once, but only {now} were paid at the last reading. {lost} were replaced with no pay observed", told)
+        for words, number in came["of_these_were_paid"].items():
+            self.assertIn(f"| {words} | {number}", told)
+        self.assertIn(f"first observed pay within {came['first_pay_on_the_middle_subnet_within_hours']} hours. For {100 * came['paid_after_protection'] / came['paid']:.0f} % of all who were paid, on {came['paid_after_protection_on']} subnets", told)
+        kept = json.loads(gzip.decompress((ROOT / "web" / "rules.json.gz").read_bytes()))
+        changes, names = kept["changes"], {rule.item: rule.name for rule in RULES}
+        self.assertEqual(round((kept["block"] - kept["first"]) / 7200), 90)
+        often = f"{len(changes):,} times, on {len({one[0] for one in changes})} of"
+        for name in ("README.md", "docs/rules.md"):
+            self.assertIn(often, _flat(_text(ROOT / name)))
+        told = _text(ROOT / "docs" / "rules.md")
+        owner_cannot = Counter(one[1] for one in changes if one[1] in {rule.item for rule in RULES if rule.root} - {"SubnetOwner"})
+        self.assertEqual(set(owner_cannot), {"SubnetEmissionEnabled", "MaxAllowedValidators"})
+        self.assertIn(f"{owner_cannot.total()} of these changes no owner can make directly: {owner_cannot['SubnetEmissionEnabled']} times the network decided whether it adds TAO to a pool, and {owner_cannot['MaxAllowedValidators']} times the", _flat(told))
+        self.assertIn(f"{owner_cannot.total()} of these changes no owner can make directly", _flat(self.readme))
+        switched = {(one[0], one[2]) for one in changes if one[1] == "SubnetEpochConsensus"}
+        self.assertTrue(all((one[0], one[2]) in switched for one in changes if one[1] == "MaxAllowedValidators"))
+        for item, number in Counter(one[1] for one in changes).most_common(8):
+            self.assertIn(f"| {names[item]} | {number:,} | {len({one[0] for one in changes if one[1] == item})} |", told)
+        began = {one[0]: one[2] for one in changes if one[1] == "SubtokenEnabled" and one[5] == "01"}
+        first = [one for one in sorted(changes, key=lambda one: one[2]) if one[1] != "SubtokenEnabled" and one[2] <= began.get(one[0], 0) + 14 * 7200]
+        self.assertIn(f"{len(began)} subnets were started in the 90 days", _flat(told))
+        self.assertIn(f"Only one of the {len(began)} had changed nothing", _flat(told))
+        self.assertEqual(len(began) - len({one[0] for one in first}), 1)
+        for item, number in Counter(item for _, item in {(one[0], one[1]) for one in first}).most_common(4):
+            self.assertIn(f"| {names[item]} | {number} |", told)
+        price = {one[0]: int.from_bytes(bytes.fromhex(one[5]), "little") / 10**9 for one in first if one[1] == "MinBurn"}
+        self.assertIn(f"{sum(value >= 0.99 for value in price.values())} of the {len(price)} had set 0.99 TAO or more", _flat(told))
+        on_the_day = [one for one in changes if one[0] == 3 and "2026-12-20" == time.strftime("%Y-%m-%d", time.gmtime(one[3]))]
+        self.assertEqual(sorted(re.findall(r"block ([\d,]+): \*\*([^*]+)\*\*", told)), sorted((f"{one[2]:,}", names[one[1]]) for one in on_the_day))
+        for name, words in (
+            ("README.md", "each of {} rules"),
+            ("CHANGELOG.md", "says {} of them"),
+            ("docs/rules.md", "{} rules are not all"),
+            ("web/rules.html", "Here {} rules are read"),
+        ):
+            self.assertIn(words.format(len(RULES)), _flat(_text(ROOT / name)))
         text = _text(ROOT / "demo-reports" / "held-back.md")
         self.assertIn(f"**{silent['subnets']} of {silent['of_subnets']}**", text)
 

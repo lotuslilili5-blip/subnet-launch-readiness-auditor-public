@@ -87,6 +87,14 @@ class HandedClientTests(unittest.TestCase):
         self.assertEqual(self.found(code, own=own), [("B-SUBTENSOR", 3, "name")])
         own += "class SubtensorPool:\n    def tempo(self, netuid):\n        return 1\n"
         self.assertEqual(self.found(code, own=own), [])
+        code = "def f(subtensor):\n    return subtensor.chain_endpoint\n"
+        for sets in ("self.chain_endpoint = url", "self.name, self.chain_endpoint = url", "self.chain_endpoint: str = url"):
+            with self.subTest(sets=sets):
+                self.assertEqual(self.found(code, own=f"class Neuron:\n    def __init__(self, url):\n        {sets}\n"),
+                                 [("B-SUBTENSOR", 2, "name")])
+                own = f"class Subtensor:\n    def __init__(self, url):\n        {sets}\n"
+                self.assertEqual(self.found(code, own=own), [])
+        code = "def f(chain, subtensor, metagraph):\n    chain.get_current_block()\n    subtensor.tempo(1)\n"
         double = "class FakeChain:\n    def get_current_block(self):\n        return 1\n"
         self.assertEqual(self.found(code, **{"tests/conftest": double})[0], ("A-BLOCK", 2, "name"))
 
@@ -101,6 +109,7 @@ class HandedClientTests(unittest.TestCase):
             "    mock_chain.get_current_block()\n"
             "    return node.state.metagraph\n"
             "    subtensor.subnets.metagraph(1)\n"
+            "    sdk.runtime_api.StakeInfoRuntimeApi.get_stake_availability_for_coldkeys([])\n"
         )
         self.assertEqual(self.found(code), [])
 
@@ -1678,6 +1687,9 @@ class MovedAlreadyTests(unittest.TestCase):
                 self.assertEqual(sorted(pairs(scan({"b.py": "import bittensor\n", "a.py": code}))), expected)
         code = f"try:\n    {new}\nexcept KeyError:\n    {old}\n"
         self.assertEqual(pairs(scan({"a.py": code})), [("B-MOVED", 4)])
+        code = "try:\n    {}\nexcept ImportError:\n    try:\n        {}\n    except ImportError:\n        raise\n"
+        self.assertEqual(pairs(scan({"b.py": "import bittensor\n", "a.py": code.format(new, wallet)})), [])
+        self.assertEqual(pairs(scan({"a.py": code.format(old, wallet)})), [("B-MOVED", 2), ("B-WALLET", 5)])
 
     def test_nothing_but_an_earlier_release_of_11(self) -> None:
         lock = '[[package]]\nname = "bittensor"\nversion = "11.3.0"\n'

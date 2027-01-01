@@ -21,7 +21,7 @@ jobs:
     concurrency:
       group: page-${{ github.ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 75 # every step twice, if it must be; mostly it is done in 15
     outputs:
       publish: ${{ steps.pages.outputs.publish }}
     steps:
@@ -35,31 +35,41 @@ jobs:
       - name: Build the page
         run: python3 web/build.py site
       - name: Read the chain and the repositories for the bulletin
-        env:
-          LAST: https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public
         run: |
-          get() { curl --fail --silent --show-error --create-dirs --output "site/$1" "$LAST/$1" || true; }
-          get past.json  # what was read of the chain's past does not have to be read again; the node would not answer it all
+          python3 web/last.py site past.json  # what was read of the chain's past does not have to be read again; the node would not answer it all
           make() { timeout --signal=INT --kill-after=20 480 python3 web/bulletin.py site; }
           # What fails once can be a server on the way. The daily check tells when the page has become old.
           make || { sleep 60; make; } || {
             echo "::warning::The bulletin could not be made; the last one is kept, with its date."
-            for file in bulletin.json bulletin.xml; do get "$file"; done
-            for number in $(jq ".subnets[].netuid" site/bulletin.json); do get "timeline/$number.json"; done
+            python3 web/last.py site bulletin.json bulletin.xml
+            python3 web/last.py site $(jq --raw-output '.subnets[].netuid | "timeline/\(.).json"' site/bulletin.json)
           }
       - name: Read the chain for the page about validators
-        env:
-          LAST: https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public
         run: |
-          get() { curl --fail --silent --show-error --retry 3 --output "site/$1" "$LAST/$1" || true; }
-          get votes.json  # one reading of each day
+          python3 web/last.py site votes.json  # one reading of each day
           make() { timeout --signal=INT --kill-after=20 360 python3 web/validators.py site; }
           make || { sleep 60; make; } || {
             echo "::warning::The page about validators could not be made; the last one is kept, with its date."
-            for file in validators.json validators.xml; do get "$file"; done
+            python3 web/last.py site validators.json validators.xml
           }
           # GitHub does not start every run: a day of the last week without a reading is read now, for the next time
           timeout --signal=INT --kill-after=20 300 python3 web/validators.py site --day-before || echo "not this time"
+      - name: Read the chain for the page about rules
+        run: |
+          python3 web/last.py site rules-kept.json  # the changes that are known, and up to which block
+          make() { timeout --signal=INT --kill-after=20 360 python3 web/rules.py site; }
+          make || { sleep 60; make; } || {
+            echo "::warning::The page about rules could not be made; the last one is kept, with its date."
+            python3 web/last.py site rules.json rules.xml rules-kept.json
+          }
+      - name: Read the chain for the page about newcomers
+        run: |
+          python3 web/last.py site newcomers-kept.json  # who is known to have come, and up to which block
+          make() { timeout --signal=INT --kill-after=20 360 python3 web/newcomers.py site; }
+          make || { sleep 60; make; } || {
+            echo "::warning::The page about newcomers could not be made; the last one is kept, with its date."
+            python3 web/last.py site newcomers.json newcomers-kept.json
+          }
       - name: Try it in a browser
         env:
           CHANNEL: chrome  # the one that this machine has
@@ -67,7 +77,7 @@ jobs:
           SITE: site
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
-          node --test web/source.test.mjs web/bulletin.test.mjs web/validators.test.mjs web/page.test.mjs
+          node --test web/source.test.mjs web/bulletin.test.mjs web/validators.test.mjs web/rules.test.mjs web/newcomers.test.mjs web/page.test.mjs
       - name: Is GitHub Pages on in this repository?
         id: pages
         env:
@@ -104,7 +114,7 @@ jobs:
         env:
           PAGE: ${{ steps.deploy.outputs.page_url }}
         run: |
-          for file in index.html bulletin.html bulletin.json bulletin.xml past.json validators.html validators.json validators.xml votes.json app.js worker.js tool.zip example.json pyodide/pyodide.asm.wasm; do
+          for file in index.html bulletin.html bulletin.json bulletin.xml past.json validators.html validators.json validators.xml votes.json rules.html rules.json rules.xml rules-kept.json newcomers.html newcomers.json newcomers-kept.json app.js worker.js tool.zip example.json pyodide/pyodide.asm.wasm; do
             curl --fail --silent --show-error --retry 8 --retry-all-errors --output /dev/null \
               --write-out "%{http_code} %{size_download} bytes  $file\n" "$PAGE$file"
           done

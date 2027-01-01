@@ -317,7 +317,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn(f"{proof['total']:,}", text)
         made = {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
         made |= {place for package in build.PACKAGES for place in package.files.values()} | {"example.json", "example.patch"}
-        made |= {"bulletin.json", "bulletin.xml", "validators.json", "validators.xml"}  # web/bulletin.py and web/validators.py make them
+        made |= {"bulletin.json", "bulletin.xml", "validators.json", "validators.xml", "rules.json", "rules.xml", "newcomers.json"}  # the programs beside them make them
         asked = set(re.findall(r'(?:src|href)="(?!https?:|[#?]|\./")([^"]+)"', text))
         self.assertIn("bulletin.html?subnets=50", asked)
         # A filtered link still requests the same static asset.

@@ -1,0 +1,12 @@
+{
+  "schema": "slra-newcomer-check/1",
+  "network": "finney",
+  "block": 9846914,
+  "subnets": 146,
+  "places": 36256,
+  "same": 36256,
+  "paid": 5386,
+  "payouts": 109,
+  "paid_by_the_record": 5438,
+  "same_pay": 5438
+}

@@ -232,4 +232,8 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except ChainError as error:
+        print(f"Not checked to the end: {error}", file=sys.stderr)
+        raise SystemExit(3) from None

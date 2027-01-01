@@ -34,6 +34,7 @@ RAO = 1_000_000_000
 _PALLET = "SubtensorModule"
 _SECONDS = 20
 _PAUSES = (1, 3, 9)  # seconds before a node that is busy is asked again
+_AGAIN = 2  # so often a connection that broke is made again
 # The public archive node takes about a hundred requests in a minute from one address, and then none for 60 seconds. Apart
 # from that it answers about ninety questions about the past, and then four in a minute (seen in December 2026).
 _LANES, _TOGETHER = 4, 8  # the most requests at the same time, and the most questions in one
@@ -264,7 +265,7 @@ class _Line:
 
     def _sent(self, sent: list[_Question]) -> list[_Question]:
         """Settle these questions; those that have to be asked again are returned."""
-        pauses = list(_PAUSES)
+        pauses, breaks = list(_PAUSES), _AGAIN
         while True:
             try:
                 answers = self._answers(sent)
@@ -281,7 +282,11 @@ class _Line:
                     self.most = self.full = 1
                     return sent
                 why = self._no(f"answers with an error ({error.code})")
-            except (OSError, ValueError, http.client.HTTPException):
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                if breaks and _broke(error):
+                    breaks -= 1
+                    time.sleep(_PAUSES[0])
+                    continue
                 why = self._no("cannot be reached at")
             for one in sent:
                 one.settle(why=why)
@@ -348,6 +353,12 @@ class _Line:
         )
         wait = f" and wants no question from here for {rest} seconds" if rest else ""
         return f"{said}{wait}: nothing about it was checked"
+
+
+def _broke(error: Exception) -> bool:
+    """Whether a connection that was there was lost: not that nobody answers at the address, or that it is closed."""
+    lost = error.reason if isinstance(error, urllib.error.URLError) else error
+    return isinstance(lost, (ConnectionResetError, BrokenPipeError, TimeoutError, http.client.HTTPException))
 
 
 def question(method: str, params: list, number: int = 1) -> str:
@@ -499,6 +510,7 @@ def plain(text: str) -> str:
     """What somebody else wrote, as one line that can stand in a report."""
     kept = "".join(one if one.isprintable() else " " for one in text)
     kept = " ".join(kept.replace("`", "'").replace("|", "/").replace("<", "(").replace(">", ")").split())
+    kept = kept.replace("](", "] (")  # a link of Markdown shows other words than where it leads
     return kept if len(kept) <= _LONGEST_TEXT else kept[: _LONGEST_TEXT - 1] + "…"
 
 

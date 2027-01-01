@@ -1217,7 +1217,8 @@ class _FileScan:
         own = self.copies.own
         if found.kind == "metagraph":
             return any("metagraph" in name for name in own.classes)
-        return any("subtensor" in name for name in own.methods.get(node.attr, ()))
+        makers = own.methods.get(node.attr, frozenset()) | own.sets.get(node.attr, frozenset())
+        return any("subtensor" in name for name in makers)
 
     def _built(self, path: str | None) -> _Obj | None:
         """The object that a call of ``path`` gives, or that an annotation with it describes."""
@@ -1388,14 +1389,15 @@ class _FileScan:
         """Whether the import is one of two, for 10 and for 11, and the other one works: ``try`` it, ``except
         ImportError`` take the other."""
         above = self.parents.get(node)
-        handler = above if isinstance(above, ast.ExceptHandler) else None
-        attempt = self.parents.get(above) if handler is not None else above
-        if not isinstance(attempt, (ast.Try, ast.TryStar)) or handler is None and node not in attempt.body:
-            return False
-        ways_out = [one for one in attempt.handlers if catches_import(one)]
-        if handler is not None:
-            return handler in ways_out and self._all_in_11(attempt.body)
-        return any(self._all_in_11(one.body) for one in ways_out)
+        if isinstance(above, (ast.Try, ast.TryStar)) and node in above.body:
+            if any(catches_import(one) and self._all_in_11(one.body) for one in above.handlers):
+                return True
+        while above is not None:  # the other way may itself be a ``try``, or stand in a function
+            if isinstance(above, ast.ExceptHandler) and catches_import(above):
+                if self._all_in_11(self.parents[above].body):
+                    return True
+            above = self.parents.get(above)
+        return False
 
     def _all_in_11(self, body: list[ast.stmt]) -> bool:
         wanted = [
@@ -2220,7 +2222,7 @@ def _settings_free(node: ast.AST) -> bool:
 
 
 # the namespace of 11's client, bittensor 10's grouped client and what stands in for a client in a test
-_NOT_THE_CLIENT = re.compile(r"^subnets$|_api$|mock|fake|stub", re.IGNORECASE)
+_NOT_THE_CLIENT = re.compile(r"^subnets$|_api$|RuntimeApi$|mock|fake|stub", re.IGNORECASE)
 
 
 def _last_name(node: ast.AST) -> str:

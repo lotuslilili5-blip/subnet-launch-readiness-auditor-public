@@ -293,7 +293,7 @@ class WatchTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(main(["watch", "--netuid", "1", "--netuid", "3"]), 0)
             self.assertIn(
-                "| 1 | Even / (a)(b) | 30 % | 30 % | no change that lasts | miners 29 %, ", out.getvalue()
+                "| 1 | Even / (a) (b) | 30 % | 30 % | no change that lasts | miners 29 %, ", out.getvalue()
             )
             self.assertIn("| 3 | Moves daily | 10 % | between 10 % and 90 % |", out.getvalue())
             with redirect_stdout(io.StringIO()) as out:

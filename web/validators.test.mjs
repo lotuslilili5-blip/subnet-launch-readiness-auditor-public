@@ -118,6 +118,8 @@ test("one subnet with all that is known of it", async () => {
   const said = await text("#subnet-9");
   for (const part of ["Decision on 9.", "Since 27 Dec.", "After that.", "Paid to some.", "So much alpha.", "Owner9 (the owner)", "gives no score that counts", "And 4 more accounts, with less.", "the same as the chain wrote down", "two mechanisms", "27 Dec to now: <img", "21 Nov to 26 Dec: Nobody alone", "20 Nov: No score counted"]) assert.ok(said.includes(part), `${part} in ${said}`);
   assert.equal(await page.locator("#numbers").inputValue(), "9, 77");
+  assert.deepEqual(await page.locator(".elsewhere a").evaluateAll((all) => all.map((one) => one.getAttribute("href"))), ["bulletin.html?subnets=9", "rules.html?subnets=9", "newcomers.html?subnets=9"]);
+  assert.equal(await text(".elsewhere"), "More about subnet 9: rewards held back, which rules were changed, what became of new miners.");
   assert.equal(await page.locator(".subnet").count(), 1);
   await page.click("text=Show all subnets");
   await page.waitForSelector("#subnet-1");

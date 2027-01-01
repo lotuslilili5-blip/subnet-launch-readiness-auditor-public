@@ -26,6 +26,8 @@ from auditor.model import AuditError
 from auditor.update import timeline, watch
 from tests.fake_chain import Chain
 from tests.fake_votes import Votes
+from tests.test_newcomers import STEPS, Node
+from tests.test_rulebook import HEAD, Past
 from tests.test_watch import FETCHED
 from tests.test_watch import Node as Held
 
@@ -271,7 +273,7 @@ class DescriptionTests(unittest.TestCase):
                 self.assertEqual((schema["type"], schema["additionalProperties"]), ("object", False))
                 self.assertLessEqual(set(schema["required"]), set(schema["properties"]))
                 self.assertTrue(all(field["description"] for field in schema["properties"].values()))
-        self.assertLess(len(json.dumps(list(self.tools.values()))), 12_000)  # every conversation pays for it
+        self.assertLess(len(json.dumps(list(self.tools.values()))), 12_700)  # every conversation pays for it
 
     def test_one_tool_writes(self) -> None:
         reading = {name for name, tool in self.tools.items() if tool["annotations"]["readOnlyHint"]}
@@ -279,7 +281,15 @@ class DescriptionTests(unittest.TestCase):
         near = {name for name, tool in self.tools.items() if not tool["annotations"]["openWorldHint"]}
         self.assertEqual(near, {"lookup_bittensor_name", "check_bittensor_code", "apply_migration"})
         for name in (
-            set(self.tools) - near - {"check_miner_rewards", "check_validators", "show_subnet_timeline"}
+            set(self.tools)
+            - near
+            - {
+                "check_miner_rewards",
+                "check_validators",
+                "show_newcomers",
+                "show_subnet_rules",
+                "show_subnet_timeline",
+            }
         ):  # the others take the address of a repository
             self.assertIn(
                 "https://github.com/", self.tools[name]["inputSchema"]["properties"]["path"]["description"]
@@ -520,6 +530,31 @@ class ToolTests(unittest.TestCase):
         self.assertIn("`netuid` must be at most 65535", self.talk.refused("check_launch", netuid=65536))
         self.assertIn("network must be one of", self.talk.refused("check_launch", netuid=1, network="x"))
 
+    def test_the_rules_of_a_subnet(self) -> None:
+        chain = Past((HEAD - 100, 7, "MinBurn", (3 * 10**9).to_bytes(8, "little")))
+        with mock.patch("auditor.tools.node", return_value=chain) as node:
+            said = self.talk.call("show_subnet_rules", netuid=7, days=2)
+            node.assert_called_once_with(watch.HISTORY)
+            self.assertIn("**Lowest price of a place**: 0.0005 TAO → **3 TAO**", said)
+            self.assertIn("| Blocks between two payouts | 360 blocks (72 minutes) | the same (3 of 3)", said)
+            self.assertNotIn(
+                "Changed in", self.talk.call("show_subnet_rules", netuid=7, days=0, network="test")
+            )
+            node.assert_called_with("test")
+            self.assertIn("there is no subnet 12", self.talk.refused("show_subnet_rules", netuid=12))
+
+    def test_what_became_of_new_miners(self) -> None:
+        with mock.patch("auditor.tools.node", return_value=Node({7: STEPS})) as node:
+            said = self.talk.call("show_newcomers", netuid=7)
+            node.assert_called_once_with(watch.HISTORY)
+            self.assertIn("In the last 30 days miners took 3 places, for 2 accounts.", said)
+            self.assertIn(
+                "In the last 2 days", self.talk.call("show_newcomers", netuid=7, days=2, network="test")
+            )
+            node.assert_called_with("test")
+            self.assertIn("there is no subnet 12", self.talk.refused("show_newcomers", netuid=12))
+            self.assertIn("`days` must be at least 1", self.talk.refused("show_newcomers", netuid=7, days=0))
+
     def test_who_decides_the_pay(self) -> None:
         votes = Votes([1, 2, 3], {0: 0.2, 1: 0.8}, {0: {2: 1}, 1: {2: 1}}, {2: 1.0})
         with mock.patch("auditor.tools.node", return_value=votes) as node:
@@ -537,6 +572,7 @@ class ToolTests(unittest.TestCase):
         with mock.patch("auditor.tools.node", return_value=chain):
             said = self.talk.call("check_launch", netuid=7, path=folder)
         self.assertIn("`check_validators` shows who scores", said)
+        self.assertIn("`show_subnet_rules` shows all its settings", said)
         self.assertNotIn("`validators 7`", said)
 
     def test_an_update_and_what_the_miners_get(self) -> None:

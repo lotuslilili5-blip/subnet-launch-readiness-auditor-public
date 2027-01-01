@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from auditor import scores  # noqa: E402
-from auditor.chain import node  # noqa: E402
+from auditor.chain import ChainError, node  # noqa: E402
 
 ENOUGH = 0.9  # of the mechanisms that get a part of the miners' pay
 
@@ -75,4 +75,8 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except ChainError as error:
+        print(f"Not checked to the end: {error}", file=sys.stderr)
+        raise SystemExit(3) from None

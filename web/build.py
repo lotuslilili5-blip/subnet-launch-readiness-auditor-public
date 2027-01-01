@@ -47,6 +47,12 @@ PAGE = (
     "bulletin.js",
     "validators.html",
     "validators.js",
+    "rules.html",
+    "rules.css",
+    "rules.js",
+    "newcomers.html",
+    "newcomers.css",
+    "newcomers.js",
     "dom.js",
 )
 FILE = 10_000_000  # the largest file that the page downloads, in bytes

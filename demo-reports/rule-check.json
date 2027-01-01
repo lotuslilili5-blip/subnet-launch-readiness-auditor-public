@@ -1,0 +1,23 @@
+{
+  "schema": "slra-rule-check/1",
+  "network": "finney",
+  "block": 9823421,
+  "subnets": 145,
+  "rules": 31,
+  "values": 4495,
+  "same": 4495,
+  "not_compared": [
+    "BondsPenalty",
+    "ImmuneOwnerUidsLimit",
+    "LiquidAlphaConsensusMode",
+    "MaxAllowedUids",
+    "MechanismCountCurrent",
+    "MechanismEmissionSplit",
+    "NetworkPowRegistrationAllowed",
+    "RecycleOrBurn",
+    "SubnetEmissionEnabled",
+    "SubnetOwner",
+    "SubnetOwnerHotkey"
+  ],
+  "as_in_the_catalogue": 42
+}

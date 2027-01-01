@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>Which rules did the subnets change?</title>
+<meta name="description" content="Every Bittensor subnet: the rules its owner has set, how the others set them, and what was changed in the last 90 days, to the block.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.html">
+<meta property="og:title" content="Which rules did the subnets change?">
+<meta property="og:description" content="The rules of every Bittensor subnet, how the others set them, and what was changed in the last 90 days.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" href="rules.xml" type="application/atom+xml" title="Rules that were changed">
+<link rel="preload" href="recursive.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="bulletin.css">
+<link rel="stylesheet" href="rules.css">
+<script type="module" src="rules.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">Subnet Launch Readiness Auditor</a>
+  <nav>
+    <a href="./">Check a subnet's code</a>
+    <a href="bulletin.html">Rewards held back</a>
+    <a href="validators.html">Who decides the pay</a>
+    <a href="newcomers.html">New miners</a>
+    <a href="rules.xml">Feed of changes</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Which rules did the subnets change?</h1>
+  <p id="summary" role="status">Reading the page's data…</p>
+
+  <noscript><p>This page needs JavaScript. The <a href="rules.xml">feed</a> does not, and neither does <code>subnet-auditor rules</code>.</p></noscript>
+
+  <div id="ways">
+    <form id="mine">
+      <label for="numbers">All rules of my subnets</label>
+      <div class="field">
+        <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="12, 50, 73" autocomplete="off" maxlength="300">
+        <button>Show</button>
+      </div>
+    </form>
+    <form id="one">
+      <label for="rule">How all subnets set one rule</label>
+      <div class="field">
+        <select id="rule" name="rule"></select>
+        <button>Show</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>What you see, and what you do not</h2>
+    <p>
+      A subnet's owner can change most of its rules, each once in two payouts: what a place costs, how long a newcomer is
+      safe, whose scores count, who gets the new alpha. The chain writes the new value down and sends nobody a message. The
+      programs of miners and validators go on as if nothing had happened, until somebody wonders why.
+    </p>
+    <p>
+      Here 42 rules are read from the chain itself, for one block of each day, and each difference is followed to the block
+      in which it came. What came and went between two readings is not seen. What an update of the whole network wrote is left
+      out. The chain does not say why a rule was changed. A few can be set by the network alone, and it can set all others too.
+    </p>
+    <p>
+      Another value than the most frequent one is no mistake: every subnet needs rules of its own. It is a place to look whether
+      a value was chosen, or never thought about.
+    </p>
+    <p id="left-out"></p>
+    <p>On your own computer, for one subnet:</p>
+    <pre><code>uvx subnet-auditor rules 12</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    Is something wrong here, or missing? <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">Tell us</a>. MIT licence,
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">source code</a>. This page has no server, no cookies and no statistics.
+  </p>
+</footer>
+</body>
+</html>

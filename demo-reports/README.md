@@ -6,7 +6,10 @@
 | [ledger-check.json](ledger-check.json) | What the tool says is burned and recycled, against what the chain has booked, on every subnet that can be compared ([how it works](../docs/updates.md#checked-against-the-chains-own-books)) |
 | [score-check.json](score-check.json) | The miners' pay, worked out from the validators' scores, against what the chain wrote down, on every subnet ([how it works](../docs/validators.md#is-it-right)) |
 | [owner-check.json](owner-check.json) | Who could take each subnet over, as the tool works it out, against the node's own answer, on every subnet ([how it works](../docs/validators.md#who-could-take-over-the-subnet)) |
-| [owner-changes.json](owner-changes.json) | Each subnet that got another owner in 90 days, the block, and whether the tool would have told it at the block before ([what that shows](../docs/validators.md#who-could-take-over-the-subnet)) |
+| [rule-check.json](rule-check.json) | Each rule of every subnet as the tool reads it, against the node's own list ([how it works](../docs/rules.md#is-it-right)) |
+| [newcomers.json](newcomers.json) | What became of the miners who took a place on any subnet in 30 days, in totals ([what that shows](../docs/newcomers.md#all-subnets-together)) |
+| [newcomer-check.json](newcomer-check.json) | When each place of every subnet was taken, by whom, and what it is paid, as the tool reads it, against the node's own list ([how it works](../docs/newcomers.md#is-it-right)) |
+| [owner-changes.json](owner-changes.json) | Each change of a subnet's owner in 90 days, the block, and whether the tool would have told it at the block before ([what that shows](../docs/validators.md#who-could-take-over-the-subnet)) |
 | [left-out-calls.json](left-out-calls.json) | How often 107 public subnet repositories make a call that the adapter does not carry |
 | [update-exam.md](update-exam.md) / [.json](update-exam.json) | Three blind exams for the update leaflet: what it missed, and what it said wrongly |
 | [chain-proof.md](chain-proof.md) / [.json](chain-proof.json) | The adapter against bittensor 10.5.0 on the official local chain: every read, write and message twice, compared ([how it works](../examples/chain-proof/README.md)) |

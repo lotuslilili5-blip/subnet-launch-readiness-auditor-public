@@ -47,7 +47,7 @@ code, .code, pre { font-family: Recursive, ui-monospace, monospace; font-variati
 .top a { text-decoration: none; }
 .top a:hover { text-decoration: underline; }
 .top .name { display: flex; align-items: center; gap: 0.75rem; font-weight: 700; }
-.top nav { display: flex; gap: 1.5rem; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
 
 h1:has(+ .intro) { padding-bottom: 0.75rem; }
 .intro { max-width: none; font-size: clamp(1rem, 1.7vw, 1.25rem); color: var(--quiet); }

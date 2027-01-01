@@ -1,6 +1,6 @@
 // The bulletin: bulletin.json, written by web/bulletin.py, as a page. Everything in it that somebody else wrote is
 // shown as text, never as markup.
-import { count, day, drawn, make, minute, on, percent } from "./dom.js";
+import { count, day, drawn, elsewhere, make, minute, on, percent } from "./dom.js";
 
 /** Text with names of code between backticks. */
 function formatted(text) {
@@ -304,7 +304,7 @@ async function mine(all, numbers) {
     ? alone(found[0])
     : `Of these ${found.length} subnets, ${changed || "none"} changed how much is held back.${recut ? ` On ${recut}, the owner changed the split of all rewards in the last week.` : ""}`)
     + (missing.length ? ` Not in the bulletin: ${missing.join(", ")}.` : "");
-  return [summary, [make("section", {}, ...(await Promise.all(found.map(async (one) => subnet(one, all, await of(one.netuid))))), make("p", {}, make("a", { href: "bulletin.html" }, "Show all subnets")))]];
+  return [summary, [make("section", {}, ...(await Promise.all(found.map(async (one) => subnet(one, all, await of(one.netuid))))), elsewhere(found.map((one) => one.netuid), "bulletin.html"), make("p", {}, make("a", { href: "bulletin.html" }, "Show all subnets")))]];
 }
 
 const summary = document.querySelector("#summary");

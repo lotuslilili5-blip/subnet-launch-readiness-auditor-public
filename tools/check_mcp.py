@@ -71,7 +71,13 @@ async def migrate(command: list[str], folder: Path, mode: str) -> str:
             offered
             - {tool for tool, _, _ in WAY}
             - {"lookup_bittensor_name", "check_bittensor_code", "check_launch", "explain_update"}
-            - {"check_miner_rewards", "check_validators", "show_subnet_timeline"}  # they would ask the chain
+            - {
+                "check_miner_rewards",
+                "check_validators",
+                "show_newcomers",
+                "show_subnet_rules",
+                "show_subnet_timeline",
+            }  # they would ask the chain
         )
         if unused:
             raise SystemExit(f"not tried: {', '.join(sorted(unused))}")

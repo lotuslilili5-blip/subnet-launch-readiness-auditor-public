@@ -1,0 +1,69 @@
+/* A log: the day, whose rule it was, and the old value beside the new one. */
+#ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 0 2.5rem; padding-block: 0.5rem 1rem; }
+#ways > form { padding: 0; }
+#ways > form > label { display: block; margin-bottom: 0.4rem; font-weight: 650; }
+#ways select { flex: 1; min-width: 0; min-height: 3.4375rem; font-size: 1.125rem; }
+.whom { margin: 0 0 1rem; padding: 0; border: 0; }
+.whom legend { margin-bottom: 0.4rem; padding: 0; font-weight: 650; }
+.whom > div { display: flex; flex-wrap: wrap; gap: 0.35rem 0; }
+.whom label { margin-right: -2px; padding: 0.35rem 0.9rem; border: 2px solid var(--ink); font-weight: 650; cursor: pointer; }
+.whom label:has(:checked) { background: var(--ink); color: var(--paper); }
+.whom label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.whom input { position: absolute; opacity: 0; }
+
+/* 90 days, one column each: as high as the changes are many */
+.year { margin: 0 0 1.5rem; }
+.year svg { display: block; width: 100%; height: 6rem; }
+.year rect { fill: var(--ink); }
+.year .space { fill: transparent; }
+.year a:hover rect, .year a:focus-visible rect { fill: var(--blue); }
+.year a:hover .space, .year a:focus-visible .space { fill: var(--wash); }
+.year a:focus-visible { outline: none; }
+.year line { stroke: var(--rule); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.year figcaption { display: flex; justify-content: space-between; padding: 0.25rem 0 0; font-size: 0.875rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
+
+.day { scroll-margin-top: 1rem; }
+.day > h2 { font-size: 1.375rem; }
+.entry { display: grid; grid-template-columns: 4.5rem minmax(0, 15rem) minmax(0, 1fr); gap: 0.25rem 1.5rem; padding-block: 0.9rem; border-top: 2px solid var(--rule); }
+.entry h3 { display: contents; font-size: 1rem; line-height: 1.5; }
+.entry .number { font-size: 1.5rem; font-weight: 850; line-height: 1.5rem; font-variant-numeric: tabular-nums; }
+.entry .title { overflow-wrap: anywhere; font-weight: 650; }
+.moves { display: grid; gap: 0.35rem; margin: 0; }
+.moves > div { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: 0 1.5rem; }
+.moves dt { color: var(--quiet); }
+.moves dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.moves .was { color: var(--quiet); }
+.moves .now { font-weight: 750; }
+
+.book { overflow-x: auto; }
+.book table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.book th, .book td { padding: 0.6rem 1.5rem 0.6rem 0; border-top: 2px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.book thead th { border: 0; padding-bottom: 0.3rem; color: var(--quiet); font-weight: 450; }
+.book tbody th { width: 40%; font-weight: 650; }
+.book tbody th p, .book td p { margin: 0; color: var(--quiet); font-weight: 400; font-size: 0.9375rem; }
+.book td:nth-child(2) { width: 27%; }
+.book .own { font-weight: 750; }
+.book svg { display: block; width: 100%; height: 0.75rem; margin-top: 0.35rem; }
+.book svg rect { fill: #a39dc0; }
+.book svg .here { fill: var(--ink); }
+.book .which { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
+.rulebook > h2 { margin-top: 1rem; }
+.rulebook > h3 { margin: 2.5rem 0 0.5rem; }
+
+@media (max-width: 52rem) {
+  .entry { grid-template-columns: 3.75rem minmax(0, 1fr); gap: 0.25rem 1rem; }
+  .entry .title { align-self: center; }
+  .moves { grid-column: 1 / -1; }
+}
+@media (max-width: 40rem) {
+  .moves > div { grid-template-columns: 1fr; }
+  .book thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .book table, .book tbody { display: block; }
+  .book tbody tr { display: grid; padding-block: 0.75rem; border-top: 2px solid var(--rule); }
+  .book tbody th, .book tbody td, .book td:nth-child(2) { width: auto; padding: 0.15rem 0; border: 0; }
+}
+@media (forced-colors: active) {
+  .year rect, .book svg .here { fill: Highlight; }
+  .year .space { fill: transparent; }
+  .book svg rect { fill: GrayText; }
+}

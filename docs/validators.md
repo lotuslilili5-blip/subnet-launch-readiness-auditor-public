@@ -67,10 +67,10 @@ On 28 December 2026 somebody had locked alpha on 122 of 145 subnets, somebody el
 it is enough to become the owner once it has been locked for long enough. The [public page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) puts such a subnet first, and its feed announces it once, up to 90 days
 ahead. For an owner it is time to lock more; for miners, to ask who comes.
 
-**Would it have announced the real ones?** 17 subnets had another owner than 90 days before. We asked the tool again as of
-the block before each of these changes ([list](../demo-reports/owner-changes.json)). On one the locks had called for it, and the
-tool names the account that became the owner. The other 16 were moves: 11 of them had been announced on the chain, and the
-newest 5 had not, as an owner may also move at once. So it tells of 12 of 17 beforehand.
+**Would it have announced the real ones?** In the 90 days up to 28 December 2026 the owner changed 31 times, on 25 of 142
+subnets. We asked the tool again as of the block before each of these changes ([list](../demo-reports/owner-changes.json)).
+Once the locks had called for it, and the tool names the account that became the owner. The other 30 were moves: 23 of them
+had been announced on the chain, and 7 had not, as an owner may also move at once. So it tells of 24 of 31 beforehand.
 
 For the one by locks we went back further. 60 days before, nothing was locked. From 45 days before, the tool names the right
 account. The day it gives is 12 to 14 days too early at first, as the locks still changed, and within 4 days in the last two
@@ -90,6 +90,7 @@ says so, and whether the owner's validator would decide once it scores.
 |---|---|---|
 | the subnet's owner | burn a part of it, or give the validators or himself more | [`watch`, `timeline`](updates.md#what-the-chain-says-of-every-subnet), the bulletin |
 | whoever writes the code | change what is rewarded, in an update that says "refactor" | [`update`](updates.md) |
+| the subnet's owner | change more than 40 rules, from the price of a place to whose scores count | [`rules`](rules.md) |
 | the strongest validator | score as it likes, if it has half of the power | `validators` |
 | validators that agree | together the same; how many it takes is in the first line | `validators` |
 | somebody with money | buy or borrow half of the power | "What somebody new would need" |

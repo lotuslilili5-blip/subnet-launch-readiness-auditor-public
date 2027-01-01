@@ -1,0 +1,25 @@
+{
+  "schema": "slra-newcomers-together/1",
+  "network": "finney",
+  "from_block": 9630000,
+  "to_block": 9846000,
+  "days": 30,
+  "subnets": 143,
+  "with_newcomers": 132,
+  "came": 32126,
+  "paid": 16551,
+  "paid_at_the_last_reading": 3094,
+  "pushed_out_without_pay": 7315,
+  "waiting": 8260,
+  "paid_after_protection": 1678,
+  "paid_after_protection_on": 61,
+  "ten_or_more_came": 91,
+  "of_these_were_paid": {
+    "nine of ten or more": 13,
+    "half or more": 17,
+    "fewer than half": 43,
+    "nobody": 18
+  },
+  "nobody_paid_and_not_started": 6,
+  "first_pay_on_the_middle_subnet_within_hours": 27
+}

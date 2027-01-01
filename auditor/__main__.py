@@ -60,10 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         from auditor.migrate import command
         if args[1] in command.SUBCOMMANDS or args[1] in ("-h", "--help"):
             return command.main(args[1:])
-    if len(args) >= 2 and args[0] == "validators":
-        from auditor import scores
+    if len(args) >= 2 and args[0] in ("newcomers", "rules", "validators"):
+        from auditor import newcomers, rulebook, scores
         try:
-            return scores.main(args[1:])
+            return {"newcomers": newcomers, "rules": rulebook, "validators": scores}[args[0]].main(args[1:])
         except AuditError as e:
             print(f"error: {e}", file=sys.stderr); return 3
     if args and args[0] in ("update", "watch", "timeline") and (len(args) >= 2 or args[0] == "watch" and not Path("watch").exists()):
@@ -75,7 +75,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {e}", file=sys.stderr); return 3
     p = _Parser(prog=started_as(),
                 description="Subnet launch readiness auditor (static; offline for local paths).",
-                epilog=f"bittensor 10 to 11 migration: {started_as()} migrate --help")
+                formatter_class=argparse.RawDescriptionHelpFormatter,
+                epilog="Other commands, each with --help:\n"
+                       "  update PATH     what a new version of a repository changes, before you install it\n"
+                       "  watch           which subnets hold back their miners' rewards, and since when\n"
+                       "  timeline N      the last 90 days of a subnet beside its commits\n"
+                       "  validators N    whose scores decide what the miners are paid\n"
+                       "  rules N         a subnet's rules, how the others set them, and what was changed\n"
+                       "  newcomers N     what became of the miners who came: who was paid, who was pushed out\n"
+                       "  migrate         from bittensor 10 to 11")
     p.add_argument("--version", action="version", version=f"{INSTALLED} {__version__}")
     p.add_argument("path", nargs="?",
                    help="local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir); "

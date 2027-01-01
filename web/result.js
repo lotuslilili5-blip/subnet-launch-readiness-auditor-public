@@ -1,5 +1,7 @@
 /** What the tool found, as a page: the map, the patch, what is left, the launch check, every place. */
 
+import { elsewhere } from "./dom.js";
+
 const TALLEST = 280; // of a strip on the map, in pixels
 const SHORTEST = 20;
 const LINE = 8; // more is not drawn for a line, so a file of two lines stays small
@@ -329,6 +331,7 @@ function board(found, unasked, at) {
     el("ul", { className: "checks" }, open.map(entry)),
     holds.length ? more(`${many(holds.length, "point")} ${holds.length === 1 ? "holds" : "hold"}`, el("ul", { className: "checks" }, holds.map(entry))) : undefined,
     more("What the chain says", el("dl", { className: "settings" }, settings.flatMap((one) => [el("dt", { textContent: one.name }), el("dd", { textContent: one.value })]))),
+    subnet.network === "finney" ? elsewhere([subnet.netuid]) : undefined,
   );
 }
 

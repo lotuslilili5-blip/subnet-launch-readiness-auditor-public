@@ -25,3 +25,12 @@ export function drawn(name, marks, ...inside) {
   part.append(...inside);
   return part;
 }
+
+const PAGES = { "bulletin.html": "rewards held back", "validators.html": "who decides the pay", "rules.html": "which rules were changed", "newcomers.html": "what became of new miners" };
+
+/** The same subnets on the other pages. */
+export function elsewhere(numbers, here = "") {
+  if (!numbers.length) return null;
+  const links = Object.entries(PAGES).filter(([page]) => page !== here).map(([page, words]) => make("a", { href: `${page}?subnets=${numbers.join(",")}` }, words));
+  return make("p", { class: "elsewhere" }, `More about ${numbers.length === 1 ? `subnet ${numbers[0]}` : "these subnets"}: `, ...links.flatMap((one, index) => (index ? [", ", one] : [one])), ".");
+}

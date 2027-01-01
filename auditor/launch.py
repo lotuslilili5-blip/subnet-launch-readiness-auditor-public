@@ -586,6 +586,8 @@ def to_markdown(board: Board) -> str:
     if subnet.exists:
         lines += ["", "## What the chain says", "", "| Setting | Value |", "|---|---|"]
         lines += [f"| {what} | {value} |" for what, value in _facts(subnet)]
+        more = "shows all its settings in plain words, beside how the other subnets have them."
+        lines += ["", f"`rules {subnet.netuid}` {more}"]
     return "\n".join(lines) + "\n"
 
 

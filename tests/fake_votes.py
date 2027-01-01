@@ -74,6 +74,7 @@ class Votes:
         born: int = 5_228_683,
         locked: Mapping[int, float] | None = None,  # account of a hotkey -> alpha, just locked for it
         moves: int | None = None,  # the owner has announced to move its account, from this block on
+        started: bool = True,
     ) -> None:
         n, self.asked, self.keeps = len(accounts), [], keeps
         scored = {u: SCORED for u in range(n)} | dict(scored or {})
@@ -98,6 +99,8 @@ class Votes:
             key("TaoWeight"): one(round(0.18 * (2**64 - 1)), 8),
             TIME_KEY: one(1_798_460_000_000, 8),
         }
+        if started:
+            put[storage_key("SubtokenEnabled", netuid)] = one(1, 1)
         if single:
             put[storage_key("SubnetEpochConsensus", netuid)] = one(1, 1)
         if booked is not None:

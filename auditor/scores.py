@@ -181,6 +181,7 @@ class Found:
     pool: tuple[float, float]  # TAO and alpha
     tao_weight: float  # what one TAO on root counts, in alpha
     rounds: tuple[Round, ...]
+    started: bool = True  # before that nobody is paid, whatever the scores say
     days: tuple[Day, ...] | None = None  # the newest first; None: nobody asked for them
     seat: owner.Seat | None = None  # who could take the subnet over; None: nobody asked
 
@@ -392,7 +393,8 @@ def _at(ask: Ask, netuid: int, network: str, latest: int, block: int, at: str, b
     """``before``: the block before the payout, which wrote down who may score next; None: this is no payout."""
     one = {name: storage_key(name, netuid) for name in (
         "SubnetworkN", "StakeWeight", "SubnetEpochConsensus", "Kappa", "Tempo", "ActivityCutoffFactorMilli", "SubnetOwner",
-        "SubnetOwnerHotkey", "CommitRevealWeightsEnabled", "SubnetTAO", "SubnetAlphaIn", "NetworkRegisteredAt")}  # fmt: skip
+        "SubnetOwnerHotkey", "CommitRevealWeightsEnabled", "SubnetTAO", "SubnetAlphaIn", "NetworkRegisteredAt",
+        "SubtokenEnabled")}  # fmt: skip
     one |= {
         name: storage_key(name, netuid, "twox64")
         for name in ("MechanismCountCurrent", "MechanismEmissionSplit")
@@ -496,6 +498,7 @@ def _at(ask: Ask, netuid: int, network: str, latest: int, block: int, at: str, b
         moment=number_in(told["now"], 8) // 1000,
         owner=address(owner),
         hidden=bool(number_in(told["CommitRevealWeightsEnabled"], 1, 1)),
+        started=bool(number_in(told["SubtokenEnabled"], 1)),
         power=sum(stakes[one.uid][0] for one in max(rounds, key=lambda one: one.part).voters),
         pool=(number_in(told["SubnetTAO"], 8) / RAO, number_in(told["SubnetAlphaIn"], 8) / RAO),
         tao_weight=weight,
@@ -644,6 +647,8 @@ def to_markdown(found: Found) -> str:
     named = f", {found.name}" if found.name else ""
     when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(found.moment))
     lines = [f"# Subnet {found.netuid}{named}: who decides what the miners are paid", ""]
+    if not found.started:
+        lines += [_NOT_YET, ""]
     for one in found.rounds:
         if not one.part:
             lines += [f"Mechanism {one.mechanism} gets none of the miners' pay.", ""]
@@ -664,12 +669,15 @@ def to_markdown(found: Found) -> str:
     return "\n".join([*lines, *_before(found), *_new(found), *_seat(found), *_limits(found)]) + "\n"
 
 
+_NOT_YET = "The subnet is not started yet: until its owner does that, nobody is paid."
+
+
 def told(found: Found) -> dict[str, str]:
     """The sentences of the report, for the page that draws the rest."""
     one = found.main
     parts = {"after": _after(found, one), "earners": _earners(one), "need": _new(found)[2:]}
     return {
-        "decides": who_decides(one),
+        "decides": who_decides(one) if found.started else f"{_NOT_YET} {who_decides(one)}",
         "checked": _checked(found, one),
         "owner": the_owner(one),
         "seat": the_seat(found),

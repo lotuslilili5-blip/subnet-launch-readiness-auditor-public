@@ -340,6 +340,7 @@ test("a subnet's number alone finds its code and holds it against the chain", as
   assert.ok((await board.boundingBox()).y < (await page.locator(".verdict").boundingBox()).y, "it stands first");
   await board.getByText("What the chain says").click();
   assert.match(await board.locator("dl").innerText(), /Version key of weights\s+5 or higher/);
+  assert.equal(await board.locator(".elsewhere").innerText(), "More about subnet 7: rewards held back, who decides the pay, which rules were changed, what became of new miners.");
   assert.deepEqual(errors, []);
 });
 
@@ -347,6 +348,7 @@ test("a subnet of the test network", async () => {
   const { page, asked, errors } = await visit("?netuid=7&network=test", { test: true });
   await heading(page, "a/subnet");
   assert.equal(await page.locator(".board h3").innerText(), "Subnet 7, (b)Seven(/b), on the test network: its code and the chain");
+  assert.equal(await page.locator(".elsewhere").count(), 0, "those pages are about the main network");
   assert.equal(await page.locator("#network").inputValue(), "test");
   assert.equal(asked.filter((url) => url.includes("entrypoint-finney")).length, 0, "the main network is not asked");
   await page.getByRole("button", { name: "Check subnet" }).click();
