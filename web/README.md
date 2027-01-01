@@ -61,6 +61,7 @@ your own, fork the repository and choose *GitHub Actions* under Settings, Pages.
 | [`votes.json.gz`](votes.json.gz) | one reading of each day before the page was there; it goes on from there in `votes.json` |
 | [`rules.html`](rules.html), [`.css`](rules.css), [`.js`](rules.js) | the page [which rules did the subnets change?](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.html) |
 | [`rules.py`](rules.py) | reads the chain for it, and writes its data and its feed |
+| [`why.html`](why.html), [`.css`](why.css), [`.js`](why.js) | the page [why did my miner's pay change?](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html): it asks the chain from the visitor's browser, with the tool's own Python |
 | [`rules.json.gz`](rules.json.gz) | the changes of the 90 days before the page was there; it goes on from there in `rules-kept.json` |
 | [`newcomers.html`](newcomers.html), [`.css`](newcomers.css), [`.js`](newcomers.js) | the page [what becomes of new miners?](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/newcomers.html) |
 | [`newcomers.py`](newcomers.py) | reads the chain for it, and writes its data |

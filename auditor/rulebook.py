@@ -11,17 +11,16 @@ import struct
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from auditor.accounts import address, list_in, number_in
 from auditor.chain import (
-    AT_ONCE,
     RAO,
     Ask,
     ChainError,
     _identity,
     _other_shape,
+    _several,
     _values,
     node,
     plain,
@@ -611,22 +610,40 @@ def _key(key: Key) -> str:
 
 
 def _all(ask: Ask, keys: Iterable[str], at: str) -> dict[str, bytes | None]:
-    asked = list(keys)
-    some = [asked[first : first + _KEYS] for first in range(0, len(asked), _KEYS)]
-    with ThreadPoolExecutor(max(1, min(AT_ONCE, len(some)))) as pool:
-        found = list(pool.map(lambda one: _values(ask, one, at), some))
-    return {key: value for one in found for key, value in one.items()}
+    return _each(ask, [(keys, at)])[0]
+
+
+def _each(ask: Ask, wanted: Iterable[tuple[Iterable[str], str]]) -> list[dict[str, bytes | None]]:
+    """What is stored under any number of keys, each time in another block."""
+    wanted = [(list(keys), at) for keys, at in wanted]
+    some = [
+        (number, keys[first : first + _KEYS], at)
+        for number, (keys, at) in enumerate(wanted)
+        for first in range(0, len(keys), _KEYS)
+    ]
+    found: list[dict[str, bytes | None]] = [{} for _ in wanted]
+    told = _several(ask, [(keys, at) for _, keys, at in some])
+    for (number, _, _), one in zip(some, told, strict=True):
+        found[number] |= one
+    return found
 
 
 def book(ask: Ask, netuids: Iterable[int], at: str) -> dict[int, dict[str, bytes | None]]:
     """Every rule of these subnets at this block, and under NetworkRegisteredAt the block in which each began."""
+    return _books(ask, [(netuids, at)])[0]
+
+
+def _books(ask: Ask, wanted: Iterable[tuple[Iterable[int], str]]) -> list[dict[int, dict[str, bytes | None]]]:
     items = [rule.item for rule in RULES] + ["NetworkRegisteredAt"]
-    keys = {(netuid, item): _key((netuid, item)) for netuid in netuids for item in items}
-    found = _all(ask, keys.values(), at)
-    told: dict[int, dict[str, bytes | None]] = {}
-    for (netuid, item), key in keys.items():
-        told.setdefault(netuid, {})[item] = found[key]
-    return told
+    wanted = [(list(netuids), at) for netuids, at in wanted]
+    key = {(netuid, item): _key((netuid, item)) for some, _ in wanted for netuid in some for item in items}
+    found = _each(
+        ask, [([key[netuid, item] for netuid in some for item in items], at) for some, at in wanted]
+    )
+    return [
+        {netuid: {item: there[key[netuid, item]] for item in items} for netuid in some}
+        for (some, _), there in zip(wanted, found, strict=True)
+    ]
 
 
 def names(ask: Ask, netuids: Iterable[int], at: str) -> dict[int, str]:
@@ -652,33 +669,27 @@ def changes(ask: Ask, spans: Iterable[Span]) -> list[Change]:
     """
     found: list[Span] = []
     left = [one for one in spans if one[2] != one[4]]
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        while left:
-            found += [one for one in left if one[3] - one[1] <= 1]
-            left = [one for one in left if one[3] - one[1] > 1]
-            middle: dict[int, list[Key]] = {}
-            for key, first, _, last, _ in left:
-                middle.setdefault((first + last) // 2, []).append(key)
-            hashes = _hashes(ask, middle)
-            told = pool.map(lambda at: _values(ask, [_key(key) for key in middle[at]], hashes[at]), middle)
-            held = dict(zip(middle, told, strict=True))
-            halves = []
-            for key, first, old, last, new in left:
-                at = (first + last) // 2
-                now = held[at][_key(key)]
-                halves += [(key, first, old, at, now)] if now != old else []
-                halves += [(key, at, now, last, new)] if now != new else []
-            left = halves
+    while left:
+        found += [one for one in left if one[3] - one[1] <= 1]
+        left = [one for one in left if one[3] - one[1] > 1]
+        middle: dict[int, list[Key]] = {}
+        for key, first, _, last, _ in left:
+            middle.setdefault((first + last) // 2, []).append(key)
+        hashes = _hashes(ask, middle)
+        told = _each(ask, [([_key(key) for key in keys], hashes[at]) for at, keys in middle.items()])
+        held = dict(zip(middle, told, strict=True))
+        halves = []
+        for key, first, old, last, new in left:
+            at = (first + last) // 2
+            now = held[at][_key(key)]
+            halves += [(key, first, old, at, now)] if now != old else []
+            halves += [(key, at, now, last, new)] if now != new else []
+        left = halves
     blocks = {one[3] for one in found}
     hashes = _hashes(ask, {block - back for block in blocks for back in (0, 1)})
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        told = dict(
-            zip(
-                hashes,
-                pool.map(lambda at: _values(ask, [TIME_KEY, _UPGRADE], at), hashes.values()),
-                strict=True,
-            )
-        )
+    told = dict(
+        zip(hashes, _several(ask, [([TIME_KEY, _UPGRADE], at) for at in hashes.values()]), strict=True)
+    )
     result = [
         Change(*key, block, number_in(told[block][TIME_KEY], 8) // 1000, old, new)
         for key, _, old, block, new in found
@@ -700,10 +711,7 @@ def history(ask: Ask, netuids: Iterable[int], first: int, last: int, now: Book |
     )
     hashes = _hashes(ask, blocks)
     there = {block: [one for one in netuids if began[one] <= block] for block in blocks}
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        books = dict(
-            zip(blocks, pool.map(lambda one: book(ask, there[one], hashes[one]), blocks), strict=True)
-        )
+    books = dict(zip(blocks, _books(ask, [(there[one], hashes[one]) for one in blocks]), strict=True))
     spans: list[Span] = []
     for one, other in zip(blocks, blocks[1:], strict=False):
         for netuid in there[one]:

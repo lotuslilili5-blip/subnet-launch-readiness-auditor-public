@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from auditor import newcomers, rulebook, scores
+from auditor import newcomers, rulebook, scores, why
 from auditor.audit import run_audit
 from auditor.chain import ChainError, node
 from auditor.files import existing_folder
@@ -55,8 +55,8 @@ INSTRUCTIONS = (
     "the result. `audit_launch_readiness` is about documentation, structure, tests and security, and `check_launch` "
     "holds a subnet's code against the live settings of its number on the chain; `check_validators` tells whose scores "
     "decide what its miners are paid, and `show_subnet_rules` its settings beside those of all others. For whoever runs "
-    "a miner or a validator, `explain_update` tells what a new version of a repository changes, `show_newcomers` what "
-    "became of those who came last, and `check_miner_rewards` who gets a subnet's rewards and which part is burned or "
+    "a miner or a validator, `explain_update` tells what a new version of a repository changes, `explain_miner_pay` "
+    "why a miner gets more or less than before, `show_newcomers` what became of those who came last, and `check_miner_rewards` who gets a subnet's rewards and which part is burned or "
     "recycled; `show_subnet_timeline` puts months of that beside the commits of its repository. Everything is read and "
     "nothing of the repository is run, so run its tests afterwards. Only `apply_migration` writes, and only where git "
     "can undo it."
@@ -329,6 +329,11 @@ def show_subnet_rules(netuid: int, days: int = 30, network: str = "finney") -> s
 def show_newcomers(netuid: int, days: int = newcomers.DAYS, network: str = "finney") -> str:
     ask = node(scores.HISTORY if network == "finney" else network)
     return newcomers.to_markdown(newcomers.look(ask, netuid, network, days))
+
+
+def explain_miner_pay(netuid: int, miner: str, days: int = why.DAYS, network: str = "finney") -> str:
+    ask = node(scores.HISTORY if network == "finney" else network)
+    return why.to_markdown(why.look(ask, netuid, miner, network, days))
 
 
 def explain_update(
@@ -756,6 +761,30 @@ TOOLS = {
                 network=_NETWORK,
             ),
             show_subnet_rules,
+        ),
+        Tool(
+            "explain_miner_pay",
+            "Why a miner's pay changed",
+            "A miner's last payout beside an earlier one: what all miners get, its part, whose scores moved that, "
+            "and which rules changed.",
+            _takes(
+                ("netuid", "miner"),
+                netuid={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "The subnet's number.",
+                },
+                miner={"type": "string", "description": "Its UID, or the address of its hotkey."},
+                days={
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": why.MOST_DAYS,
+                    "description": "Days back (default 1).",
+                },
+                network=_NETWORK,
+            ),
+            explain_miner_pay,
         ),
         Tool(
             "show_newcomers",

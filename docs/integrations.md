@@ -67,6 +67,7 @@ is", or "Is this call right for bittensor 11?".
 | `check_miner_rewards` | which part of the miners' rewards a subnet burns or recycles, who gets what of all, and [since which block](updates.md#what-the-chain-says-of-every-subnet) |
 | `check_validators` | whose scores decide what the miners are paid, [and what the others would pay](validators.md) |
 | `show_subnet_rules` | every setting of a subnet in plain words, how the others have it, [and what was changed in which block](rules.md) |
+| `explain_miner_pay` | why a miner gets more or less than before: [what all get, or whose scores](why.md) |
 | `show_newcomers` | how many miners took a place on a subnet, and [what became of them](newcomers.md) |
 | `show_subnet_timeline` | months of that for one subnet, [beside the commits of its repository](updates.md#one-subnet-over-months) |
 
@@ -75,7 +76,7 @@ is", or "Is this call right for bittensor 11?".
 No server wanted? [bittensor 11, for AI coding tools](bittensor-11-for-ai-tools.md) is a page of instructions to copy into
 `AGENTS.md`, `CLAUDE.md` or the like.
 
-The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, `explain_update` with a subnet's number, `check_miner_rewards`, `check_validators`, `show_subnet_rules`, `show_newcomers` and `show_subnet_timeline`, to ask a public node of the chain.
+The server runs on your computer and uses the network only to clone a GitHub URL that it is given and, for `check_launch`, `explain_update` with a subnet's number, `check_miner_rewards`, `check_validators`, `show_subnet_rules`, `explain_miner_pay`, `show_newcomers` and `show_subnet_timeline`, to ask a public node of the chain.
 Its answers quote lines of your code, and your coding tool passes them to its model.
 
 ## GitHub Action

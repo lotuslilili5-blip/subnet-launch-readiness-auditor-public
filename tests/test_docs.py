@@ -16,7 +16,7 @@ from auditor.tools import TOOLS
 ROOT = Path(__file__).resolve().parents[1]
 PITCH = ROOT / "PITCH.md"
 TEMPLATE = ROOT / ".github" / "ISSUE_TEMPLATE" / "migration-report.md"
-DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md", "validators.md", "rules.md", "newcomers.md")]
+DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md", "validators.md", "rules.md", "newcomers.md", "why.md")]
 TOTALS = json.loads((ROOT / "demo-reports" / "real-subnets.json").read_text(encoding="utf-8"))["totals"]
 PROOF = json.loads((ROOT / "demo-reports" / "chain-proof.json").read_text(encoding="utf-8"))
 

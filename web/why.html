@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>Why did my miner's pay change?</title>
+<meta name="description" content="Enter a Bittensor subnet and a miner: what it was paid then and now, whether all miners get less or only this one, and whose scores moved it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html">
+<meta property="og:title" content="Why did my miner's pay change?">
+<meta property="og:description" content="What a Bittensor miner was paid then and now, whether all miners get less or only this one, and whose scores moved it.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="recursive.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="bulletin.css">
+<link rel="stylesheet" href="why.css">
+<script type="module" src="why.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">Subnet Launch Readiness Auditor</a>
+  <nav>
+    <a href="./">Check a subnet's code</a>
+    <a href="bulletin.html">Rewards held back</a>
+    <a href="validators.html">Who decides the pay</a>
+    <a href="rules.html">Changed rules</a>
+    <a href="newcomers.html">New miners</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Why did my miner's pay change?</h1>
+
+  <form id="ask-why">
+    <p>
+      <label for="netuid">Subnet</label>
+      <input id="netuid" name="netuid" type="text" inputmode="numeric" placeholder="105" autocomplete="off" maxlength="5">
+    </p>
+    <p class="wide">
+      <label for="miner">Miner: its UID, or the address of its hotkey</label>
+      <input id="miner" name="miner" type="text" placeholder="237" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60">
+    </p>
+    <p>
+      <label for="days">Compared with</label>
+      <select id="days" name="days">
+        <option value="1">a day ago</option>
+        <option value="3">3 days ago</option>
+        <option value="7">a week ago</option>
+      </select>
+    </p>
+    <button>Compare</button>
+  </form>
+
+  <noscript><p>This page needs JavaScript. Without it, run <code>uvx subnet-auditor why 105 237</code> on your computer.</p></noscript>
+  <p id="status" role="status" hidden></p>
+  <div id="problem" role="alert" hidden></div>
+  <article id="result"></article>
+
+  <section id="about">
+    <h2>How it is found out</h2>
+    <p>
+      A miner gets its part of what all miners get. So a change has two sources: all miners get more or less, which the
+      network and the owner's rules decide, or this miner's part moved, which the validators' scores decide.
+    </p>
+    <p>
+      Both are in the record that the chain writes at each payout, so the amounts here are what was paid, not an
+      estimate. For the scores, the payout is worked out once more by the chain's own rule, each time with the earlier scores of
+      one account. If that rule does not give what the chain has written down, this page says so and names nobody.
+    </p>
+    <p>
+      The chain does not say why a validator scores as it does. A miner can have become worse, others better, or the
+      validator can have changed its program.
+    </p>
+    <p>
+      The tool runs in this tab and asks a public node of the chain. Nobody else learns which miner you ask about. On your own
+      computer it looks at more of the payouts in between:
+    </p>
+    <pre><code>uvx subnet-auditor why 105 237</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    Is something wrong here, or missing? <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">Tell us</a>. MIT licence,
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">source code</a>. This page has no server, no cookies and no statistics.
+  </p>
+</footer>
+</body>
+</html>

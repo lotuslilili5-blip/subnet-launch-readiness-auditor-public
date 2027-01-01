@@ -24,18 +24,20 @@ subnet-auditor watch                                           # every day: who 
 subnet-auditor validators N                                    # every day: who decides what the miners are paid
 subnet-auditor rules N                                         # every day: which rules its owner changed
 subnet-auditor newcomers N                                     # before you mine: what became of the last newcomers
+subnet-auditor why N UID                                       # your pay changed: all miners' pay, or only yours, and whose scores
 subnet-auditor migrate apply path/to/subnet --adapter --write  # to bittensor 11, with your code
 ```
 
 Without installing anything, browse [rewards held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), [who decides the pay](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html),
 [which rules changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.html) and [what becomes of new miners](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/newcomers.html).
+Or ask [why a miner's pay changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html).
 [Check a launch](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) or [watch the migration demo](https://youtu.be/4z9DBwQQQ78).
 
 | When | What goes wrong quietly | What you get | How it was checked |
 |---|---|---|---|
 | [Launch](#before-a-launch-your-code-against-the-live-subnet) | weights are dropped, and the chain answers "success" | GO, LOOK FIRST or NO-GO, with the line to change | [right in 16 of 16 cases](demo-reports/launch-board.md) on a local chain |
 | [Update](#at-every-update-three-witnesses) | the rules or the pay change, and the message says "refactor" | the authors' words, the code and the chain side by side | [blind exams](demo-reports/update-exam.md): 1 of 32 important changes missed, but a wrong statement in 12 of 36 leaflets |
-| [Every day](#every-day-who-decides-what-the-miners-are-paid) | the miners' pay is burned, one account decides who gets it, a rule is changed, new miners are pushed out unpaid, or the subnet gets another owner | four public dashboards, made anew several times a day | against the chain's own books, [again every day](#how-it-was-checked): 152 of 152 mechanisms within 1 % tolerance |
+| [Every day](#every-day-who-decides-what-the-miners-are-paid) | the miners' pay is burned, one account decides who gets it, a rule is changed, new miners are pushed out unpaid, or the subnet gets another owner | four public dashboards, made anew several times a day, and a page that explains one miner's pay | against the chain's own books, [again every day](#how-it-was-checked): 152 of 152 mechanisms within 1 % tolerance |
 | [bittensor 11](#to-bittensor-11-with-your-code) | code for bittensor 10 stops working | one command; `migrate prove` compares both on your subnet | [3,915 comparisons](demo-reports/chain-proof.md), 97.4% of what breaks in [nine public subnets](demo-reports/real-subnets.md) settled |
 
 ## At every update: three witnesses
@@ -134,6 +136,28 @@ On 18 of the 91 subnets where ten or more came, no newcomer pay was observed. 6 
 
 `subnet-auditor newcomers N` says it for one subnet: how many came, how soon pay first appeared in 12-hour samples, and how that compares with today's protection period. For miners before they pay, and for owners who wonder whether the protection of
 newcomers is long enough. See the [sampling method](docs/newcomers.md).
+
+## When your pay changes: why?
+
+A miner gets its part of what all miners get. So either all of them get less, and nothing in your program would have helped, or
+your part went down, and then somebody scored you lower. `subnet-auditor why N UID`, or the
+[web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html), compares two payouts by the chain's own record of both and says how much came from which. For your part
+it pays once more by the chain's rule, each time with the earlier scores of one account, and so names whose new scores did it.
+
+On 1 January 2027 `subnet-auditor why 105 237` said, among other things:
+
+> **Miner 237 of subnet 105 gets 9.7 times as much as before: 2.3 → 22.2 alpha a day.**
+>
+> | | Then | Now | What that did to the pay, in alpha a day |
+> |---|---:|---:|---:|
+> | All miners together, alpha a day | 2,950 | 2,950 | 0 |
+> | This miner's part of it | 0.0778 % | 0.753 % | +19.9 |
+>
+> | Account | Its scoring power | Of its scores, this miner gets | Had it scored as then, the miner's part would be |
+> |---|---:|---|---:|
+> | The subnet's owner | 89.9 % | 0.0778 % → 0.762 % | 0.0788 % |
+
+Where that rule does not give what the chain has written down, it names nobody. See [how it is found out](docs/why.md).
 
 ## To bittensor 11, with your code
 

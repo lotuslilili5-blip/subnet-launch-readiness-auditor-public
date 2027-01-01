@@ -190,3 +190,52 @@ class Together:
             return told[0]
         known = [dict(one[0]["changes"]) for one in told]
         return [{"changes": [[key, next((k[key] for k in known if k[key]), None)] for key in params[0]]}]
+
+
+class Steps:
+    """``ask`` for one subnet with several payouts: block of the payout -> (the votes, rao of alpha for all miners).
+
+    Each ``Votes`` says how things stood from that payout on. ``rules``: what is stored from the last payout on.
+    """
+
+    def __init__(self, steps: Mapping[int, tuple[Votes, int]], netuid: int = 7, **rules: bytes) -> None:
+        self.steps, self.netuid, self.asked = dict(sorted(steps.items())), netuid, []
+        self.rules = rules  # name of a rule -> what is stored from the last payout on
+
+    def stored(self, block: int) -> dict[str, bytes | None]:
+        from auditor.why import EVENTS
+
+        first = min(self.steps)
+        last = max((one for one in self.steps if one <= block), default=first - 360)  # one more before the first
+        votes, whole = self.steps.get(last) or self.steps[first]
+        one = lambda number, size: number.to_bytes(size, "little")  # noqa: E731
+        stored = dict(votes.stored)
+        count = number = int.from_bytes(stored[storage_key("SubnetworkN", self.netuid)], "little")
+        for uid in range(count):
+            hotkey = stored[key("Keys", u16(self.netuid), u16(uid))]
+            stored[key("Uids", u16(self.netuid), held(hotkey))] = u16(uid)
+        stored[storage_key("BlocksSinceLastStep", self.netuid)] = one(block - last, 8)
+        stored[storage_key("LastMechansimStepBlock", self.netuid)] = one(last, 8)
+        stored[storage_key("LastUpdate", self.netuid)] = many("Q", [last - 50] * count)
+        stored[storage_key("ValidatorPermit", self.netuid)] = votes.permits[True]
+        stored[TIME_KEY] = one((1_798_460_000 - (HEAD - block) * 12) * 1000, 8)
+        if block == last:
+            shares = [
+                int.from_bytes(stored[storage_key("Incentive", self.netuid)][at : at + 2], "little")
+                for at in range(1, 1 + 2 * number, 2)
+            ]
+            got = [whole * share // (sum(shares) or 1) for share in shares]
+            stored[EVENTS] = b"\7\7" + u16(self.netuid) + many("Q", got) + b"\7"
+        if last == max(self.steps):
+            stored |= {storage_key(name, self.netuid): value for name, value in self.rules.items()}
+        return stored
+
+    def __call__(self, method: str, params: list) -> object:
+        self.asked.append((method, params))
+        if method != "state_queryStorageAt":
+            return next(iter(self.steps.values()))[0](method, params)
+        stored = self.stored(int(params[-1], 16))
+        found = {one: stored.get(one) for one in params[0]}
+        return [
+            {"changes": [[one, None if told is None else "0x" + told.hex()] for one, told in found.items()]}
+        ]

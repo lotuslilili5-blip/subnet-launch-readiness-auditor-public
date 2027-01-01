@@ -24,6 +24,7 @@ Our [census](demo-reports/census.md) found that bittensor 11 breaks 78 of 107 pu
 
 **2. Daily monitoring.** Four public pages track [rewards held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), [who decides payouts](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html),
 [which of its 42 rules a subnet changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.html) and [what becomes of new miners](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/newcomers.html).
+A fifth says [why a miner's pay changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html): all miners' pay, or only this one's, and whose new scores did it.
 In 12-hour samples, of 32,126 places taken in 30 days, 10 % were paid at the last sample.
 
 **3. Before a launch.** `subnet-auditor PATH --netuid N` answers GO, LOOK FIRST or NO-GO, with the line to change.

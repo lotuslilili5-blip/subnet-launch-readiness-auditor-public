@@ -15,11 +15,12 @@ import stat
 import zipfile
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 
 from auditor.audit import run_audit
-from auditor.chain import NETWORKS, ChainError, Subnet, question, result_of
+from auditor import why
+from auditor.chain import NETWORKS, ChainError, Subnet, question, result_of, results_of
 from auditor.files import SKIP_DIRS, SKIP_NAMES, SKIP_SUFFIXES
 from auditor.launch import board_of, look, repository_of, to_dict as board_to_dict
 from auditor.migrate.apply import ApplyResult, apply_repo
@@ -32,6 +33,8 @@ from auditor.model import AuditError
 from auditor.report import to_dict
 
 GATE = 80.0  # the score that the audit's own command and action ask for
+TOGETHER = 8  # the most questions in one request to the chain
+STEPS = 5  # payouts that are looked at between two: every one is a few questions more
 WIDTH = 120  # columns of a file's outline
 ALL = 80_000_000  # bytes to read that fit into a browser tab
 _HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -67,6 +70,50 @@ def subnet(netuid: int, send: Callable[[str, str], str], network: str = "finney"
     except AuditError:
         named = ""
     return json.dumps({**found.to_dict(), "named": named})
+
+
+class Asking:
+    """``ask`` for a browser. It has no threads, so questions that do not wait for each other go out in one request."""
+
+    def __init__(self, send: Callable[[str, str], str], address: str) -> None:
+        self.send, self.address = send, address
+
+    def __call__(self, method: str, params: list) -> object:
+        return self.many([(method, params)])[0]
+
+    def many(self, asked: Sequence[tuple[str, list]]) -> list[object]:
+        found: list[object] = []
+        for first in range(0, len(asked), TOGETHER):
+            some = [question(*one, number) for number, one in enumerate(asked[first : first + TOGETHER])]
+            try:
+                text = self.send(self.address, f"[{','.join(some)}]")
+            except Exception:  # noqa: BLE001 - whatever the browser says, the chain did not answer
+                raise ChainError(
+                    "the chain could not be reached, or its public node wants a rest: it takes about a hundred "
+                    "questions in a minute from one address. Wait a minute, then ask again"
+                ) from None
+            found += results_of(text, len(some))
+        return found
+
+
+def pay(asked: str, send: Callable[[str, str], str]) -> str:
+    """Why the pay of a miner changed. ``asked`` has netuid and who, and days, or the blocks first and last."""
+    given = json.loads(asked)
+    try:
+        found = why.look(
+            Asking(send, NETWORKS["test"] if given["network"] == "test" else why.HISTORY),
+            given["netuid"],
+            given["who"],
+            given["network"],
+            given["days"],
+            given["first"],
+            given["last"],
+            steps=STEPS,
+        )
+    except ChainError as error:
+        text = str(error)
+        raise Refused(f"{text[0].upper()}{text[1:]}.") from None
+    return json.dumps(why.as_data(found))
 
 
 def explain(asked: str) -> str:

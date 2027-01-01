@@ -52,6 +52,17 @@ def address(account: bytes) -> str:
     return text
 
 
+def account_in(text: str) -> bytes:
+    """The account behind an address; ValueError if it is none."""
+    number = 0
+    for one in text:
+        number = number * 58 + _B58.index(one)
+    raw = number.to_bytes(35, "big") if number < 1 << 280 else b""
+    if raw[:1] != b"\x2a" or hashlib.blake2b(b"SS58PRE" + raw[:33]).digest()[:2] != raw[33:]:
+        raise ValueError("not the address of an account")
+    return raw[1:33]
+
+
 def names_of(ask: Ask, accounts: set[bytes], at: str) -> dict[str, str]:
     keys = {account: key_of("IdentitiesV2", hashed(account)) for account in accounts}
     found = _values(ask, list(keys.values()), at)

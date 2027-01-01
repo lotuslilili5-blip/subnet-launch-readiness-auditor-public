@@ -74,6 +74,7 @@ async def migrate(command: list[str], folder: Path, mode: str) -> str:
             - {
                 "check_miner_rewards",
                 "check_validators",
+                "explain_miner_pay",
                 "show_newcomers",
                 "show_subnet_rules",
                 "show_subnet_timeline",

@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from auditor.chain import storage_key
+from auditor.why import EVENTS, record  # noqa: E402
 from tests.fake_chain import five
 from tests.fake_votes import account, many, u16
 from tests.test_check_rules import compact
@@ -42,7 +43,7 @@ class Listed(Node):
         if self.before and block < HEAD - self.ago - 10:
             told[storage_key("SubnetEmissionWeights", 7)] = self.before
         if block == HEAD - self.ago:
-            told[tool.EVENTS] = b"\x07\0\x18 is no such list" + u16(7) + many("Q", self.got) + b"more"
+            told[EVENTS] = b"\x07\0\x18 is no such list" + u16(7) + many("Q", self.got) + b"more"
         return told
 
     def __call__(self, method, params):
@@ -154,15 +155,15 @@ class CheckTests(unittest.TestCase):
         self.assertIn("6 of 6 places", told)
 
     def test_a_subnet_that_has_nothing_to_give_yet(self) -> None:
-        self.assertEqual(tool.record(u16(7) + many("Q", [0, 0]), 7, [65535, 0]), [0, 0])
-        self.assertIsNone(tool.record(u16(7) + many("Q", [0, 5]), 7, [65535, 0]))
+        self.assertEqual(record(u16(7) + many("Q", [0, 0]), 7, [65535, 0]), [0, 0])
+        self.assertIsNone(record(u16(7) + many("Q", [0, 5]), 7, [65535, 0]))
 
     def test_a_share_that_just_misses_the_smallest_step(self) -> None:
         """Subnet 3, block 9,839,624: 1.00000002 parts of 65,535, and the chain wrote a share of 0."""
         got = [89_998_626_688, 1_373_312]
         self.assertGreater(got[1] * 65535, sum(got))
-        self.assertEqual(tool.record(u16(3) + many("Q", got), 3, [65534, 0]), got)
-        self.assertIsNone(tool.record(u16(3) + many("Q", [89_990_000_000, 10_000_000]), 3, [65534, 0]))
+        self.assertEqual(record(u16(3) + many("Q", got), 3, [65534, 0]), got)
+        self.assertIsNone(record(u16(3) + many("Q", [89_990_000_000, 10_000_000]), 3, [65534, 0]))
 
     def test_no_record_where_one_must_be(self) -> None:
         with self.assertRaisesRegex(tool.ChainError, "no record of the payout of subnet 7"):

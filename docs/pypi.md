@@ -23,6 +23,7 @@ subnet-auditor timeline N
 # who decides what its miners are paid, which rules its owner changed, and what becomes of new miners
 subnet-auditor validators N
 subnet-auditor rules N
+subnet-auditor why N UID
 subnet-auditor newcomers N
 # what bittensor 11 breaks, and the move to it with your code
 subnet-auditor migrate scan path/to/subnet

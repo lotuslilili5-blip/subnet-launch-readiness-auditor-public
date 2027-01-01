@@ -16,7 +16,8 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from typing import NamedTuple
 from urllib.parse import urlsplit
@@ -370,6 +371,15 @@ def result_of(text: bytes | str) -> object:
     return _result(_read(text))
 
 
+def results_of(text: bytes | str, count: int) -> list[object]:
+    """The results in the answer to a list of questions that were numbered from 0."""
+    answers = _read(text)
+    if not isinstance(answers, list):
+        return [_result(answers)] if count == 1 else [_result(None)]
+    given = {one.get("id"): one for one in answers if isinstance(one, dict)}
+    return [_result(given.get(number)) for number in range(count)]
+
+
 def _read(text: bytes | str) -> object:
     try:
         return json.loads(text) if len(text) <= _LONGEST_ANSWER else None
@@ -433,6 +443,25 @@ def _returned_values(ask: Ask, keys: list[str], at: str) -> dict[str, bytes | No
 def _values(ask: Ask, keys: list[str], at: str) -> dict[str, bytes | None]:
     found = _returned_values(ask, keys, at)
     return {key: found[key] for key in keys}  # an item without an answer is an error, not an unset one
+
+
+def _several(ask: Ask, asked: Iterable[tuple[list[str], str]]) -> list[dict[str, bytes | None]]:
+    """``_values`` for several blocks: each time the keys and the hash of the block."""
+    asked = list(asked)
+    given = iter(_answers_to(ask, [("state_queryStorageAt", [keys, at]) for keys, at in asked if keys]))
+    return [_values(lambda method, params: next(given), keys, at) for keys, at in asked]
+
+
+def _answers_to(ask: Ask, asked: Sequence[tuple[str, list]]) -> list[object]:
+    """The answers to several questions that do not wait for each other.
+
+    Threads ask them, and ``node`` puts what they ask into few requests. Where there are no threads, in a browser, the
+    one who asks takes a list itself: it has ``many``.
+    """
+    if many := getattr(ask, "many", None):
+        return many(asked)
+    with ThreadPoolExecutor(max(1, min(AT_ONCE, len(asked)))) as pool:
+        return list(pool.map(lambda one: ask(*one), asked))
 
 
 # --------------------------------------------------------------------------

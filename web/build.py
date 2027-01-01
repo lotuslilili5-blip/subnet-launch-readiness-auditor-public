@@ -53,6 +53,9 @@ PAGE = (
     "newcomers.html",
     "newcomers.css",
     "newcomers.js",
+    "why.html",
+    "why.css",
+    "why.js",
     "dom.js",
 )
 FILE = 10_000_000  # the largest file that the page downloads, in bytes

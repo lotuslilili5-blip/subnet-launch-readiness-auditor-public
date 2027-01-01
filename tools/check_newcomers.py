@@ -17,7 +17,6 @@ there was nothing to compare.
 from __future__ import annotations
 
 import json
-import struct
 import sys
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -28,19 +27,19 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 
 from check_rules import _compact  # noqa: E402
 
-from auditor.accounts import key_of, list_in, number_in, u16  # noqa: E402
-from auditor.chain import AT_ONCE, Ask, ChainError, _values, node, split, storage_key, twox  # noqa: E402
+from auditor.accounts import number_in, u16  # noqa: E402
+from auditor.chain import AT_ONCE, Ask, ChainError, node, split, storage_key  # noqa: E402
 from auditor.newcomers import accounts, readings, wages  # noqa: E402
 from auditor.rulebook import _all, _hashes  # noqa: E402
-from auditor.scores import _APART, HISTORY, numbers  # noqa: E402
+from auditor.scores import HISTORY, numbers  # noqa: E402
 from auditor.update.watch import _sizes  # noqa: E402
+from auditor.why import booked  # noqa: E402
 
 API = "SubnetInfoRuntimeApi_get_selective_mechagraph"
 # the places of these lists in the node's answer, counted from 0, and how each value in them is written
 ASKED = {53: "account", 57: "flag", 60: "number", 61: "number", 62: "number", 66: "number"}
 ACCOUNTS, PERMITS, PAY, EARNED, SHARES, ENTERED = ASKED
 LAST = 76  # the last place that the answer has
-EVENTS = "0x" + (twox(b"System", 2) + twox(b"Events", 2)).hex()
 KEEPS = 210  # blocks: so far back the node surely answers, also when this check has run for some minutes
 
 
@@ -74,45 +73,10 @@ def their_lists(data: bytes) -> dict[int, list]:
     return found
 
 
-def _count(count: int) -> bytes:
-    return bytes([count << 2]) if count < 64 else u16(count << 2 | 1)
-
-
-def record(events: bytes, index: int, shares: Sequence[int]) -> list[int] | None:
-    """What each place of a mechanism got, from the events of the block of the payout: IncentiveAlphaEmittedToMiners.
-
-    The event is the mechanism's number and the list of the amounts. It is known by these two and by paying exactly those
-    who have a share; a share under 1/65,535 is written as none, and so is one that the chain's rounding puts a hair under it.
-    """
-    head, size = u16(index) + _count(len(shares)), 8 * len(shares)
-    at = events.find(head)
-    while at >= 0:
-        there = events[at + len(head) : at + len(head) + size]
-        if len(there) == size:
-            got = struct.unpack(f"<{len(shares)}Q", there)
-            whole = sum(got)
-            fits = all((pay > 0) >= (share > 0) and (share > 0 or pay * 65535 <= whole * 1.001) for pay, share in zip(got, shares, strict=True))  # fmt: skip
-            if fits or not whole:  # a subnet that is not started yet has nothing to give
-                return list(got)
-        at = events.find(head, at + 1)
-    return None
-
-
 def payout(ask: Ask, netuid: int, block: int, at: str) -> list[tuple[int, int, int, int]]:
     """(subnet, place, rao by the tool, rao by the record) of whoever got something with the payout in this block."""
     here = readings(ask, [netuid], block, at)[netuid]
-    count = storage_key("MechanismCountCurrent", netuid, "twox64")
-    told = _values(ask, [count, EVENTS], at)
-    indexes = [netuid + number * _APART for number in range(max(1, number_in(told[count], 1, 1)))]
-    keys = [key_of("Incentive", u16(index)) for index in indexes]
-    found = _values(ask, keys, at)
-    got = [0] * len(here.entered)
-    for index, key in zip(indexes, keys, strict=True):
-        shares = [share for (share,) in list_in(found[key], "H")]
-        there = record(told[EVENTS] or b"", index, shares)
-        if there is None:
-            raise ChainError(f"no record of the payout of subnet {netuid} in block {block:,}")
-        got = [one + more for one, more in zip(got, there, strict=True)]
+    got = booked(ask, netuid, block, at)
     return [
         (netuid, uid, here.pay.get(uid, 0), pay) for uid, pay in enumerate(got) if pay or here.pay.get(uid)
     ]

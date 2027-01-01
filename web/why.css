@@ -1,0 +1,45 @@
+/* Two amounts and the way from one to the other: bars that begin where the one above them ends. */
+#ask-why { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; padding-bottom: 1.5rem; }
+#ask-why p { flex: 0 1 9.5rem; min-width: 0; margin: 0; }
+#ask-why .wide { flex: 1 1 22rem; }
+#ask-why label { display: block; margin-bottom: 0.4rem; font-weight: 650; }
+#ask-why input, #ask-why select { width: 100%; min-height: 3.25rem; padding: 0.5rem 0.75rem; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; font-size: 1.125rem; }
+#ask-why button { min-height: 3.25rem; background: var(--ink); color: var(--paper); }
+#ask-why button:hover { background: #35276b; }
+#result > section > h2 { margin-bottom: 0.75rem; }
+#result > section > h3 { margin-top: 2rem; }
+#about { padding-top: 2.5rem; }
+#result code { overflow-wrap: anywhere; }
+
+.way { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) max-content; gap: 0.5rem 1.5rem; margin-block: 1.5rem; font-variant-numeric: tabular-nums; }
+.way > div { display: contents; }
+.way dt { align-self: center; }
+.way dd { margin: 0; align-self: center; text-align: right; }
+.way .drawn { text-align: left; }
+.way svg { display: block; width: 100%; height: 2.25rem; background: var(--wash); }
+.way rect { fill: var(--ink); }
+.way .part rect { fill: #a39dc0; }
+.way .end { font-weight: 750; }
+.way small { display: block; font-size: 0.875rem; font-weight: 400; color: var(--quiet); }
+
+.who { overflow-x: auto; }
+.who table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.who th, .who td { padding: 0.5rem 1.5rem 0.5rem 0; border-top: 2px solid var(--rule); text-align: left; vertical-align: top; }
+.who thead th { border: 0; color: var(--quiet); font-weight: 450; }
+.who tbody th { font-weight: 650; overflow-wrap: anywhere; }
+
+@media (max-width: 48rem) {
+  .way { grid-template-columns: minmax(0, 1fr) max-content; gap: 0.25rem 1rem; }
+  .way .drawn { grid-column: 1 / -1; grid-row: auto; order: 1; }
+  .way > div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding-bottom: 0.75rem; }
+  .who thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .who table, .who tbody { display: block; }
+  .who tbody tr { display: grid; padding-block: 0.6rem; border-top: 2px solid var(--rule); }
+  .who tbody th, .who tbody td { padding: 0.1rem 0; border: 0; }
+  .who td::before { content: attr(data-head) ": "; color: var(--quiet); }
+}
+@media (forced-colors: active) {
+  .way svg { border: 1px solid CanvasText; }
+  .way rect { fill: CanvasText; }
+  .way .part rect { fill: Highlight; }
+}

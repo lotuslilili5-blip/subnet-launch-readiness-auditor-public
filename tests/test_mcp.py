@@ -25,7 +25,7 @@ from auditor.migrate.deps import V10, V11
 from auditor.model import AuditError
 from auditor.update import timeline, watch
 from tests.fake_chain import Chain
-from tests.fake_votes import Votes
+from tests.fake_votes import HEAD as LAST, Steps, Votes
 from tests.test_newcomers import STEPS, Node
 from tests.test_rulebook import HEAD, Past
 from tests.test_watch import FETCHED
@@ -273,7 +273,7 @@ class DescriptionTests(unittest.TestCase):
                 self.assertEqual((schema["type"], schema["additionalProperties"]), ("object", False))
                 self.assertLessEqual(set(schema["required"]), set(schema["properties"]))
                 self.assertTrue(all(field["description"] for field in schema["properties"].values()))
-        self.assertLess(len(json.dumps(list(self.tools.values()))), 12_700)  # every conversation pays for it
+        self.assertLess(len(json.dumps(list(self.tools.values()))), 13_500)  # every conversation pays for it
 
     def test_one_tool_writes(self) -> None:
         reading = {name for name, tool in self.tools.items() if tool["annotations"]["readOnlyHint"]}
@@ -286,6 +286,7 @@ class DescriptionTests(unittest.TestCase):
             - {
                 "check_miner_rewards",
                 "check_validators",
+                "explain_miner_pay",
                 "show_newcomers",
                 "show_subnet_rules",
                 "show_subnet_timeline",
@@ -554,6 +555,20 @@ class ToolTests(unittest.TestCase):
             node.assert_called_with("test")
             self.assertIn("there is no subnet 12", self.talk.refused("show_newcomers", netuid=12))
             self.assertIn("`days` must be at least 1", self.talk.refused("show_newcomers", netuid=7, days=0))
+
+    def test_why_the_pay_of_a_miner_changed(self) -> None:
+        def votes(part: int) -> Votes:
+            return Votes(
+                [1, 2, 3, 4], {0: 1.0}, {0: {2: part, 3: 100 - part}}, {2: part / 100, 3: 1 - part / 100}
+            )
+
+        steps = Steps({LAST - 7_400: (votes(60), 10**11), LAST - 210: (votes(30), 10**11)})
+        with mock.patch("auditor.tools.node", return_value=steps) as node:
+            said = self.talk.call("explain_miner_pay", netuid=7, miner="2")
+            node.assert_called_once_with(watch.HISTORY)
+            self.assertIn("**Miner 2 of subnet 7 gets ", said)
+            self.assertIn("| The subnet's owner | 100 % | 60 % → 30 % | 60 % |", said)
+            self.assertIn("there is no place 9", self.talk.refused("explain_miner_pay", netuid=7, miner="9"))
 
     def test_who_decides_the_pay(self) -> None:
         votes = Votes([1, 2, 3], {0: 0.2, 1: 0.8}, {0: {2: 1}, 1: {2: 1}}, {2: 1.0})

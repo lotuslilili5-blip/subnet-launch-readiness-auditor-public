@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+**Why did my miner's pay change?** `subnet-auditor why N UID` compares two payouts by the chain's own record of each and
+says which of the two sources moved: what all miners get, or this miner's part of it. For the part it pays once more by the
+chain's rule with the earlier scores of each account, so it says whose new scores did what, and it lists the rules that were
+changed in between. Where that rule does not give what the chain has written down, it names nobody. The same on a
+[web page](web/why.html) that runs in the browser, and for AI coding tools with `explain_miner_pay` ([how](docs/why.md)).
+
 ## 1.3.0
 
 **Which rules did a subnet change?** A subnet has more than 40 settings, its owner can change most of them, and the chain
