@@ -129,6 +129,13 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(tool.record(u16(7) + many("Q", [0, 0]), 7, [65535, 0]), [0, 0])
         self.assertIsNone(tool.record(u16(7) + many("Q", [0, 5]), 7, [65535, 0]))
 
+    def test_a_share_that_just_misses_the_smallest_step(self) -> None:
+        """Subnet 3, block 9,839,624: 1.00000002 parts of 65,535, and the chain wrote a share of 0."""
+        got = [89_998_626_688, 1_373_312]
+        self.assertGreater(got[1] * 65535, sum(got))
+        self.assertEqual(tool.record(u16(3) + many("Q", got), 3, [65534, 0]), got)
+        self.assertIsNone(tool.record(u16(3) + many("Q", [89_990_000_000, 10_000_000]), 3, [65534, 0]))
+
     def test_no_record_where_one_must_be(self) -> None:
         with self.assertRaisesRegex(tool.ChainError, "no record of the payout of subnet 7"):
             self.run_it(Listed(got=[1, 2, 3]))

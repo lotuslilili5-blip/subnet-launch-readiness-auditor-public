@@ -82,7 +82,7 @@ def record(events: bytes, index: int, shares: Sequence[int]) -> list[int] | None
     """What each place of a mechanism got, from the events of the block of the payout: IncentiveAlphaEmittedToMiners.
 
     The event is the mechanism's number and the list of the amounts. It is known by these two and by paying exactly those
-    who have a share; a share under 1/65,535 is written as none.
+    who have a share; a share under 1/65,535 is written as none, and so is one that the chain's rounding puts a hair under it.
     """
     head, size = u16(index) + _count(len(shares)), 8 * len(shares)
     at = events.find(head)
@@ -91,7 +91,7 @@ def record(events: bytes, index: int, shares: Sequence[int]) -> list[int] | None
         if len(there) == size:
             got = struct.unpack(f"<{len(shares)}Q", there)
             whole = sum(got)
-            fits = all((pay > 0) >= (share > 0) and (share > 0 or pay * 65535 <= whole) for pay, share in zip(got, shares, strict=True))  # fmt: skip
+            fits = all((pay > 0) >= (share > 0) and (share > 0 or pay * 65535 <= whole * 1.001) for pay, share in zip(got, shares, strict=True))  # fmt: skip
             if fits or not whole:  # a subnet that is not started yet has nothing to give
                 return list(got)
         at = events.find(head, at + 1)
