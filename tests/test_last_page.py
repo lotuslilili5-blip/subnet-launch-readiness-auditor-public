@@ -41,7 +41,7 @@ class LastPageTests(unittest.TestCase):
             finally:
                 self.asked, self.slept = asked.call_count, slept.call_count
                 files = sorted(Path(tmp).rglob("*.json"))
-                self.files = {str(one.relative_to(tmp)): one.read_bytes() for one in files}
+                self.files = {one.relative_to(tmp).as_posix(): one.read_bytes() for one in files}
 
     def test_it_is_there(self) -> None:
         self.run_it(answer(b"{}"), answer(b"[]"), names=("kept.json", "timeline/7.json"))
