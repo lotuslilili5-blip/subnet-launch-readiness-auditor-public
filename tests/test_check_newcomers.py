@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from auditor.chain import storage_key
+from tests.fake_chain import five
 from tests.fake_votes import account, many, u16
 from tests.test_check_rules import compact
 from tests.test_newcomers import DAY, HEAD, LAST, OWNER, RAO, STEPS, Node
@@ -23,16 +24,23 @@ spec.loader.exec_module(tool)
 class Listed(Node):
     """It also puts the list together itself; ``wrong`` changes a value there: (place in the list, neuron) -> value.
 
-    ``got``: what each place was paid by the record of the last payout, ``ago`` blocks before the head."""
+    ``got``: what each place was paid by the record of the last payout, ``ago`` blocks before the head. ``before``: the
+    split of the subnet until ten blocks before that payout."""
 
-    def __init__(self, wrong=None, tail=b"", got=None, ago=30, **more) -> None:
+    def __init__(self, wrong=None, tail=b"", got=None, ago=30, before=None, **more) -> None:
         super().__init__({7: STEPS}, **more)
         self.wrong, self.tail, self.ago = wrong or {}, tail, ago
+        self.before, self.asked = before, []
         self.got = got or [pay for _, _, pay, _ in STEPS[-1][1]]
 
     def stored(self, block):
         told = super().stored(block)
         told[storage_key("BlocksSinceLastStep", 7)] = self.ago.to_bytes(8, "little")
+        self.asked.append(block)
+        if block < HEAD - self.ago:
+            told[storage_key("LastMechansimStepBlock", 7)] = (HEAD - self.ago - 360).to_bytes(8, "little")
+        if self.before and block < HEAD - self.ago - 10:
+            told[storage_key("SubnetEmissionWeights", 7)] = self.before
         if block == HEAD - self.ago:
             told[tool.EVENTS] = b"\x07\0\x18 is no such list" + u16(7) + many("Q", self.got) + b"more"
         return told
@@ -111,6 +119,26 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("0 of 2 miners got", told)
             self.assertRegex(told, r"subnet 7, place 2: [\d,]+ here, [\d,]+ by the record of the payout")
+
+    def test_the_owner_changed_the_split_in_the_middle_of_the_round(self) -> None:
+        """Subnet 111, block 9,846,823: a third of the round was paid by the old split, and the tool tells the new one."""
+        half = dict(split=(0.41, 0, 0, 0.41, 0.18))
+        got = [round(pay * 0.7) for _, _, pay, _ in STEPS[-1][1]]
+        node = Listed(got=got, before=five(0, 0, 0.18, 0.41, 0.41), **half)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "report.json")
+            code, told = self.run_it(node, "--names", path)
+            report = json.loads(Path(path).read_text(encoding="utf-8"))
+        self.assertEqual(
+            (report["paid_by_the_record"], report["same_pay"], report["split_changed"]), (0, 0, [7])
+        )
+        self.assertIn("Left out, as its owner changed the split while that pay was gathered: subnet 7.", told)
+        self.assertNotIn("by the record of the payout", told)
+        self.assertEqual(code, 1, "nothing else was there to compare")
+        self.assertEqual(self.run_it(Listed(got=got, before=five(0.41, 0, 0, 0.41, 0.18), **half))[0], 1)
+        fine = Listed()
+        self.assertEqual(self.run_it(fine)[0], 0)
+        self.assertEqual(min(fine.asked), HEAD - 30, "nobody asks for older blocks where all is the same")
 
     def test_a_share_is_known_in_steps(self) -> None:
         """65,535 of everything: who got less than one of these steps is written down with no share at all."""

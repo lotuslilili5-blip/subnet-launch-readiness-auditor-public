@@ -32,7 +32,7 @@ from auditor.accounts import key_of, list_in, number_in, u16  # noqa: E402
 from auditor.chain import AT_ONCE, Ask, ChainError, _values, node, split, storage_key, twox  # noqa: E402
 from auditor.newcomers import accounts, readings, wages  # noqa: E402
 from auditor.rulebook import _all, _hashes  # noqa: E402
-from auditor.scores import _APART, numbers  # noqa: E402
+from auditor.scores import _APART, HISTORY, numbers  # noqa: E402
 from auditor.update.watch import _sizes  # noqa: E402
 
 API = "SubnetInfoRuntimeApi_get_selective_mechagraph"
@@ -128,7 +128,10 @@ def apart(paid: Sequence[tuple[int, int, int, int]]) -> list[tuple[int, int, int
     return [one for one in paid if abs(one[2] - one[3]) > max(one[3] / 100, 2 * step)]
 
 
-def payouts(ask: Ask, every: Sequence[int], block: int, at: str) -> list[list[tuple[int, int, int, int]]]:
+def payouts(
+    ask: Ask, every: Sequence[int], block: int, at: str
+) -> dict[tuple[int, int], list[tuple[int, int, int, int]]]:
+    """(subnet, block of its last payout) -> what `payout` says of it."""
     keys = {netuid: storage_key("BlocksSinceLastStep", netuid) for netuid in every}
     found = _all(ask, keys.values(), at)
     ago = {netuid: number_in(found[key], 8) for netuid, key in keys.items()}
@@ -136,7 +139,22 @@ def payouts(ask: Ask, every: Sequence[int], block: int, at: str) -> list[list[tu
     hashes = _hashes(ask, blocks.values())
     with ThreadPoolExecutor(8) as pool:
         told = pool.map(lambda one: payout(ask, one[0], one[1], hashes[one[1]]), blocks.items())
-        return [one for one in told if one]
+        return {one: some for one, some in zip(blocks.items(), told, strict=True) if some}
+
+
+def changed(netuid: int, block: int) -> bool:
+    """Did the owner change the split while the pay of this payout was gathered?
+
+    A miner's pay is gathered block by block, each with the split of that block. The tool tells the one of now, so the
+    payout of a round in which it was changed cannot be held against it. Most nodes have forgotten where a round began.
+    """
+    ask = node(HISTORY)
+    split_of = storage_key("SubnetEmissionWeights", netuid, "identity")
+    last = storage_key("LastMechansimStepBlock", netuid)
+    hashes = _hashes(ask, [block - 1, block])
+    began = number_in(_all(ask, [last], hashes[block - 1])[last], 8)
+    then = _hashes(ask, [began])[began]
+    return _all(ask, [split_of], then)[split_of] != _all(ask, [split_of], hashes[block])[split_of]
 
 
 def main(arguments: list[str]) -> int:
@@ -201,8 +219,11 @@ def main(arguments: list[str]) -> int:
                 paid += we_say[3] > 0
             else:
                 differ.append((netuid, uid, we_say, node_says))
-    got = [one for some in paid_out for one in some]
-    off = [one for some in paid_out for one in apart(some)]
+    left = [one for one, some in paid_out.items() if apart(some) and changed(*one)]
+    for one in left:
+        del paid_out[one]
+    got = [one for some in paid_out.values() for one in some]
+    off = [one for some in paid_out.values() for one in apart(some)]
     report = {
         "schema": "slra-newcomer-check/1",
         "network": "finney",
@@ -214,6 +235,7 @@ def main(arguments: list[str]) -> int:
         "payouts": len(paid_out),
         "paid_by_the_record": len(got),
         "same_pay": len(got) - len(off),
+        "split_changed": [netuid for netuid, _ in left],
     }
     for name in arguments:
         if name != "--names":
@@ -231,6 +253,9 @@ def main(arguments: list[str]) -> int:
         f"In {len(paid_out)} payouts of the last minutes {len(got) - len(off):,} of {len(got):,} miners got what the tool "
         "says, to 1 % or two of the 65,535 steps in which the chain keeps a share."
     )
+    if left:
+        some = ", ".join(str(netuid) for netuid, _ in left)
+        print(f"Left out, as its owner changed the split while that pay was gathered: subnet {some}.")
     if differ:
         print("Of these subnets: " + ", ".join(map(str, sorted({one[0] for one in differ}))))
     return 0 if same and got and not differ and not off else 1
