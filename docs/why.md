@@ -47,13 +47,16 @@ those of the day before, the miner would still be at 0.0788 %. Look it up again 
 
 **The amounts are what was paid.** At each payout the chain writes down what each miner gets (the event
 `IncentiveAlphaEmittedToMiners`). The report reads that record for both payouts, and divides by the blocks since the payout
-before. The change is split into the two sources without a rest: each counts with the mean of the other.
+before. It takes only a whole event of the chain's own work at the start of that block, whose amounts go to exactly those who
+have a share; if none fits, or two do, it stops and says so. The change is split into the two sources without a rest: each
+counts with the mean of the other. That is done only if the miner held one and the same place both times, and if miners got
+anything both times. Otherwise both payouts are shown, and no source is named.
 
 **Whose scores moved it** is worked out. The chain's rule for turning scores into pay is known: a score counts only as far as
 validators with half of the power back it. The tool pays once more by that rule, each time with the earlier scores of one
 account and everything else as it is now. How far the miner's part then moves is what this account's new scores did.
 Because of that rule the effects do not add up: two validators together can do what neither does alone. Then the report says
-so.
+so. With `--json` the recorded amounts stand there for each mechanism, with the hash of the block, apart from what is worked out.
 
 Before it names anybody, the tool works out both payouts in full and holds them against what the chain has written down. If
 they differ by more than 1 %, it says so and names nobody.

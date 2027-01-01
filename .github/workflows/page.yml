@@ -77,7 +77,7 @@ jobs:
           SITE: site
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
-          node --test web/source.test.mjs web/bulletin.test.mjs web/validators.test.mjs web/rules.test.mjs web/newcomers.test.mjs web/page.test.mjs
+          node --test web/source.test.mjs web/bulletin.test.mjs web/validators.test.mjs web/rules.test.mjs web/newcomers.test.mjs web/why.test.mjs web/page.test.mjs
       - name: Is GitHub Pages on in this repository?
         id: pages
         env:

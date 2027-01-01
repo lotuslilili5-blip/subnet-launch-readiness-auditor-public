@@ -1,12 +1,13 @@
 // The built page in a real browser: SITE=folder node --test web/page.test.mjs
 // GitHub is played by a small repository on this computer, so nothing depends on the network.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -75,7 +76,7 @@ after(async () => {
 
 /** A visitor: `asked` holds every address outside the page that the browser asked for, `errors` what went wrong. */
 async function visit(address = "", options = {}) {
-  const { noChain, test, ...looks } = options; // the last two are about the chain that is played
+  const { noChain, test, past, ...looks } = options; // the first three are about the chain that is played
   const context = await browser.newContext({ reducedMotion: "reduce", ...looks });
   const page = await context.newPage();
   const asked = [];
@@ -111,6 +112,10 @@ async function visit(address = "", options = {}) {
     const { method, params } = route.request().postDataJSON();
     const result = method === "state_queryStorageAt" ? [{ changes: params[0].map((key) => [key, chain.stored[key] ?? null]) }] : chain[method];
     return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { result } });
+  });
+  await context.route("https://archive.chain.opentensor.ai/**", async (route) => {
+    if (!past) return route.abort();
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: await past(route.request().postData()) });
   });
   await context.route("https://example.com/", (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: "" }));
   await page.goto(home + address);
@@ -429,4 +434,38 @@ test("a launch check that fails names the check, and a short file is a short str
   );
   const { height } = await page.locator(".strips .sheet").boundingBox();
   assert.ok(height < 50, `two lines are ${height} pixels tall`);
+});
+
+/** A node that knows the past, for subnet 7: Python's own stand-in, as the worker asks for other keys each time. */
+const PAST = `
+import json, sys
+from auditor.chain import RAO
+from tests.fake_votes import HEAD, Steps, Votes
+def votes(part):
+    return Votes([1, 2, 3, 4, 5], {0: 0.3, 1: 0.45, 2: 0.25}, {who: {3: part, 4: 100 - part} for who in range(3)}, {3: part / 100, 4: 1 - part / 100})
+ask = Steps({HEAD - 7400: (votes(60), 100 * RAO), HEAD - 210: (votes(20), 100 * RAO)})
+for line in sys.stdin:
+    print(json.dumps([{"jsonrpc": "2.0", "id": one["id"], "result": ask(one["method"], one["params"])} for one in json.loads(line)]), flush=True)`;
+
+test("why a miner's pay changed: the real worker asks a node, and the page shows its answer", async () => {
+  const node = spawn("python3", ["-c", PAST], { cwd: TOOL, stdio: ["pipe", "pipe", "inherit"] });
+  const waiting = [];
+  createInterface({ input: node.stdout }).on("line", (line) => waiting.shift()(line));
+  try {
+    const { page, asked, errors } = await visit("why.html", {
+      past: (text) => new Promise((done) => (waiting.push(done), node.stdin.write(`${text}\n`))),
+    });
+    await page.locator("#netuid").fill("7");
+    await page.locator("#miner").fill("3");
+    await page.locator("#ask-why button").click();
+    await page.locator(".way").waitFor({ timeout: 60_000 });
+    const said = (await page.locator("#result").innerText()).replace(/\s+/g, " ");
+    assert.match(said, /^Miner 3 of subnet 7 gets \d+ % less than before: /);
+    assert.match(said, /60 % → 20 %/);
+    assert.match(said, /No account did this alone/);
+    assert.ok(asked.filter((url) => url.startsWith("https://archive.chain.opentensor.ai")).length > 5, "it asked the node");
+    assert.deepEqual(errors, []);
+  } finally {
+    node.kill();
+  }
 });

@@ -330,6 +330,11 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(asked - made, set())
         self.assertFalse([name for name in made if name.endswith((".test.mjs", ".py"))])
 
+    def test_every_browser_test_is_run_before_the_page_goes_out(self) -> None:
+        workflow = (ROOT / ".github/workflows/page.yml").read_text(encoding="utf-8")
+        line = next(line for line in workflow.splitlines() if "node --test" in line)
+        self.assertEqual(sorted(line.split()[2:]), sorted(f"web/{path.name}" for path in (ROOT / "web").glob("*.test.mjs")))
+
     def test_the_subnets_that_the_page_offers_come_with_their_list_of_files(self) -> None:
         out, folder = self.folder(), self.folder()
         build.page(out, "0" * 40)

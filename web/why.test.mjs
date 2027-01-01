@@ -20,8 +20,11 @@ def votes(scores, name):
 def all_give(part): return {who: {3: part, 4: 100 - part} for who in range(3)}
 name = '<img src=x onerror="document.title=1">'
 down = Steps({HEAD - 7400: (votes(all_give(60), name), 100 * RAO), HEAD - 210: (votes(all_give(20), name), 100 * RAO)}, Tempo=(99).to_bytes(2, "little"))
+again = Votes([1, 2, 3, 4, 5], {0: 0.3, 1: 0.45, 2: 0.25}, all_give(20), {3: 0.2, 4: 0.8}, registered={3: HEAD - 900})
+moved = Steps({HEAD - 7400: (votes(all_give(60), name), 100 * RAO), HEAD - 210: (again, 100 * RAO)})
+empty = Steps({HEAD - 7400: (votes(all_give(60), name), 0), HEAD - 210: (votes(all_give(60), name), 100 * RAO)})
 same = Steps({HEAD - 7400: (votes(all_give(60), name), 100 * RAO), HEAD - 210: (votes(all_give(60), name), 100 * RAO)})
-print(json.dumps({"3": why.as_data(why.look(down, 7, 3, steps=3)), "4": why.as_data(why.look(same, 7, 4, steps=3)), "0": why.as_data(why.look(same, 7, 0, steps=3))}))`;
+print(json.dumps({"3": why.as_data(why.look(down, 7, 3, steps=3)), "4": why.as_data(why.look(same, 7, 4, steps=3)), "1": why.as_data(why.look(moved, 7, 3, steps=3)), "2": why.as_data(why.look(empty, 7, 3, steps=3)), "0": why.as_data(why.look(same, 7, 0, steps=3))}))`;
 const WORKER = (answers) => `const told = ${JSON.stringify(answers)};
 onmessage = ({ data }) => {
   const asked = JSON.parse(data.pay);
@@ -106,4 +109,18 @@ test("it fits a phone", async () => {
   await page.goto(`${home}?netuid=7&miner=3`);
   await page.waitForSelector("#result h2");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
+test("two payouts that cannot be compared are shown, and not taken apart", async () => {
+  await page.goto(`${home}?netuid=7&miner=1`);
+  await page.locator(".way").waitFor();
+  assert.equal(await page.locator(".way > div").count(), 2, "then and now, and no source");
+  assert.match(await text("#result"), /took it again in block .* Not compared, as it is not known to have held one and the same place/);
+  assert.doesNotMatch(await text("#result"), /What all miners get changed|NaN|null/);
+  assert.equal(await page.locator("#result table").count(), 0);
+  await page.goto(`${home}?netuid=7&miner=2`);
+  await page.locator(".way").waitFor();
+  assert.equal(await page.locator(".way > div").count(), 2);
+  assert.match(await text("#result"), /With one of the two payouts no miner got anything\. .* Not compared, as no miner got anything/);
+  assert.doesNotMatch(await text("#result"), /NaN|null/);
 });

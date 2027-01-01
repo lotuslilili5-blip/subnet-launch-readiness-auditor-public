@@ -8,7 +8,7 @@ let asked = 0;
 /** Three digits that count. */
 const few = (value) => (value === 0 ? "0" : Math.abs(value) < 1e-6 ? "almost 0" : Number(value.toPrecision(3)).toLocaleString("en", { maximumFractionDigits: 9 }));
 const signed = (value) => `${Math.abs(value) < 1e-6 ? "" : value > 0 ? "+" : "−"}${few(Math.abs(value))}`;
-const part = (share) => (share === 0 ? "0\u00a0%" : share < 0.00001 ? "under 0.001\u00a0%" : `${Number((100 * share).toPrecision(3))}\u00a0%`);
+const part = (share) => (share === null ? "none was paid" : share === 0 ? "0\u00a0%" : share < 0.00001 ? "under 0.001\u00a0%" : `${Number((100 * share).toPrecision(3))}\u00a0%`);
 const short = (address) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 const when = (one) => `${on(minute, Date.parse(one.time.replace(" UTC", "Z").replace(" ", "T")) / 1000)} UTC`;
 
@@ -31,23 +31,27 @@ function answer(task) {
   });
 }
 
-/** The bars: then, what the two sources added or took away, now. */
+/** The bars: then, what the two sources added or took away, now. Without the sources where the two cannot be compared. */
 function way({ then, now, ...found }) {
-  const most = 1.02 * Math.max(then.alpha_a_day, now.alpha_a_day, then.alpha_a_day + found.alpha_a_day_by_what_all_get);
+  const split = found.alpha_a_day_by_what_all_get !== null;
+  const middle = split ? then.alpha_a_day + found.alpha_a_day_by_what_all_get : 0;
+  const most = 1.02 * Math.max(then.alpha_a_day, now.alpha_a_day, middle);
   const bar = (from, to, kind) => drawn("svg", { viewBox: "0 0 1000 10", preserveAspectRatio: "none", "aria-hidden": "true", class: kind }, drawn("rect", { x: (1000 * Math.min(from, to)) / most, y: 0, width: Math.max(from === to ? 0 : 2, (1000 * Math.abs(to - from)) / most), height: 10 }));
-  const middle = then.alpha_a_day + found.alpha_a_day_by_what_all_get;
   const row = (words, from, to, value, kind, small = "") => make("div", { class: kind }, make("dt", {}, words), make("dd", { class: "drawn" }, bar(from, to, kind)), make("dd", {}, value, small ? make("small", {}, small) : ""));
   const tao = (one) => `${few(one.alpha_a_day * one.tao_for_an_alpha)} TAO`;
   return make("dl", { class: "way" },
     row(`Then, ${when(then)}`, 0, then.alpha_a_day, `${few(then.alpha_a_day)} alpha a day`, "end", tao(then)),
-    row("What all miners get changed", then.alpha_a_day, middle, signed(found.alpha_a_day_by_what_all_get), "part"),
-    row("Its part of that changed", middle, now.alpha_a_day, signed(found.alpha_a_day_by_its_part), "part", `${part(then.part)} → ${part(now.part)}`),
+    ...(split
+      ? [row("What all miners get changed", then.alpha_a_day, middle, signed(found.alpha_a_day_by_what_all_get), "part"),
+        row("Its part of that changed", middle, now.alpha_a_day, signed(found.alpha_a_day_by_its_part), "part", `${part(then.part)} → ${part(now.part)}`)]
+      : []),
     row(`Now, ${when(now)}`, 0, now.alpha_a_day, `${few(now.alpha_a_day)} alpha a day`, "end", tao(now)));
 }
 
 function scores(found) {
   const title = make("h3", {}, "Whose scores moved its part");
-  if (!found.same_place) return [title, make("p", {}, "Not compared, as it did not hold the same place with both payouts.")];
+  if (!found.same_place) return [title, make("p", {}, "Not compared, as it is not known to have held one and the same place with both payouts.")];
+  if (found.part_by_the_scores === null) return [title, make("p", {}, "Not compared, as no miner got anything with one of the two payouts.")];
   if (!found.scores.length) return [title, make("p", {}, "Not said: what this tool works out from the scores is not what the chain wrote down, or the chain wrote down no pay.")];
   const now = found.part_by_the_scores;
   const some = found.scores.filter((one) => Math.abs(one.part_had_it_scored_as_then - now) >= Math.max(0.000005, now / 200));

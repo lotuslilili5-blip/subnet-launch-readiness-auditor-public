@@ -10,9 +10,9 @@ from unittest import mock
 
 from auditor import why
 from auditor.accounts import account_in, address
-from auditor.chain import RAO, ChainError
+from auditor.chain import RAO, ChainError, storage_key
 from auditor.why import Pay, _jump, record
-from tests.fake_votes import HEAD, Steps, Votes, account, many, u16
+from tests.fake_votes import HEAD, Steps, Votes, account, key, many, payout, u16
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "web"))
 import job  # noqa: E402
@@ -132,8 +132,6 @@ class WhyTests(unittest.TestCase):
         def parts(miners: float) -> bytes:
             return many("Q", [int(part * (2**64 - 1)) for part in (0.82 - miners, 0, 0.18, 0, miners)])
 
-        from auditor.chain import storage_key
-
         steps = {
             FIRST: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO),
             THIRD: (votes(even(), {3: 0.5, 4: 0.5}), 50 * RAO),
@@ -169,7 +167,118 @@ class WhyTests(unittest.TestCase):
             f"In between it lost its place, UID 3, and took it again in block {THIRD - 900:,}. Scores from",
             told,
         )
-        self.assertIn("Not compared, as it did not hold the same place with both payouts.", told)
+        self.assertIn(why.NOT_ONE_PLACE, told)
+
+    def test_another_place_is_not_taken_apart(self) -> None:
+        """What it got is said for both payouts, but not what made the difference: it began anew."""
+        given = {who: {3: 80, 4: 20} for who in POWERS}
+        after = Votes(ACCOUNTS, POWERS, given, {3: 0.8, 4: 0.2}, registered={3: THIRD - 900})
+        found = self.look({FIRST: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO), THIRD: (after, 100 * RAO)})
+        self.assertEqual((found.by_all, found.by_share), (None, None))
+        told, data = why.to_markdown(found), why.as_data(found)
+        self.assertRegex(told, r"\| This miner's part of it \| 50 % \| 80 % \| +\|\n")
+        self.assertRegex(told, r"\| All miners together, alpha a day \| [\d.,]+ \| [\d.,]+ \| +\|\n")
+        self.assertRegex(
+            told, r"\| \*\*This miner, alpha a day\*\* \| [\d.,]+ \| [\d.,]+ \| \*\*.[\d.,]+\*\* \|\n"
+        )
+        self.assertEqual(
+            [
+                data[name]
+                for name in ("alpha_a_day_by_what_all_get", "alpha_a_day_by_its_part", "part_by_the_scores")
+            ],
+            [None, None, None],
+        )
+
+    def test_nobody_got_anything_with_the_first_payout(self) -> None:
+        """Then the miner had no part of it that could have grown: 0 of 0 is not 0 %."""
+        found = self.look(
+            {FIRST: (votes(even(), {3: 0.5, 4: 0.5}), 0), THIRD: (votes(even(), {3: 0.5, 4: 0.5}), 200 * RAO)}
+        )
+        self.assertEqual((found.then.share, found.by_all, found.by_share), (None, None, None))
+        self.assertEqual(found.now.share, 0.5)
+        told, data = why.to_markdown(found), why.as_data(found)
+        self.assertIn(why.NOTHING_TO_SHARE, told)
+        self.assertRegex(told, r"\| This miner's part of it \| none was paid \| 50 % \| +\|\n")
+        self.assertEqual((data["then"]["part"], data["now"]["part"]), (None, 0.5))
+        self.assertIn(why.NOTHING_TO_SHARE, data["said"])
+
+    def test_it_got_nothing_of_what_was_paid(self) -> None:
+        """0 of 100 is a part, and it grew."""
+        found = self.look(
+            {
+                FIRST: (votes(even(0), {4: 1.0}), 100 * RAO),
+                THIRD: (votes(even(20), {3: 0.2, 4: 0.8}), 100 * RAO),
+            }
+        )
+        self.assertEqual(found.then.share, 0)
+        self.assertAlmostEqual(found.by_all + found.by_share, found.now.a_day - found.then.a_day, 6)
+
+    def test_since_when_it_has_its_place_is_not_known(self) -> None:
+        """Two blocks that are missing are not the same block."""
+        steps = {block: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO) for block in (FIRST, THIRD)}
+        for one, _ in steps.values():
+            del one.stored[key("BlockAtRegistration", u16(7), u16(3))]
+        found = self.look(steps)
+        self.assertFalse(found.same_place)
+        self.assertIn(why.SINCE_WHEN, why.to_markdown(found))
+
+    def test_the_first_payout_of_a_subnet(self) -> None:
+        """Over how many blocks it was gathered is not written down anywhere, so there is no pay a day."""
+        steps = {
+            block: (votes(even(), {3: 0.5, 4: 0.5}, born=FIRST - 400), 100 * RAO) for block in (FIRST, THIRD)
+        }
+        self.assertEqual(self.look(steps).then.blocks, 360)
+        for one, _ in steps.values():
+            one.stored[storage_key("NetworkRegisteredAt", 7)] = (FIRST - 100).to_bytes(8, "little")
+        with self.assertRaisesRegex(
+            ChainError, f"the payout in block {FIRST:,} was the first one of subnet 7"
+        ):
+            self.look(steps)
+
+    def test_a_validator_with_another_place(self) -> None:
+        """The owner's validator came back under another number. Its earlier scores are still the owner's earlier scores."""
+        owners, may = [1, 2, 3, 4, 5, 1], [0, 1, 5]
+        before = votes(
+            {0: {3: 50, 4: 50}, 1: {3: 20, 4: 80}},
+            {3: 0.38 / 0.88, 4: 0.5 / 0.88},
+            {0: 0.6, 1: 0.4},
+            owners,
+            permits=may,
+        )
+        after = votes(
+            {5: {3: 20, 4: 80}, 1: {3: 20, 4: 80}}, {3: 0.2, 4: 0.8}, {5: 0.6, 1: 0.4}, owners, permits=may
+        )
+        found = self.look({FIRST: (before, 100 * RAO), THIRD: (after, 100 * RAO)})
+        owner = next(one for one in found.shifts if one.account.mine)
+        self.assertAlmostEqual(owner.otherwise, 0.38 / 0.88, 3)
+        self.assertAlmostEqual(found.by_power, 0.2, 6)
+
+    def test_the_mechanisms_have_other_parts(self) -> None:
+        """Two mechanisms, the miner works for the first. The scores stay, the owner gives that one less."""
+
+        def two(parts):
+            one = votes(even(), {3: 0.5, 4: 0.5}, second={who: {4: 100} for who in POWERS}, parts=parts)
+            one.stored[key("Incentive", u16(7 + 4096))] = many("H", [0, 0, 0, 0, 65535, 0])
+            return one
+
+        found = self.look(
+            {FIRST: (two([49_151, 16_384]), 100 * RAO), THIRD: (two([16_384, 49_151]), 100 * RAO)}
+        )
+        self.assertAlmostEqual(found.then.share, 0.375, 3)
+        self.assertAlmostEqual(found.now.share, 0.125, 3)
+        self.assertIn("with those of then, its part would be 37.5 %", why.to_markdown(found))
+        data = why.as_data(found)
+        self.assertEqual([one["mechanism"] for one in data["now"]["mechanisms"]], [0, 1])
+        self.assertEqual(data["now"]["mechanisms"][1]["rao_of_alpha"], 0)
+        self.assertEqual(
+            sum(one["rao_of_alpha"] for one in data["now"]["mechanisms"]), data["now"]["rao_of_alpha"]
+        )
+
+    def test_what_is_read_and_what_is_worked_out(self) -> None:
+        steps = {block: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO) for block in (FIRST, THIRD)}
+        data = why.as_data(self.look(steps))
+        self.assertEqual(data["note"], why.NOTE)
+        self.assertRegex(data["now"]["block_hash"], r"^0x[0-9a-f]{64}$")
 
     def test_it_lost_its_place(self) -> None:
         before = votes(even(), {3: 0.5, 4: 0.5})
@@ -318,10 +427,32 @@ class PartTests(unittest.TestCase):
 
     def test_the_record_of_a_payout(self) -> None:
         got = [0, 5 * RAO, 0, 7 * RAO]
-        events = b"\1\2" + u16(7) + many("Q", [1, 2, 3, 4]) + b"\3" + u16(7) + many("Q", got)
-        self.assertEqual(record(events, 7, [0, 30_000, 0, 35_535]), got)
-        self.assertIsNone(record(events, 8, [0, 30_000, 0, 35_535]))
+        shares = [0, 30_000, 0, 35_535]
+        events = b"\1\2" + payout(7, [1, 2, 3, 4]) + b"\3" + payout(7, got) + b"\2\7"
+        self.assertEqual(record(events, 7, shares), got)
+        self.assertIsNone(record(events, 8, shares))
         self.assertIsNone(record(events, 7, [30_000, 0, 0, 35_535]))
+        self.assertEqual(record(payout(7, [0, 0, 0, 0]), 7, shares), [0, 0, 0, 0], "a subnet not started yet")
+
+    def test_bytes_that_only_look_like_a_record(self) -> None:
+        """Nothing is taken for a payout that is not a whole event of the chain's own work at the start of a block."""
+        shares, bare = [32_767, 32_768], u16(7) + many("Q", [1, 1])
+        for other in ([0, 0], [999, 1]):
+            self.assertIsNone(record(u16(7) + many("Q", other) + b"\3" + bare, 7, shares))
+        self.assertEqual(record(u16(7) + many("Q", [0, 0]) + b"\3" + payout(7, [1, 1]), 7, shares), [1, 1])
+        whole = payout(7, [1, 1])
+        for wrong in (
+            b"\0" + whole[1:],
+            whole[:1] + b"\6" + whole[2:],
+            whole[:-1] + b"\4",
+            whole[:-1],
+            whole[:-9],
+        ):
+            self.assertIsNone(record(b"\4" + wrong, 7, shares), wrong)
+
+    def test_two_records_of_one_payout(self) -> None:
+        """Which of them is right cannot be told, so neither is taken."""
+        self.assertIsNone(record(payout(7, [1, 1]) + payout(7, [2, 2]), 7, [32_767, 32_768]))
 
     def test_an_address_is_read_as_it_is_written(self) -> None:
         self.assertEqual(account_in(address(account(9))), account(9))

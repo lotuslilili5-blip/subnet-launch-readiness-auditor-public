@@ -44,6 +44,11 @@ def many(kind: str, values: Sequence) -> bytes:
     )
 
 
+def payout(index: int, got: Sequence[int]) -> bytes:
+    """The chain's record of a payout, as it stands among the events of its block."""
+    return b"\2\7\x6f" + u16(index) + many("Q", got) + b"\0"
+
+
 class Votes:
     """``ask`` for subnet 7. Neuron ``n`` belongs to ``accounts[n]``; the subnet to account 1, with neuron 0.
 
@@ -206,11 +211,13 @@ class Steps:
         from auditor.why import EVENTS
 
         first = min(self.steps)
-        last = max((one for one in self.steps if one <= block), default=first - 360)  # one more before the first
+        last = max(
+            (one for one in self.steps if one <= block), default=first - 360
+        )  # one more before the first
         votes, whole = self.steps.get(last) or self.steps[first]
         one = lambda number, size: number.to_bytes(size, "little")  # noqa: E731
         stored = dict(votes.stored)
-        count = number = int.from_bytes(stored[storage_key("SubnetworkN", self.netuid)], "little")
+        count = int.from_bytes(stored[storage_key("SubnetworkN", self.netuid)], "little")
         for uid in range(count):
             hotkey = stored[key("Keys", u16(self.netuid), u16(uid))]
             stored[key("Uids", u16(self.netuid), held(hotkey))] = u16(uid)
@@ -220,12 +227,20 @@ class Steps:
         stored[storage_key("ValidatorPermit", self.netuid)] = votes.permits[True]
         stored[TIME_KEY] = one((1_798_460_000 - (HEAD - block) * 12) * 1000, 8)
         if block == last:
-            shares = [
-                int.from_bytes(stored[storage_key("Incentive", self.netuid)][at : at + 2], "little")
-                for at in range(1, 1 + 2 * number, 2)
-            ]
-            got = [whole * share // (sum(shares) or 1) for share in shares]
-            stored[EVENTS] = b"\7\7" + u16(self.netuid) + many("Q", got) + b"\7"
+            stored[EVENTS] = b"\4"
+            split = stored.get(storage_key("MechanismEmissionSplit", self.netuid, "twox64")) or b""
+            sizes = struct.unpack(f"<{len(split) // 2}H", split[1:]) or (1,)
+            for mechanism, size in enumerate(sizes):
+                shares = [
+                    share
+                    for (share,) in struct.iter_unpack(
+                        "<H", stored[key("Incentive", u16(self.netuid + 4096 * mechanism))][1:]
+                    )
+                ]
+                mine = whole * size // sum(sizes)
+                stored[EVENTS] += payout(
+                    self.netuid + 4096 * mechanism, [mine * share // (sum(shares) or 1) for share in shares]
+                )
         if last == max(self.steps):
             stored |= {storage_key(name, self.netuid): value for name, value in self.rules.items()}
         return stored

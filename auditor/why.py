@@ -13,7 +13,7 @@ import json
 import struct
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 from .accounts import account_in, address, hashed, key_of, list_in, number_in, u16
@@ -65,6 +65,19 @@ TOGETHER = (
 # The pay is gathered block by block, each with the split of that block.
 PARTLY = "This pay was still gathered partly before that change; the next payout shows all of it."
 
+NOTHING_TO_SHARE = (
+    "With one of the two payouts no miner got anything. So there was nothing that this one had a part of, and what made the "
+    "difference is not split into two sources."
+)
+NOT_ONE_PLACE = "Not compared, as it is not known to have held one and the same place with both payouts."
+SINCE_WHEN = "The chain does not say since when it has held its place, so the two payouts are not taken for those of one place."
+NOTE = (
+    "What was paid is the chain's record of each payout: `rao_of_alpha`, of every mechanism too. An amount that was paid "
+    "is not what reached the wallet: a part can be locked as a deposit. Worked out by this tool, with the chain's rule for "
+    "scores, are `part_by_the_scores`, `scores` and `together`. null: it is not known, or the two payouts cannot be compared "
+    "in that."
+)
+
 
 @dataclass(frozen=True)
 class Pay:
@@ -76,10 +89,14 @@ class Pay:
     got: int  # rao of alpha
     all: int  # rao of alpha: all miners together, with what the owner's places are given
     blocks: int  # since the payout before
+    each: tuple[tuple[int, int], ...] = field(
+        default=(), kw_only=True
+    )  # by mechanism: this miner, all miners
 
     @property
-    def share(self) -> float:
-        return self.got / self.all if self.all else 0.0
+    def share(self) -> float | None:
+        """None: no miner got anything, so there is nothing to have a part of."""
+        return self.got / self.all if self.all else None
 
     @property
     def whole(self) -> float:
@@ -97,7 +114,8 @@ class Side(Pay):
 
     payout: Payout
     hotkey: bytes
-    entered: int  # the block in which it took the place
+    at: str  # the hash of the block
+    entered: int | None  # the block in which it took the place
     minted: int  # rao of alpha in every block, for everybody
     parts: Split | None
     mine: bool  # the place belongs to the subnet's owner: what it is given is burned or recycled
@@ -130,24 +148,33 @@ class Why:
 
     @property
     def same_place(self) -> bool:
-        return self.then.uid is not None and (self.then.uid, self.then.entered) == (
-            self.now.uid,
-            self.now.entered,
-        )
+        return (
+            None not in (self.then.uid, self.then.entered)
+            and (self.then.uid, self.then.entered) == (self.now.uid, self.now.entered)
+        )  # fmt: skip
 
     @property
-    def by_all(self) -> float:
+    def split(self) -> bool:
+        """Can the change be split into its two sources? One place, and a part of something, both times."""
+        return self.same_place and None not in (self.then.share, self.now.share)
+
+    @property
+    def by_all(self) -> float | None:
         """The part of the change, in alpha a day, that came with what all miners get."""
+        if not self.split:
+            return None
         return (self.now.whole - self.then.whole) * (self.now.share + self.then.share) / 2
 
     @property
-    def by_share(self) -> float:
+    def by_share(self) -> float | None:
+        if not self.split:
+            return None
         return (self.now.share - self.then.share) * (self.now.whole + self.then.whole) / 2
 
     @cached_property
     def shifts(self) -> tuple[Shift, ...]:
         """The accounts whose scores moved the miner's part, the strongest effect first."""
-        if not self.same_place or not self._sure:
+        if not self.split or not self._sure:
             return ()
         uid, found = self.now.uid, {}
         for here in self.now.payout.rounds:
@@ -166,8 +193,10 @@ class Why:
     @property
     def together(self) -> bool:
         """Did the scores move the part, and no account alone as much as half of that?"""
+        if not self.shifts:
+            return False
         moved = self.now.share - self.then.share
-        if not self.shifts or abs(moved) < max(0.000005, self.now.share / 200):
+        if abs(moved) < max(0.000005, self.now.share / 200):
             return False
         by_one = [(self._share - one.otherwise) / moved for one in self.shifts]
         others = sum(one.gave[0] != one.gave[1] for one in self.shifts)
@@ -179,12 +208,23 @@ class Why:
         total = 0.0
         for here in self.now.payout.rounds:
             before = self._before(here.mechanism)
-            power = {one.uid: one.share for one in before.voters} if before else {}
-            voters = [replace(one, share=power.get(one.uid, 0.0)) for one in here.voters]
+            had, has = _power(before.voters if before else ()), _power(here.voters)
+            voters = [
+                replace(one, share=had.get(one.account, 0.0) * one.share / (has[one.account] or 1))
+                for one in here.voters
+            ]
             total += here.part * _paid(here, voters if sum(one.share for one in voters) else here.voters).get(
                 self.now.uid, 0.0
             )
         return total
+
+    @cached_property
+    def by_mechanisms(self) -> float:
+        """The miner's part now, had each mechanism the part of the pay that it had then."""
+        parts = {one.mechanism: one.part for one in self.then.payout.rounds}
+        return sum(
+            parts.get(one.mechanism, 0.0) * one.paid.get(self.now.uid, 0.0) for one in self.now.payout.rounds
+        )
 
     @cached_property
     def _share(self) -> float:
@@ -218,12 +258,28 @@ def _gave(one: Round, account: str, uid: int) -> float | None:
 
 
 def _mixed(before: Round, now: Round, account: str) -> dict[int, float]:
-    """The payout ``now``, had this account scored as it did ``before``."""
-    then = {one.uid: one.scores for one in before.voters if one.account == account}
+    """The payout ``now``, had this account scored as it did ``before``.
+
+    A validator that is new under this account scores as the others of the account did then, by their power.
+    """
+    mine = [one for one in before.voters if one.account == account]
+    then, power = {one.uid: one.scores for one in mine}, sum(one.share for one in mine if one.scores)
+    other: dict[int, float] = {}
+    for one in mine:
+        for uid, score in one.scores.items() if power else ():
+            other[uid] = other.get(uid, 0.0) + one.share * score / power
     voters = [
-        replace(one, scores=then.get(one.uid, {})) if one.account == account else one for one in now.voters
+        replace(one, scores=then.get(one.uid, other)) if one.account == account else one for one in now.voters
     ]
     return _paid(now, voters)
+
+
+def _power(voters: Sequence[Voter]) -> dict[str, float]:
+    """The scoring power of each account."""
+    power: dict[str, float] = {}
+    for one in voters:
+        power[one.account] = power.get(one.account, 0.0) + one.share
+    return power
 
 
 def _paid(one: Round, voters: Sequence[Voter]) -> dict[int, float]:
@@ -235,27 +291,33 @@ def _paid(one: Round, voters: Sequence[Voter]) -> dict[int, float]:
 # --------------------------------------------------------------------------
 
 
+_BEGINS = b"\2\7"  # an event of the chain's own work at the start of a block, and of the module for subnets
+
+
 def record(events: bytes, index: int, shares: Sequence[int]) -> list[int] | None:
     """What each place of a mechanism got, from the events of the block of the payout: IncentiveAlphaEmittedToMiners.
 
-    The event is the mechanism's number and the list of the amounts. It is known by these two and by paying exactly those
-    who have a share; a share under 1/65,535 is written as none, and so is one that the chain's rounding puts a hair under it.
+    The event is the mechanism's number and the list of the amounts. It counts only as a whole: written at the start of the
+    block, by the module for subnets, with nothing after the list (the 0 of an event without topics), and paying exactly
+    those who have a share. A share under 1/65,535 is written as none, and so is one that the chain's rounding puts a hair
+    under it. If two fit, neither is taken. (The number of the kind of event is not looked at: it moves with the version of
+    the chain, and was 110 until the summer of 2026 and 111 after it.)
     """
     head, size = u16(index) + _count(len(shares)), 8 * len(shares)
-    at = events.find(head)
+    found, at = [], events.find(head)
     while at >= 0:
-        there = events[at + len(head) : at + len(head) + size]
-        if len(there) == size:
-            got = struct.unpack(f"<{len(shares)}Q", there)
+        there = events[at + len(head) : at + len(head) + size + 1]
+        if len(there) == size + 1 and not there[-1] and at > 2 and events[at - 3 : at - 1] == _BEGINS:
+            got = struct.unpack(f"<{len(shares)}Q", there[:-1])
             whole = sum(got)
             fits = all(
                 (pay > 0) >= (share > 0) and (share > 0 or pay * 65535 <= whole * 1.001)
                 for pay, share in zip(got, shares, strict=True)
             )
             if fits or not whole:  # a subnet that is not started yet has nothing to give
-                return list(got)
+                found.append(list(got))
         at = events.find(head, at + 1)
-    return None
+    return found[0] if len(found) == 1 else None
 
 
 def _count(number: int) -> bytes:
@@ -267,10 +329,11 @@ def _count(number: int) -> bytes:
 
 def booked(ask: Ask, netuid: int, block: int, at: str) -> list[int]:
     """Place -> rao of alpha that the chain gave it as a miner with the payout in this block."""
-    return _booked(ask, netuid, [(block, at)])[0]
+    return [sum(some) for some in zip(*_booked(ask, netuid, [(block, at)])[0], strict=True)]
 
 
-def _booked(ask: Ask, netuid: int, payouts: Sequence[tuple[int, str]]) -> list[list[int]]:
+def _booked(ask: Ask, netuid: int, payouts: Sequence[tuple[int, str]]) -> list[list[list[int]]]:
+    """The same for several payouts, each mechanism for itself."""
     count, size = storage_key("MechanismCountCurrent", netuid, "twox64"), storage_key("SubnetworkN", netuid)
     told = _several(ask, [([count, size, EVENTS], at) for _, at in payouts])
     indexes = [
@@ -280,12 +343,12 @@ def _booked(ask: Ask, netuid: int, payouts: Sequence[tuple[int, str]]) -> list[l
     found = _several(ask, [(some, at) for some, (_, at) in zip(keys, payouts, strict=True)])
     result = []
     for (block, _), one, some, stored in zip(payouts, told, indexes, found, strict=True):
-        got = [0] * number_in(one[size], 2)
+        got = []
         for index, shares in zip(some, stored.values(), strict=True):
             there = record(one[EVENTS] or b"", index, [share for (share,) in list_in(shares, "H")])
             if there is None:
-                raise ChainError(f"no record of the payout of subnet {netuid} in block {block:,}")
-            got = [had + more for had, more in zip(got, there, strict=True)]
+                raise ChainError(f"no clear record of the payout of subnet {netuid} in block {block:,}")
+            got.append(there)
         result.append(got)
     return result
 
@@ -300,14 +363,16 @@ def _pays(ask: Ask, netuid: int, hotkey: bytes, blocks: Sequence[int]) -> list[P
     pays = []
     for block, here, earlier, each in zip(blocks, told, before, got, strict=True):
         uid = None if here[place] is None else number_in(here[place], 2)
+        by_mechanism = tuple((0 if uid is None else some[uid], sum(some)) for some in each)
         pays.append(
             Pay(
                 block=block,
                 moment=number_in(here[TIME_KEY], 8) // 1000,
                 uid=uid,
-                got=0 if uid is None else each[uid],
-                all=sum(each),
+                got=sum(mine for mine, _ in by_mechanism),
+                all=sum(whole for _, whole in by_mechanism),
                 blocks=block - number_in(earlier[last], 8),
+                each=by_mechanism,
             )
         )
     return pays
@@ -335,7 +400,8 @@ def _sides(ask: Ask, netuid: int, hotkey: bytes, payouts: Sequence[Payout]) -> l
             **vars(pay),
             payout=payout,
             hotkey=hotkey,
-            entered=number_in(here[some[0]], 8) if some else 0,
+            at=hashes[payout.block],
+            entered=number_in(here[some[0]], 8) if some and here[some[0]] else None,
             minted=number_in(here[minted], 8),
             parts=split(here[parts]),
             mine=here[holder] is not None and address(here[holder]) == payout.owner,
@@ -403,6 +469,12 @@ def look(
             raise ChainError(f"there is only one payout up to block {newest:,} that could be compared")
         hotkey = _hotkey(ask, netuid, who, now.block)
         then, now = sides = _sides(ask, netuid, hotkey, [then, now])
+        for one in sides:
+            if one.block - one.blocks < one.payout.born:
+                raise ChainError(
+                    f"the payout in block {one.block:,} was the first one of subnet {netuid}: over how many blocks it was "
+                    "gathered is not written down, so it cannot be compared"
+                )
         wide = now.block - then.block
         some = _last(ask, netuid, [then.block + wide * number // steps for number in range(1, steps)])
         more = _pays(ask, netuid, hotkey, sorted(set(some) - {then.block, now.block}))
@@ -441,13 +513,17 @@ def _few(value: float) -> str:
     return f"{float(f'{value:.3g}'):,.6f}".rstrip("0").rstrip(".") if abs(value) >= 0.000001 else "almost 0"
 
 
-def _part(share: float) -> str:
+def _part(share: float | None) -> str:
+    if share is None:
+        return "none was paid"
     if not share:
         return "0 %"
     return f"{float(f'{share * 100:.3g}'):g} %" if share >= 0.00001 else "under 0.001 %"
 
 
-def _more(change: float) -> str:
+def _more(change: float | None) -> str:
+    if change is None:
+        return ""
     sign = "" if abs(change) < 0.000001 else "+" if change > 0 else "−"
     return sign + _few(abs(change))
 
@@ -495,13 +571,17 @@ def reasons(found: Why) -> list[str]:
             "The place belongs to the subnet's owner. What is given to it is burned or recycled, and paid to nobody."
         )
     if now.uid is not None and not found.same_place:
-        if then.uid is None:
+        if now.entered is None or (then.uid is not None and then.entered is None):
+            said.append(SINCE_WHEN)
+        elif then.uid is None:
             said.append(f"It took its place in block {now.entered:,}, after the first of the two payouts.")
         else:
             said.append(
                 f"In between it lost its place, UID {then.uid}, and took {'it again' if then.uid == now.uid else 'another'} in "
                 f"block {now.entered:,}. Scores from before that do not count."
             )
+    if found.same_place and not found.split:
+        said.append(NOTHING_TO_SHARE)
     return said
 
 
@@ -550,7 +630,9 @@ def _table(found: Why) -> list[str]:
 def _scores(found: Why) -> list[str]:
     lines = ["## Whose scores moved its part", ""]
     if not found.same_place:
-        return [*lines, "Not compared, as it did not hold the same place with both payouts.", ""]
+        return [*lines, NOT_ONE_PLACE, ""]
+    if not found.split:
+        return [*lines, "Not compared, as no miner got anything with one of the two payouts.", ""]
     if not found._sure:
         return [
             *lines,
@@ -582,6 +664,12 @@ def _scores(found: Why) -> list[str]:
     if abs(found.by_power - now) >= max(0.000005, now / 100):
         lines += [
             f"The scoring power has moved too: with that of then it would be {_part(found.by_power)}.",
+            "",
+        ]
+    if abs(found.by_mechanisms - now) >= max(0.000005, now / 100):
+        lines += [
+            "The subnet scores in more than one way (mechanism), and these have other parts of the miners' pay than then: "
+            f"with those of then, its part would be {_part(found.by_mechanisms)}.",
             "",
         ]
     return lines
@@ -641,16 +729,24 @@ def to_markdown(found: Why) -> str:
 
 
 def as_data(found: Why) -> dict:
+    def some(value: float | None, digits: int) -> float | None:
+        return None if value is None else round(value, digits)
+
     def side(one: Side) -> dict:
         return {
             "block": one.payout.block,
+            "block_hash": one.at,
             "time": _when(one.payout.moment),
             "uid": one.uid,
-            "place_taken_in_block": one.entered or None,
+            "place_taken_in_block": one.entered,
             "rao_of_alpha": one.got,
             "rao_of_alpha_all_miners": one.all,
             "blocks_since_the_payout_before": one.blocks,
-            "part": round(one.share, 9),
+            "mechanisms": [
+                {"mechanism": number, "rao_of_alpha": mine, "rao_of_alpha_all_miners": whole}
+                for number, (mine, whole) in enumerate(one.each)
+            ],
+            "part": some(one.share, 9),
             "alpha_a_day": round(one.a_day, 6),
             "tao_for_an_alpha": round(one.price, 9),
             "belongs_to_the_owner": one.mine,
@@ -665,10 +761,11 @@ def as_data(found: Why) -> dict:
         "said": [headline(found), *reasons(found), *_pool(found)],
         "then": side(found.then),
         "now": side(found.now),
-        "alpha_a_day_by_what_all_get": round(found.by_all, 6),
-        "alpha_a_day_by_its_part": round(found.by_share, 6),
+        "note": NOTE,
+        "alpha_a_day_by_what_all_get": some(found.by_all, 6),
+        "alpha_a_day_by_its_part": some(found.by_share, 6),
         "same_place": found.same_place,
-        "part_by_the_scores": round(found._share, 9),
+        "part_by_the_scores": some(found._share if found.split else None, 9),
         "together": found.together,
         "scores": [
             {
