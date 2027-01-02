@@ -51,7 +51,7 @@ Use two sibling directories, as in the README's judge section:
 
 ```bash
 git clone https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public auditor-tool
-git -C auditor-tool checkout 9fb09be4b22714d937e455797d41b00eb3ee3813
+git -C auditor-tool checkout 1b827f5ffd02923a8af03e5ec842a5214d36ec02
 git clone https://github.com/RaoFoundation/bittensor-subnet-template target
 git -C target checkout 539b77c30d60dea236ab1c48a3bde7f495caf516
 cd auditor-tool
