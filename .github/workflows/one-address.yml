@@ -1,0 +1,39 @@
+# What one address gets from the public nodes: a machine of GitHub is like a person at home. Only on this trial branch.
+name: one-address
+on:
+  push:
+    branches: [template-trial]
+    paths: [".github/workflows/one-address.yml", "probe/**"]
+permissions:
+  contents: read
+jobs:
+  ask:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [line, why, join, chain]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/checkout@v7
+        with:
+          path: trial
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Ask
+        env:
+          PYTHONUNBUFFERED: "1"
+          WHAT: ${{ matrix.what }}
+        run: |
+          cp trial/probe/check_line.py tools/check_line.py
+          go() { echo "== $*"; local t=$SECONDS; timeout 400 "$@" > out.txt 2>&1 && code=0 || code=$?; head -n 9 out.txt | cut -c1-400; echo "-- exit $code, $((SECONDS - t)) s"; }
+          case "$WHAT" in
+            line) go python3 tools/check_line.py --names; sleep 60; go python3 tools/check_line.py --names ;;
+            why) go python3 -m auditor why 105 237 --from 9839882 --to 9847082; go python3 -m auditor why 102 51; go python3 -m auditor why 50 1 --days 7 ;;
+            join) go python3 -m auditor join 12 --cost 0.01; go python3 -m auditor join 67; go python3 -m auditor newcomers 4; go python3 -m auditor rules 50 ;;
+            chain) go python3 examples/why-offline/run.py --ask-the-chain; go python3 -m auditor validators 67; go python3 -m auditor timeline 50 ;;
+          esac
