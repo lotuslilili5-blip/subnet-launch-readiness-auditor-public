@@ -13,7 +13,19 @@ from pathlib import Path
 
 from auditor import scores
 from auditor.audit import run_audit
-from auditor.chain import BLOCK_SECONDS, KNOWN_RUNTIME, RAO, Ask, ChainError, Subnet, node, plain, read_subnet
+from auditor.chain import (
+    _GITHUB,
+    _slug,
+    BLOCK_SECONDS,
+    KNOWN_RUNTIME,
+    RAO,
+    Ask,
+    ChainError,
+    Subnet,
+    node,
+    plain,
+    read_subnet,
+)
 from auditor.files import Repo, load_repo, read_text
 from auditor.migrate.adapted import own_code
 from auditor.migrate.scan import ScanResult, scan_repo
@@ -39,7 +51,6 @@ _LIMITS = (
     "The code was read and not run, and the chain was only asked. A GO means that nothing was found, not that the "
     "subnet works."
 )
-_GITHUB = re.compile(r"(?i)github\.com[/:](?!orgs/)([\w.-]+)/([\w.-]+?)(?:\.git)?(?:[/#?\s]|$)")
 _ORIGIN = re.compile(r"""^\s*\[remote "origin"\]\s*$(?:\n(?!\s*\[).*)*?\n\s*url\s*=\s*(\S+)""", re.M)
 
 
@@ -429,11 +440,6 @@ def _address(root: Path, target: str | None) -> str:
         found = _ORIGIN.search(read_text(root / ".git" / "config") or "")
         where = found[1] if found else ""
     return _slug(where)
-
-
-def _slug(address: str) -> str:
-    found = _GITHUB.search(address)
-    return f"{found[1]}/{found[2]}".lower() if found else ""
 
 
 def _identity(subnet: Subnet, here: str) -> Point:

@@ -1,5 +1,7 @@
 # Subnet Launch Readiness Auditor
 
+[中文说明](README.zh.md)
+
 [![Tests on three systems](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/readiness.yml/badge.svg?branch=main)](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/readiness.yml)
 [![Checked against the chain every day](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/early-warning.yml/badge.svg?branch=main)](https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/actions/workflows/early-warning.yml)
 [![On PyPI](https://img.shields.io/pypi/v/subnet-auditor)](https://pypi.org/project/subnet-auditor/)
@@ -23,13 +25,15 @@ subnet-auditor update path/to/subnet --days 7 --netuid N       # before an updat
 subnet-auditor watch                                           # every day: who holds back the miners' rewards
 subnet-auditor validators N                                    # every day: who decides what the miners are paid
 subnet-auditor rules N                                         # every day: which rules its owner changed
-subnet-auditor newcomers N                                     # before you mine: what became of the last newcomers
-subnet-auditor why N UID                                       # your pay changed: all miners' pay, or only yours, and whose scores
+subnet-auditor join N --cost TAO                               # before you mine: did the last ones earn their place back?
+subnet-auditor newcomers N                                     # who came last, was paid, or was pushed out
+subnet-auditor why N UID                                       # your pay changed: why, by whose scores, and is your place in danger?
 subnet-auditor migrate apply path/to/subnet --adapter --write  # to bittensor 11, with your code
 ```
 
 Without installing anything, browse [rewards held back](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html), [who decides the pay](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html),
-[which rules changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.html) and [what becomes of new miners](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/newcomers.html).
+[which rules changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.html), [what becomes of new miners](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/newcomers.html) and
+[whether a place pays](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/join.html) with a machine of your cost.
 Or ask [why a miner's pay changed](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html).
 [Check a launch](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/) or [watch the migration demo](https://youtu.be/4z9DBwQQQ78).
 
@@ -37,7 +41,7 @@ Or ask [why a miner's pay changed](https://lotuslilili5-blip.github.io/subnet-la
 |---|---|---|---|
 | [Launch](#before-a-launch-your-code-against-the-live-subnet) | weights are dropped, and the chain answers "success" | GO, LOOK FIRST or NO-GO, with the line to change | [right in 16 of 16 cases](demo-reports/launch-board.md) on a local chain |
 | [Update](#at-every-update-three-witnesses) | the rules or the pay change, and the message says "refactor" | the authors' words, the code and the chain side by side | [blind exams](demo-reports/update-exam.md): 1 of 32 important changes missed, but a wrong statement in 12 of 36 leaflets |
-| [Every day](#every-day-who-decides-what-the-miners-are-paid) | the miners' pay is burned, one account decides who gets it, a rule is changed, new miners are pushed out unpaid, or the subnet gets another owner | four public dashboards, made anew several times a day, and a page that explains one miner's pay | against the chain's own books, [again every day](#how-it-was-checked): 152 of 152 mechanisms within 1 % tolerance |
+| [Every day](#every-day-who-decides-what-the-miners-are-paid) | the miners' pay is burned, one account decides who gets it, a rule is changed, new miners are pushed out unpaid, or the subnet gets another owner | five public dashboards, made anew several times a day, and a page that explains one miner's pay | against the chain's own books, [again every day](#how-it-was-checked): 152 of 152 mechanisms within 1 % tolerance |
 | [bittensor 11](#to-bittensor-11-with-your-code) | code for bittensor 10 stops working | one command; `migrate prove` compares both on your subnet | [3,915 comparisons](demo-reports/chain-proof.md), 97.4% of what breaks in [nine public subnets](demo-reports/real-subnets.md) settled |
 
 ## At every update: three witnesses
@@ -137,6 +141,19 @@ On 18 of the 91 subnets where ten or more came, no newcomer pay was observed. 6 
 `subnet-auditor newcomers N` says it for one subnet: how many came, how soon pay first appeared in 12-hour samples, and how that compares with today's protection period. For miners before they pay, and for owners who wonder whether the protection of
 newcomers is long enough. See the [sampling method](docs/newcomers.md).
 
+## Before you mine: does a place pay?
+
+Miners took 23,985 places between 2 and 22 December 2026. By 1 January 7,992 of them (33 %) had earned back what they had
+cost, and 5,755 of these (72 %) had lost the place again. For 11,614 (48 %) no pay was observed. On 19 of the 86 subnets with
+ten or more such places nobody had earned it back.
+
+`subnet-auditor join N --cost TAO` says it for one subnet and a machine that costs you so much a day, with what the
+places get today, who decides it, and which rules were changed. The [public
+page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/join.html) shows all subnets side by
+side, and your number stays in your browser. Against the chain's own record of every payout on fourteen subnets, 2,715
+of 2,848 newcomers (95 %) were judged alike; where not, the samples mostly missed pay. It is no advice and no forecast
+([method, check and limits](docs/join.md)).
+
 ## When your pay changes: why?
 
 A miner gets its part of what all miners get. So either all of them get less, and nothing in your program would have helped, or
@@ -158,6 +175,12 @@ On 1 January 2027 `subnet-auditor why 105 237` said, among other things:
 > | The subnet's owner | 89.9 % | 0.0778 % → 0.762 % | 0.0788 % |
 
 Where that rule does not give what the chain has written down, it names nobody. See [how it is found out](docs/why.md).
+In a copy of this repository `python3 examples/why-offline/run.py` works this answer out again in about a second, without a
+network, from [what the chain answered](examples/why-offline). A second case shows where it stops. With `--ask-the-chain` it
+holds the recording against the public archive.
+
+The same answer says [whether the miner's place is in danger](docs/why.md#is-its-place-in-danger): how many others have to go
+before it when somebody takes a place, how many of these get nothing, and how far it has moved up in the line since yesterday.
 
 ## To bittensor 11, with your code
 
@@ -269,7 +292,7 @@ what was right and what was wrong, in a line or two.
 | Criterion | Look at |
 |---|---|
 | Relevance | whoever mines or validates runs code that others change: in 90 days, [104 steps](demo-reports/held-back.md) up in what no miner gets; on [98 of 145 subnets](#every-day-who-decides-what-the-miners-are-paid) one account alone decides who is paid; a launch fails quietly where [code and chain disagree](#before-a-launch-your-code-against-the-live-subnet); bittensor 11 breaks [78 of 107](demo-reports/census.md) public repositories |
-| Practical value | Public [rewards](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) and [validator](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) dashboards, [rule changes](docs/rules.md) and [newcomer outcomes](docs/newcomers.md), [one line](docs/updates.md#in-front-of-an-automatic-update) in front of an updater; [GO or NO-GO](#before-a-launch-your-code-against-the-live-subnet) for a subnet's number; [one command](#try-it) to bittensor 11 |
+| Practical value | Public [rewards](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.html) and [validator](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.html) dashboards, [rule changes](docs/rules.md), [newcomer outcomes](docs/newcomers.md) and [what a place brought](docs/join.md) for a machine of your cost, [one line](docs/updates.md#in-front-of-an-automatic-update) in front of an updater; [GO or NO-GO](#before-a-launch-your-code-against-the-live-subnet) for a subnet's number; [one command](#try-it) to bittensor 11 |
 | Technical execution | [three blind exams](demo-reports/update-exam.md), with what it failed; [3,915 comparisons on a chain](demo-reports/chain-proof.md); [the table of checks](#how-it-was-checked); [the limits](#what-it-does-not-do) |
 | Originality | an update's authors, its code and the chain held against each other; a board that holds code against the live chain; the same payout once more without the account that decides it; an adapter that lets old and new neurons share a subnet |
 | Developer experience | one line to install, no key, a dry run by default, pages that need nothing installed, reports that name file and line |
@@ -285,6 +308,7 @@ what was right and what was wrong, in a line or two.
 | What each miner is paid, worked out from the validators' scores, against [what the chain wrote down](docs/validators.md#is-it-right) | 152 of 152 mechanisms on 145 subnets passed the 1 % tolerance check. The largest allocation gap was 0.322 percentage points at [block 9,821,641](demo-reports/score-check.json) |
 | Each rule of a subnet, against [the node's own list of them](docs/rules.md#is-it-right) | 4,495 of 4,495 values on 145 subnets the same; checked again every day |
 | When each place was taken, by whom, and what it is paid, against [the node's own list](docs/newcomers.md#is-it-right) | 36,256 of 36,256 places on 146 subnets the same, and 5,438 of 5,438 miners got what the tool says; checked again every day |
+| Who has to go when somebody takes a place, against [whose place it was](docs/why.md#is-its-place-in-danger) | 478 of 478 places on 120 subnets went as the tool says one block before; the newest one of each subnet is checked every day |
 | [Chain proof](demo-reports/chain-proof.md): everything twice on the official local chain, with bittensor 10.5.0 and with the adapter on 11.3 | 3,915 comparisons: 3,888 the same, 16 the same error in other words, 11 with a known difference, 0 different, 0 not compared |
 | The main network, read only: subnet 1 at block 9,807,205 (2026-12-26), blocking and async client | 1,349 questions, the same answers, 3 of them with a known difference; all 244 metagraph fields the same with each client |
 | The example subnet with old and new neurons in one subnet | one miner and one validator on each SDK: the same scores, the same weights on the chain, every miner answers every validator |

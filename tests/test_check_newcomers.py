@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from auditor.chain import storage_key
+from auditor.newcomers import Reading
 from auditor.why import EVENTS, record  # noqa: E402
 from tests.fake_chain import five
 from tests.fake_votes import account, payout, u16
@@ -140,6 +141,15 @@ class CheckTests(unittest.TestCase):
         fine = Listed()
         self.assertEqual(self.run_it(fine)[0], 0)
         self.assertEqual(min(fine.asked), HEAD - 30, "nobody asks for older blocks where all is the same")
+
+    def test_a_place_that_was_taken_right_after_the_payout(self) -> None:
+        """The record tells what the one before got there, the list says nothing of it any more."""
+        here = Reading(block=500, born=1, entered=(5, 500, 7), pay={0: 10}, permits=frozenset())
+        with (
+            mock.patch.object(tool, "readings", return_value={7: here}),
+            mock.patch.object(tool, "booked", return_value=[10, 99, 0]),
+        ):
+            self.assertEqual(tool.payout(None, 7, 500, "0x"), [(7, 0, 10, 10)])
 
     def test_a_share_is_known_in_steps(self) -> None:
         """65,535 of everything: who got less than one of these steps is written down with no share at all."""

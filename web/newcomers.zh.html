@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>新矿工后来怎么样了？</title>
+<meta name="description" content="Bittensor 子网（subnet）｜比较各子网的注册费用、保护期和首次观察到新矿工获得奖励的时间。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/newcomers.zh.html">
+<meta property="og:title" content="新矿工后来怎么样了？">
+<meta property="og:description" content="Bittensor 子网（subnet）｜比较各子网的注册费用、保护期和首次观察到新矿工获得奖励的时间。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="zh.css">
+<link rel="stylesheet" href="bulletin.css">
+<link rel="stylesheet" href="rules.css">
+<link rel="stylesheet" href="newcomers.css">
+<script type="module" src="zh.js"></script>
+<script type="module" src="newcomers.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">子网上线体检</a>
+  <nav>
+    <a href="./">查代码（英文）</a>
+    <a href="bulletin.zh.html">奖励去向</a>
+    <a href="validators.zh.html">谁决定发放</a>
+    <a href="why.zh.html">矿工收入</a>
+    <a href="rules.zh.html">规则变动</a>
+    <a href="join.zh.html">进场前体检</a>
+    <a lang="en" hreflang="en" href="newcomers.html">English</a>
+  </nav>
+</header>
+
+<main>
+  <h1>新矿工后来怎么样了？</h1>
+  <p id="summary" role="status">正在读取数据…</p>
+
+  <noscript><p>本页需要 JavaScript，也可以在电脑上运行 <code>subnet-auditor newcomers</code> 。</p></noscript>
+
+  <div id="ways">
+    <form id="mine">
+      <label for="numbers">只看这些子网</label>
+      <div class="field">
+        <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="12, 50, 73" autocomplete="off" maxlength="300">
+        <button>查看</button>
+      </div>
+    </form>
+    <form id="order">
+      <label for="by">全部子网，优先显示</label>
+      <div class="field">
+        <select id="by" name="by"></select>
+        <button>查看</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>这些数据能说明什么？</h2>
+    <p>
+      矿工（miner）在子网（subnet）中取得位置（UID）的过程叫注册。这里按新注册的位置统计，同一账户可以注册多个位置。位置满后，每新注册一个位置，保护期（immunity period）已过且得到奖励最少的位置就会被挤走（replaced）。矿工需要在保护期内争取获得评分和发放（payout）。保护期由子网主人（owner）设置，付费前先看清有多长。
+    </p>
+    <p>
+      每 12 小时抽查（sample）一个区块。“没有观察到收入”（no pay observed）只说明抽查时没看到发放，期间可能领到过奖励，随后又停了。这里显示的是当前保护期，注册时可能不同。两次抽查之间注册又被挤走的位置会漏掉。只有在抽查的区块中看到发放才计入，低于矿工总份额的 1/65,535 时读数为零。统计排除了子网主人自己的位置，以及有验证资格且从未以矿工身份得到发放的节点。
+    </p>
+    <p>
+      链上没有记录原因。可能是程序没有正常运行，其他矿工表现更好，或子网只奖励少数表现最好的矿工。过去新人的情况不能预测下一位新人的收入。
+    </p>
+    <p id="left-out"></p>
+    <p>也可以在电脑上查一个子网</p>
+    <pre><code>uvx subnet-auditor newcomers 12</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    发现错误或遗漏？ <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">请告诉我们</a>。采用 MIT 许可，
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">查看源代码</a>。页面无后端服务，不用 Cookie，也不做访问统计。
+  </p>
+</footer>
+</body>
+</html>

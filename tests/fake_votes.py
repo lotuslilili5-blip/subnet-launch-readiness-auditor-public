@@ -200,7 +200,9 @@ class Together:
 class Steps:
     """``ask`` for one subnet with several payouts: block of the payout -> (the votes, rao of alpha for all miners).
 
-    Each ``Votes`` says how things stood from that payout on. ``rules``: what is stored from the last payout on.
+    Each ``Votes`` says how things stood from that payout on, and who had taken which place by then, in the block it says.
+    What is taken in the block of a payout is taken after it: the one before is paid once more, and its share is wiped.
+    ``rules``: what is stored from the last payout on.
     """
 
     def __init__(self, steps: Mapping[int, tuple[Votes, int]], netuid: int = 7, **rules: bytes) -> None:
@@ -218,8 +220,19 @@ class Steps:
         one = lambda number, size: number.to_bytes(size, "little")  # noqa: E731
         stored = dict(votes.stored)
         count = int.from_bytes(stored[storage_key("SubnetworkN", self.netuid)], "little")
+        coming, taken = next((self.steps[one][0].stored for one in self.steps if one > block), stored), []
+        if block + 1 in self.steps:  # places are closed before a payout, too
+            left = int.from_bytes(coming[storage_key("SubnetworkN", self.netuid)], "little")
+            for uid in range(left, count):
+                del stored[key("Keys", u16(self.netuid), u16(uid))]
+            count = min(count, left)
         for uid in range(count):
-            hotkey = stored[key("Keys", u16(self.netuid), u16(uid))]
+            since, whose = (key(name, u16(self.netuid), u16(uid)) for name in ("BlockAtRegistration", "Keys"))
+            if last < int.from_bytes(coming.get(since) or b"", "little") <= block:
+                stored[since], stored[whose] = coming[since], coming[whose]
+            if int.from_bytes(stored.get(since) or b"", "little") == block:
+                taken.append(uid)
+            hotkey = stored[whose]
             stored[key("Uids", u16(self.netuid), held(hotkey))] = u16(uid)
         stored[storage_key("BlocksSinceLastStep", self.netuid)] = one(block - last, 8)
         stored[storage_key("LastMechansimStepBlock", self.netuid)] = one(last, 8)
@@ -241,6 +254,10 @@ class Steps:
                 stored[EVENTS] += payout(
                     self.netuid + 4096 * mechanism, [mine * share // (sum(shares) or 1) for share in shares]
                 )
+                for uid in taken:
+                    shares[uid] = 0
+                stored[key("Incentive", u16(self.netuid + 4096 * mechanism))] = many("H", shares)
+        stored[storage_key("RegistrationsThisBlock", self.netuid)] = one(len(taken), 2)
         if last == max(self.steps):
             stored |= {storage_key(name, self.netuid): value for name, value in self.rules.items()}
         return stored

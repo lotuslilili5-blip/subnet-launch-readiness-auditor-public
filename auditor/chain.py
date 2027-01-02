@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import re
 import struct
 import threading
 import time
@@ -512,6 +513,9 @@ def _announced(value: bytes | None, runtime: int) -> int:
     return int.from_bytes(value[8:12], "little")
 
 
+_GITHUB = re.compile(r"(?i)github\.com[/:](?!orgs/)([\w.-]+)/([\w.-]+?)(?:\.git)?(?:[/#?\s]|$)")
+
+
 def _identity(value: bytes | None) -> tuple[str, str]:
     """The subnet's name and repository; both empty where the owner wrote none."""
     if value is None:
@@ -524,6 +528,12 @@ def _identity(value: bytes | None) -> tuple[str, str]:
         texts.append(plain(value[at : at + size].decode("utf-8", "replace")))
         at += size
     return texts[0], texts[1]
+
+
+def _slug(address: str) -> str:
+    """owner/name of a repository on GitHub, or nothing."""
+    found = _GITHUB.search(address)
+    return f"{found[1]}/{found[2]}".lower() if found else ""
 
 
 def _compact(data: bytes, at: int) -> tuple[int, int]:

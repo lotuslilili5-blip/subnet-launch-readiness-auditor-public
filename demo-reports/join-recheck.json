@@ -1,0 +1,4226 @@
+{
+  "archive": "https://archive.chain.opentensor.ai",
+  "first": 9633600,
+  "last": 9849600,
+  "step": 3600,
+  "points": 61,
+  "seed_plus_netuid": 20270101,
+  "blocks_after_entry": 21600,
+  "subnets": {
+    "3": {
+      "eligible": 1635,
+      "sample": [
+        [
+          1076,
+          9771914
+        ],
+        [
+          65,
+          9742850
+        ],
+        [
+          794,
+          9771669
+        ],
+        [
+          616,
+          9768975
+        ],
+        [
+          177,
+          9765739
+        ],
+        [
+          1239,
+          9772120
+        ],
+        [
+          383,
+          9768521
+        ],
+        [
+          64,
+          9688570
+        ],
+        [
+          839,
+          9771726
+        ],
+        [
+          1140,
+          9771970
+        ],
+        [
+          453,
+          9768661
+        ],
+        [
+          1227,
+          9772090
+        ],
+        [
+          546,
+          9768845
+        ],
+        [
+          488,
+          9768729
+        ],
+        [
+          80,
+          9765748
+        ],
+        [
+          117,
+          9742850
+        ],
+        [
+          196,
+          9765793
+        ],
+        [
+          1114,
+          9771947
+        ],
+        [
+          655,
+          9769601
+        ],
+        [
+          72,
+          9765688
+        ],
+        [
+          1160,
+          9771988
+        ],
+        [
+          1094,
+          9771931
+        ],
+        [
+          513,
+          9768779
+        ],
+        [
+          205,
+          9673059
+        ],
+        [
+          1181,
+          9772014
+        ],
+        [
+          948,
+          9771816
+        ],
+        [
+          62,
+          9765658
+        ],
+        [
+          0,
+          9765769
+        ],
+        [
+          665,
+          9769621
+        ],
+        [
+          172,
+          9688993
+        ],
+        [
+          997,
+          9771858
+        ],
+        [
+          101,
+          9765753
+        ],
+        [
+          1266,
+          9774058
+        ],
+        [
+          171,
+          9741059
+        ],
+        [
+          723,
+          9771474
+        ],
+        [
+          430,
+          9768615
+        ],
+        [
+          550,
+          9768853
+        ],
+        [
+          988,
+          9771854
+        ],
+        [
+          25,
+          9737989
+        ],
+        [
+          730,
+          9771495
+        ]
+      ],
+      "income_first_n": 5,
+      "results": [
+        {
+          "uid": 1076,
+          "registered": 9771914,
+          "registrations": 2,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9793514,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 65,
+          "registered": 9742850,
+          "registrations": 9,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 450000000,
+          "sample_cost": 0.05,
+          "block_cost": 0.05,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9764450,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 794,
+          "registered": 9771669,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9793269,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 616,
+          "registered": 9768975,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9790575,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 177,
+          "registered": 9765739,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "rule_interval": 9763200,
+          "sample_cost": 0.0026776079565217392,
+          "block_cost": 0.0,
+          "cost_delta": 0.0026776079565217392,
+          "relative_fee_error": null,
+          "fee_check": "separate",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9787339,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": true,
+          "disagreement": "allocated cost above per-block cost and pricing rule changed in this interval"
+        },
+        {
+          "uid": 1239,
+          "registered": 9772120,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 383,
+          "registered": 9768521,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 64,
+          "registered": 9688570,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 999999999,
+          "sample_cost": 0.999999999,
+          "block_cost": 0.999999999,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 839,
+          "registered": 9771726,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 1140,
+          "registered": 9771970,
+          "registrations": 2,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 453,
+          "registered": 9768661,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 1227,
+          "registered": 9772090,
+          "registrations": 2,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 546,
+          "registered": 9768845,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 488,
+          "registered": 9768729,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 80,
+          "registered": 9765748,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "rule_interval": 9763200,
+          "sample_cost": 0.0026776079565217392,
+          "block_cost": 0.0,
+          "cost_delta": 0.0026776079565217392,
+          "relative_fee_error": null,
+          "fee_check": "separate"
+        },
+        {
+          "uid": 117,
+          "registered": 9742850,
+          "registrations": 9,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 450000000,
+          "sample_cost": 0.05,
+          "block_cost": 0.05,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 196,
+          "registered": 9765793,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "rule_interval": 9763200,
+          "sample_cost": 0.0026776079565217392,
+          "block_cost": 0.0,
+          "cost_delta": 0.0026776079565217392,
+          "relative_fee_error": null,
+          "fee_check": "separate"
+        },
+        {
+          "uid": 1114,
+          "registered": 9771947,
+          "registrations": 2,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 655,
+          "registered": 9769601,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 72,
+          "registered": 9765688,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "rule_interval": 9763200,
+          "sample_cost": 0.0026776079565217392,
+          "block_cost": 0.0,
+          "cost_delta": 0.0026776079565217392,
+          "relative_fee_error": null,
+          "fee_check": "separate"
+        },
+        {
+          "uid": 1160,
+          "registered": 9771988,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 1094,
+          "registered": 9771931,
+          "registrations": 2,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 513,
+          "registered": 9768779,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 205,
+          "registered": 9673059,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 999999999,
+          "sample_cost": 0.9999999987850203,
+          "block_cost": 0.999999999,
+          "cost_delta": -2.149796485900879e-10,
+          "relative_fee_error": 2.1497970092280882e-10,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 1181,
+          "registered": 9772014,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 948,
+          "registered": 9771816,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 62,
+          "registered": 9765658,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "rule_interval": 9763200,
+          "sample_cost": 0.0026776079565217392,
+          "block_cost": 0.0,
+          "cost_delta": 0.0026776079565217392,
+          "relative_fee_error": null,
+          "fee_check": "separate"
+        },
+        {
+          "uid": 0,
+          "registered": 9765769,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "rule_interval": 9763200,
+          "sample_cost": 0.0026776079565217392,
+          "block_cost": 0.0,
+          "cost_delta": 0.0026776079565217392,
+          "relative_fee_error": null,
+          "fee_check": "separate"
+        },
+        {
+          "uid": 665,
+          "registered": 9769621,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 172,
+          "registered": 9688993,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 999999999,
+          "sample_cost": 0.999999999,
+          "block_cost": 0.999999999,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 997,
+          "registered": 9771858,
+          "registrations": 2,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 101,
+          "registered": 9765753,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "rule_interval": 9763200,
+          "sample_cost": 0.0026776079565217392,
+          "block_cost": 0.0,
+          "cost_delta": 0.0026776079565217392,
+          "relative_fee_error": null,
+          "fee_check": "separate"
+        },
+        {
+          "uid": 1266,
+          "registered": 9774058,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 171,
+          "registered": 9741059,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 50000000,
+          "sample_cost": 0.05,
+          "block_cost": 0.05,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 723,
+          "registered": 9771474,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 430,
+          "registered": 9768615,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 550,
+          "registered": 9768853,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 988,
+          "registered": 9771854,
+          "registrations": 3,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 25,
+          "registered": 9737989,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 50000000,
+          "sample_cost": 0.04999994865317078,
+          "block_cost": 0.05,
+          "cost_delta": -5.134682922065258e-08,
+          "relative_fee_error": 1.0269365845194667e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 730,
+          "registered": 9771495,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 0,
+          "sample_cost": 0.0,
+          "block_cost": 0.0,
+          "cost_delta": 0.0,
+          "relative_fee_error": null,
+          "fee_check": "within 1%"
+        }
+      ],
+      "pricing_rule_changes": [
+        {
+          "start": 9698400,
+          "end": 9702000,
+          "changes": [
+            {
+              "after_block": 9698400,
+              "by_block": 9702000,
+              "field": "MinBurn",
+              "before": 999999999,
+              "after": 50000000
+            }
+          ],
+          "positions": [],
+          "observed_registrations": 2,
+          "method": "minimum endpoint error, rescaled",
+          "fit": {
+            "candidates": 17,
+            "first_new_block": 9700488,
+            "error": 1.8956196265528785e-06,
+            "counter_residual_rao": 371.3242847919464,
+            "closing_residual_rao": 557.4440414905548
+          }
+        },
+        {
+          "start": 9730800,
+          "end": 9734400,
+          "changes": [
+            {
+              "after_block": 9730800,
+              "by_block": 9734400,
+              "field": "BurnIncreaseMult",
+              "before": 27670116110564327424,
+              "after": 18446744073709551616
+            }
+          ],
+          "positions": [],
+          "observed_registrations": 10,
+          "method": "minimum endpoint error, rescaled",
+          "fit": {
+            "candidates": 428,
+            "first_new_block": 9733803,
+            "error": 2.087429524414527e-06,
+            "counter_residual_rao": 4946.690996170044,
+            "closing_residual_rao": 692.6547847986221
+          }
+        },
+        {
+          "start": 9763200,
+          "end": 9766800,
+          "changes": [
+            {
+              "after_block": 9763200,
+              "by_block": 9765657,
+              "field": "MinBurn",
+              "before": 50000000,
+              "after": 0
+            },
+            {
+              "after_block": 9763200,
+              "by_block": 9765657,
+              "field": "BurnHalfLife",
+              "before": 720,
+              "after": 1
+            }
+          ],
+          "positions": [
+            [
+              177,
+              9765739
+            ],
+            [
+              80,
+              9765748
+            ],
+            [
+              196,
+              9765793
+            ],
+            [
+              72,
+              9765688
+            ],
+            [
+              62,
+              9765658
+            ],
+            [
+              0,
+              9765769
+            ],
+            [
+              101,
+              9765753
+            ]
+          ],
+          "observed_registrations": 253,
+          "method": "old rule and interval scaling",
+          "fit": {
+            "candidates": 0,
+            "first_new_block": 9765608,
+            "error": 0.033309754041234964,
+            "counter_residual_rao": 22565187.0,
+            "closing_residual_rao": 0
+          }
+        }
+      ],
+      "missing": {},
+      "payout_blocks": 146,
+      "income_summary": {
+        "sample": 5,
+        "verdict_pairs": 5,
+        "disagreements": 1
+      }
+    },
+    "12": {
+      "eligible": 9,
+      "sample": [
+        [
+          31,
+          9646830
+        ],
+        [
+          2,
+          9645744
+        ],
+        [
+          52,
+          9769102
+        ],
+        [
+          14,
+          9769108
+        ],
+        [
+          5,
+          9736876
+        ],
+        [
+          0,
+          9646646
+        ],
+        [
+          37,
+          9642336
+        ],
+        [
+          48,
+          9730387
+        ],
+        [
+          19,
+          9769112
+        ]
+      ],
+      "income_first_n": 5,
+      "results": [
+        {
+          "uid": 31,
+          "registered": 9646830,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9668430,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 2,
+          "registered": 9645744,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9667344,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 52,
+          "registered": 9769102,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999975974838742,
+          "block_cost": 0.0005,
+          "cost_delta": -2.4025161258220754e-09,
+          "relative_fee_error": 4.805032251644151e-06,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9790702,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 14,
+          "registered": 9769108,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 622761,
+          "sample_cost": 0.0006227608404220228,
+          "block_cost": 0.000622761,
+          "cost_delta": -1.5957797724289874e-10,
+          "relative_fee_error": 2.562427275357621e-07,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9790708,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 5,
+          "registered": 9736876,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9758476,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 0,
+          "registered": 9646646,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 37,
+          "registered": 9642336,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 48,
+          "registered": 9730387,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 19,
+          "registered": 9769112,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 778656,
+          "sample_cost": 0.0007786585620941029,
+          "block_cost": 0.000778656,
+          "cost_delta": 2.562094102962874e-09,
+          "relative_fee_error": 3.2904056514771016e-06,
+          "fee_check": "within 1%"
+        }
+      ],
+      "pricing_rule_changes": [],
+      "missing": {},
+      "payout_blocks": 192,
+      "income_summary": {
+        "sample": 5,
+        "verdict_pairs": 5,
+        "disagreements": 0
+      }
+    },
+    "67": {
+      "eligible": 888,
+      "sample": [
+        [
+          187,
+          9663530
+        ],
+        [
+          115,
+          9742043
+        ],
+        [
+          80,
+          9712120
+        ],
+        [
+          159,
+          9709737
+        ],
+        [
+          140,
+          9769893
+        ],
+        [
+          93,
+          9735096
+        ],
+        [
+          90,
+          9645747
+        ],
+        [
+          47,
+          9672445
+        ],
+        [
+          3,
+          9678046
+        ],
+        [
+          10,
+          9633961
+        ],
+        [
+          223,
+          9711969
+        ],
+        [
+          85,
+          9752444
+        ],
+        [
+          163,
+          9727317
+        ],
+        [
+          241,
+          9697936
+        ],
+        [
+          150,
+          9775571
+        ],
+        [
+          181,
+          9745465
+        ],
+        [
+          217,
+          9769053
+        ],
+        [
+          133,
+          9748487
+        ],
+        [
+          103,
+          9663422
+        ],
+        [
+          129,
+          9738165
+        ],
+        [
+          167,
+          9753619
+        ],
+        [
+          101,
+          9635396
+        ],
+        [
+          201,
+          9740700
+        ],
+        [
+          133,
+          9772675
+        ],
+        [
+          62,
+          9639393
+        ],
+        [
+          26,
+          9719765
+        ],
+        [
+          146,
+          9772354
+        ],
+        [
+          83,
+          9707897
+        ],
+        [
+          62,
+          9773634
+        ],
+        [
+          40,
+          9671611
+        ],
+        [
+          101,
+          9760597
+        ],
+        [
+          227,
+          9645773
+        ],
+        [
+          114,
+          9744381
+        ],
+        [
+          233,
+          9745609
+        ],
+        [
+          193,
+          9639022
+        ],
+        [
+          250,
+          9709061
+        ],
+        [
+          75,
+          9709668
+        ],
+        [
+          244,
+          9742071
+        ],
+        [
+          239,
+          9716106
+        ],
+        [
+          117,
+          9715867
+        ]
+      ],
+      "income_first_n": 10,
+      "results": [
+        {
+          "uid": 187,
+          "registered": 9663530,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 920627,
+          "sample_cost": 0.0009205835596098163,
+          "block_cost": 0.000920627,
+          "cost_delta": -4.344039018376513e-08,
+          "relative_fee_error": 4.718565736586601e-05,
+          "fee_check": "within 1%",
+          "sample_income": 0.035412886231073075,
+          "event_income": 0.03460743960082032,
+          "end": 9685130,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 31,
+          "positive_samples": 4,
+          "income_delta": 0.0008054466302527541,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 115,
+          "registered": 9742043,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 791609,
+          "sample_cost": 0.000791092374095639,
+          "block_cost": 0.000791609,
+          "cost_delta": -5.166259043609938e-07,
+          "relative_fee_error": 0.0006526276284895622,
+          "fee_check": "within 1%",
+          "sample_income": 0.015094144006701563,
+          "event_income": 0.013759504392442579,
+          "end": 9763643,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 18,
+          "positive_samples": 2,
+          "income_delta": 0.0013346396142589843,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 80,
+          "registered": 9712120,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1125539,
+          "sample_cost": 0.0011260165906145602,
+          "block_cost": 0.001125539,
+          "cost_delta": 4.775906145601094e-07,
+          "relative_fee_error": 0.00042432169348206444,
+          "fee_check": "within 1%",
+          "sample_income": 0.0033178438194976065,
+          "event_income": 0.005680270213977097,
+          "end": 9733720,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 8,
+          "positive_samples": 1,
+          "income_delta": -0.0023624263944794902,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 159,
+          "registered": 9709737,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1371607,
+          "sample_cost": 0.0013713735364760994,
+          "block_cost": 0.001371607,
+          "cost_delta": -2.3346352390055981e-07,
+          "relative_fee_error": 0.00017021167426278796,
+          "fee_check": "within 1%",
+          "sample_income": 0.07877690772166586,
+          "event_income": 0.08914550486794856,
+          "end": 9731337,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 18,
+          "positive_samples": 2,
+          "income_delta": -0.010368597146282701,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 140,
+          "registered": 9769893,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4987367,
+          "sample_cost": 0.004987961995377471,
+          "block_cost": 0.004987367,
+          "cost_delta": 5.949953774710137e-07,
+          "relative_fee_error": 0.00011930050013785103,
+          "fee_check": "within 1%",
+          "sample_income": 0.08869645231806987,
+          "event_income": 0.10128191557183856,
+          "end": 9791493,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 22,
+          "positive_samples": 2,
+          "income_delta": -0.012585463253768692,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 93,
+          "registered": 9735096,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4903094,
+          "sample_cost": 0.004902793975475908,
+          "block_cost": 0.004903094,
+          "cost_delta": -3.0002452409191166e-07,
+          "relative_fee_error": 6.119085705717893e-05,
+          "fee_check": "within 1%",
+          "sample_income": 0.24146822031872028,
+          "event_income": 0.2452137802357526,
+          "end": 9756696,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 40,
+          "positive_samples": 4,
+          "income_delta": -0.0037455599170323206,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 90,
+          "registered": 9645747,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 684355,
+          "sample_cost": 0.0006843592794023313,
+          "block_cost": 0.000684355,
+          "cost_delta": 4.279402331303951e-09,
+          "relative_fee_error": 6.253190714328018e-06,
+          "fee_check": "within 1%",
+          "sample_income": 0.08117268504044228,
+          "event_income": 0.08268949339860891,
+          "end": 9667347,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 19,
+          "positive_samples": 3,
+          "income_delta": -0.0015168083581666297,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 47,
+          "registered": 9672445,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 623962,
+          "sample_cost": 0.0006238431705513152,
+          "block_cost": 0.000623962,
+          "cost_delta": -1.188294486848809e-07,
+          "relative_fee_error": 0.00019044340630500076,
+          "fee_check": "within 1%",
+          "sample_income": 0.07177329822280476,
+          "event_income": 0.060800792837849504,
+          "end": 9694045,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 17,
+          "positive_samples": 2,
+          "income_delta": 0.010972505384955256,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 3,
+          "registered": 9678046,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 746352,
+          "sample_cost": 0.0007463535769532563,
+          "block_cost": 0.000746352,
+          "cost_delta": 1.5769532562366281e-09,
+          "relative_fee_error": 2.1128813967626913e-06,
+          "fee_check": "within 1%",
+          "sample_income": 0.02903238044309477,
+          "event_income": 0.03031895909950722,
+          "end": 9699646,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 32,
+          "positive_samples": 4,
+          "income_delta": -0.0012865786564124522,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 10,
+          "registered": 9633961,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 6215378,
+          "sample_cost": 0.006215144768705027,
+          "block_cost": 0.006215378,
+          "cost_delta": -2.3323129497241496e-07,
+          "relative_fee_error": 3.7524877002237835e-05,
+          "fee_check": "within 1%",
+          "sample_income": 0.006614834967127785,
+          "event_income": 0.007668757145400804,
+          "end": 9655561,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 33,
+          "positive_samples": 3,
+          "income_delta": -0.0010539221782730193,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 223,
+          "registered": 9711969,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1194757,
+          "sample_cost": 0.0011951973005641285,
+          "block_cost": 0.001194757,
+          "cost_delta": 4.4030056412843987e-07,
+          "relative_fee_error": 0.00036852729394218185,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 85,
+          "registered": 9752444,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 6851726,
+          "sample_cost": 0.006850700007339339,
+          "block_cost": 0.006851726,
+          "cost_delta": -1.025992660661228e-06,
+          "relative_fee_error": 0.00014974221979412479,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 163,
+          "registered": 9727317,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4692993,
+          "sample_cost": 0.004692261917994995,
+          "block_cost": 0.004692993,
+          "cost_delta": -7.310820050053299e-07,
+          "relative_fee_error": 0.00015578160994605348,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 241,
+          "registered": 9697936,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4990183,
+          "sample_cost": 0.0049908213361134395,
+          "block_cost": 0.004990183,
+          "cost_delta": 6.383361134398729e-07,
+          "relative_fee_error": 0.0001279183776306171,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 150,
+          "registered": 9775571,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 2922880,
+          "sample_cost": 0.0029228341086261463,
+          "block_cost": 0.00292288,
+          "cost_delta": -4.5891373853664845e-08,
+          "relative_fee_error": 1.570073826287818e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 181,
+          "registered": 9745465,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1115059,
+          "sample_cost": 0.0011148861227969734,
+          "block_cost": 0.001115059,
+          "cost_delta": -1.7287720302655362e-07,
+          "relative_fee_error": 0.00015503861502098618,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 217,
+          "registered": 9769053,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4985555,
+          "sample_cost": 0.004985774628119203,
+          "block_cost": 0.004985555,
+          "cost_delta": 2.196281192023307e-07,
+          "relative_fee_error": 4.405289264737244e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 133,
+          "registered": 9748487,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 54423887,
+          "sample_cost": 0.054426928964132974,
+          "block_cost": 0.054423887,
+          "cost_delta": 3.0419641329720615e-06,
+          "relative_fee_error": 5.589391534965303e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 103,
+          "registered": 9663422,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 566650,
+          "sample_cost": 0.0005665791363377694,
+          "block_cost": 0.00056665,
+          "cost_delta": -7.086366223054938e-08,
+          "relative_fee_error": 0.00012505719973637618,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 129,
+          "registered": 9738165,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1352069,
+          "sample_cost": 0.0013515055346653522,
+          "block_cost": 0.001352069,
+          "cost_delta": -5.634653346478008e-07,
+          "relative_fee_error": 0.0004167430320847902,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 167,
+          "registered": 9753619,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5709117,
+          "sample_cost": 0.005708754909895924,
+          "block_cost": 0.005709117,
+          "cost_delta": -3.6209010407608e-07,
+          "relative_fee_error": 6.342313602532957e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 101,
+          "registered": 9635396,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4983865,
+          "sample_cost": 0.004984117071419143,
+          "block_cost": 0.004983865,
+          "cost_delta": 2.52071419143118e-07,
+          "relative_fee_error": 5.0577497412797814e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 201,
+          "registered": 9740700,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1042657,
+          "sample_cost": 0.0010434600944195529,
+          "block_cost": 0.001042657,
+          "cost_delta": 8.030944195528282e-07,
+          "relative_fee_error": 0.000770238361755461,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 133,
+          "registered": 9772675,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 597660,
+          "sample_cost": 0.0005978369482419356,
+          "block_cost": 0.00059766,
+          "cost_delta": 1.7694824193557725e-07,
+          "relative_fee_error": 0.00029606840333243345,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 62,
+          "registered": 9639393,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1711897,
+          "sample_cost": 0.0017119700636729655,
+          "block_cost": 0.001711897,
+          "cost_delta": 7.306367296539247e-08,
+          "relative_fee_error": 4.267994684581572e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 26,
+          "registered": 9719765,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1447695,
+          "sample_cost": 0.00144780293464506,
+          "block_cost": 0.001447695,
+          "cost_delta": 1.0793464505998418e-07,
+          "relative_fee_error": 7.455620490502002e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 146,
+          "registered": 9772354,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 698604,
+          "sample_cost": 0.0006986506619816091,
+          "block_cost": 0.000698604,
+          "cost_delta": 4.666198160906788e-08,
+          "relative_fee_error": 6.679317840870426e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 83,
+          "registered": 9707897,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 627578,
+          "sample_cost": 0.0006274726608165204,
+          "block_cost": 0.000627578,
+          "cost_delta": -1.053391834795475e-07,
+          "relative_fee_error": 0.0001678503444663565,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 62,
+          "registered": 9773634,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 598707,
+          "sample_cost": 0.0005992894779146923,
+          "block_cost": 0.000598707,
+          "cost_delta": 5.824779146923684e-07,
+          "relative_fee_error": 0.0009728931091374589,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 40,
+          "registered": 9671611,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1317697,
+          "sample_cost": 0.0013179527785995306,
+          "block_cost": 0.001317697,
+          "cost_delta": 2.5577859953069127e-07,
+          "relative_fee_error": 0.00019411033001559184,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 101,
+          "registered": 9760597,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 6970934,
+          "sample_cost": 0.006970607579469507,
+          "block_cost": 0.006970934,
+          "cost_delta": -3.2642053049243986e-07,
+          "relative_fee_error": 4.682593903378211e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 227,
+          "registered": 9645773,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 820171,
+          "sample_cost": 0.0008201884519138465,
+          "block_cost": 0.000820171,
+          "cost_delta": 1.7451913846540264e-08,
+          "relative_fee_error": 2.1278384442469092e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 114,
+          "registered": 9744381,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 561830,
+          "sample_cost": 0.0005621787521977535,
+          "block_cost": 0.00056183,
+          "cost_delta": 3.487521977535216e-07,
+          "relative_fee_error": 0.0006207432813368274,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 233,
+          "registered": 9745609,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 6764121,
+          "sample_cost": 0.0067632184858237784,
+          "block_cost": 0.006764121,
+          "cost_delta": -9.025141762215645e-07,
+          "relative_fee_error": 0.0001334266752799424,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 193,
+          "registered": 9639022,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1387598,
+          "sample_cost": 0.00138752916367789,
+          "block_cost": 0.001387598,
+          "cost_delta": -6.883632210991346e-08,
+          "relative_fee_error": 4.960825982026182e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 250,
+          "registered": 9709061,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999155570919673,
+          "block_cost": 0.0005,
+          "cost_delta": -8.444290803279728e-08,
+          "relative_fee_error": 0.0001688858160655074,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 75,
+          "registered": 9709668,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 621531,
+          "sample_cost": 0.0006213996437747123,
+          "block_cost": 0.000621531,
+          "cost_delta": -1.3135622528777457e-07,
+          "relative_fee_error": 0.00021134299864008146,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 244,
+          "registered": 9742071,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 945065,
+          "sample_cost": 0.0009444615870259872,
+          "block_cost": 0.000945065,
+          "cost_delta": -6.034129740127827e-07,
+          "relative_fee_error": 0.0006384883304458381,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 239,
+          "registered": 9716106,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999189612044044,
+          "block_cost": 0.0005,
+          "cost_delta": -8.103879559558117e-08,
+          "relative_fee_error": 0.00016207759119123318,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 117,
+          "registered": 9715867,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 626370,
+          "sample_cost": 0.0006262699462264918,
+          "block_cost": 0.00062637,
+          "cost_delta": -1.0005377350817435e-07,
+          "relative_fee_error": 0.0001597358965278731,
+          "fee_check": "within 1%"
+        }
+      ],
+      "pricing_rule_changes": [],
+      "missing": {},
+      "payout_blocks": 406,
+      "income_summary": {
+        "sample": 10,
+        "verdict_pairs": 10,
+        "disagreements": 0
+      }
+    },
+    "105": {
+      "eligible": 484,
+      "sample": [
+        [
+          213,
+          9776066
+        ],
+        [
+          142,
+          9672956
+        ],
+        [
+          63,
+          9694974
+        ],
+        [
+          174,
+          9685551
+        ],
+        [
+          217,
+          9730325
+        ],
+        [
+          198,
+          9766908
+        ],
+        [
+          13,
+          9663561
+        ],
+        [
+          127,
+          9752482
+        ],
+        [
+          91,
+          9718210
+        ],
+        [
+          74,
+          9684752
+        ],
+        [
+          150,
+          9751578
+        ],
+        [
+          6,
+          9716996
+        ],
+        [
+          94,
+          9643257
+        ],
+        [
+          253,
+          9727982
+        ],
+        [
+          94,
+          9707053
+        ],
+        [
+          156,
+          9689671
+        ],
+        [
+          78,
+          9731181
+        ],
+        [
+          143,
+          9725747
+        ],
+        [
+          74,
+          9719289
+        ],
+        [
+          232,
+          9646679
+        ],
+        [
+          90,
+          9741296
+        ],
+        [
+          172,
+          9775672
+        ],
+        [
+          87,
+          9721256
+        ],
+        [
+          120,
+          9765381
+        ],
+        [
+          24,
+          9734791
+        ],
+        [
+          174,
+          9762810
+        ],
+        [
+          186,
+          9736085
+        ],
+        [
+          239,
+          9772512
+        ],
+        [
+          162,
+          9696886
+        ],
+        [
+          32,
+          9703273
+        ],
+        [
+          20,
+          9737399
+        ],
+        [
+          121,
+          9768590
+        ],
+        [
+          162,
+          9664646
+        ],
+        [
+          24,
+          9763680
+        ],
+        [
+          87,
+          9713190
+        ],
+        [
+          196,
+          9638521
+        ],
+        [
+          140,
+          9761215
+        ],
+        [
+          217,
+          9714385
+        ],
+        [
+          221,
+          9695176
+        ],
+        [
+          130,
+          9767065
+        ]
+      ],
+      "income_first_n": 10,
+      "results": [
+        {
+          "uid": 213,
+          "registered": 9776066,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1201096,
+          "sample_cost": 0.0012013439114944347,
+          "block_cost": 0.001201096,
+          "cost_delta": 2.479114944347119e-07,
+          "relative_fee_error": 0.00020640439601390053,
+          "fee_check": "within 1%",
+          "sample_income": 0.05727418371697401,
+          "event_income": 0.07381934737452249,
+          "end": 9797666,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 59,
+          "positive_samples": 7,
+          "income_delta": -0.016545163657548483,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 142,
+          "registered": 9672956,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 2988940,
+          "sample_cost": 0.002989362553206978,
+          "block_cost": 0.00298894,
+          "cost_delta": 4.22553206977979e-07,
+          "relative_fee_error": 0.00014137226139634087,
+          "fee_check": "within 1%",
+          "sample_income": 2.782268327853068e-06,
+          "event_income": 3.6481218605287505e-06,
+          "end": 9694556,
+          "payouts_in_window": 60,
+          "payouts_while_held": 22,
+          "positive_events": 10,
+          "positive_samples": 1,
+          "income_delta": -8.658535326756825e-07,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 63,
+          "registered": 9694974,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999592577590686,
+          "block_cost": 0.0005,
+          "cost_delta": -4.074224093145694e-08,
+          "relative_fee_error": 8.148448186291388e-05,
+          "fee_check": "within 1%",
+          "sample_income": 1.389538891843155e-06,
+          "event_income": 1.9580987272069993e-06,
+          "end": 9716574,
+          "payouts_in_window": 60,
+          "payouts_while_held": 21,
+          "positive_events": 8,
+          "positive_samples": 1,
+          "income_delta": -5.685598353638443e-07,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 174,
+          "registered": 9685551,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 10886564,
+          "sample_cost": 0.010886518917788747,
+          "block_cost": 0.010886564,
+          "cost_delta": -4.508221125229528e-08,
+          "relative_fee_error": 4.1410872385718105e-06,
+          "fee_check": "within 1%",
+          "sample_income": 6.82901783652302e-06,
+          "event_income": 1.1701471957983855e-05,
+          "end": 9707151,
+          "payouts_in_window": 60,
+          "payouts_while_held": 22,
+          "positive_events": 13,
+          "positive_samples": 1,
+          "income_delta": -4.872454121460835e-06,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 217,
+          "registered": 9730325,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 3229869,
+          "sample_cost": 0.0032305728667324737,
+          "block_cost": 0.003229869,
+          "cost_delta": 7.03866732473888e-07,
+          "relative_fee_error": 0.0002179242354640043,
+          "fee_check": "within 1%",
+          "sample_income": 0.14411866199978673,
+          "event_income": 0.1603053658658695,
+          "end": 9751925,
+          "payouts_in_window": 60,
+          "payouts_while_held": 60,
+          "positive_events": 60,
+          "positive_samples": 7,
+          "income_delta": -0.016186703866082758,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 198,
+          "registered": 9766908,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4945004,
+          "sample_cost": 0.004944387563376261,
+          "block_cost": 0.004945004,
+          "cost_delta": -6.164366237390584e-07,
+          "relative_fee_error": 0.00012465846817091722,
+          "fee_check": "within 1%",
+          "sample_income": 1.160298538812772e-05,
+          "event_income": 1.0752413232470132e-05,
+          "end": 9788508,
+          "payouts_in_window": 60,
+          "payouts_while_held": 22,
+          "positive_events": 8,
+          "positive_samples": 1,
+          "income_delta": 8.50572155657588e-07,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 13,
+          "registered": 9663561,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 687732,
+          "sample_cost": 0.0006875295628020677,
+          "block_cost": 0.000687732,
+          "cost_delta": -2.0243719793229878e-07,
+          "relative_fee_error": 0.0002943547747266359,
+          "fee_check": "within 1%",
+          "sample_income": 1.7746805738056127e-06,
+          "event_income": 1.921624803082702e-06,
+          "end": 9685161,
+          "payouts_in_window": 60,
+          "payouts_while_held": 21,
+          "positive_events": 7,
+          "positive_samples": 1,
+          "income_delta": -1.469442292770893e-07,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 127,
+          "registered": 9752482,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4980120,
+          "sample_cost": 0.004979814328572825,
+          "block_cost": 0.00498012,
+          "cost_delta": -3.0567142717506657e-07,
+          "relative_fee_error": 6.137832565782884e-05,
+          "fee_check": "within 1%",
+          "sample_income": 2.6024378975486707e-06,
+          "event_income": 2.0485277720027e-06,
+          "end": 9774082,
+          "payouts_in_window": 60,
+          "payouts_while_held": 21,
+          "positive_events": 4,
+          "positive_samples": 1,
+          "income_delta": 5.539101255459709e-07,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 91,
+          "registered": 9718210,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 13530312,
+          "sample_cost": 0.013530385462555451,
+          "block_cost": 0.013530312,
+          "cost_delta": 7.346255545201408e-08,
+          "relative_fee_error": 5.429479782285441e-06,
+          "fee_check": "within 1%",
+          "sample_income": 4.832719790694169e-05,
+          "event_income": 4.689817489877463e-05,
+          "end": 9739810,
+          "payouts_in_window": 60,
+          "payouts_while_held": 21,
+          "positive_events": 21,
+          "positive_samples": 2,
+          "income_delta": 1.4290230081670567e-06,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 74,
+          "registered": 9684752,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 10015197,
+          "sample_cost": 0.010014824586443373,
+          "block_cost": 0.010015197,
+          "cost_delta": -3.724135566266634e-07,
+          "relative_fee_error": 3.7184845852424414e-05,
+          "fee_check": "within 1%",
+          "sample_income": 1.6981787512001728e-05,
+          "event_income": 1.9954053063493855e-05,
+          "end": 9706352,
+          "payouts_in_window": 60,
+          "payouts_while_held": 22,
+          "positive_events": 22,
+          "positive_samples": 2,
+          "income_delta": -2.9722655514921265e-06,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 150,
+          "registered": 9751578,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 2492551,
+          "sample_cost": 0.002492490904197993,
+          "block_cost": 0.002492551,
+          "cost_delta": -6.009580200724304e-08,
+          "relative_fee_error": 2.4110159433861063e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 6,
+          "registered": 9716996,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 8200522,
+          "sample_cost": 0.008199953635497522,
+          "block_cost": 0.008200522,
+          "cost_delta": -5.683645024774596e-07,
+          "relative_fee_error": 6.930833213763098e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 94,
+          "registered": 9643257,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1669796,
+          "sample_cost": 0.0016698039711322199,
+          "block_cost": 0.001669796,
+          "cost_delta": 7.97113221976906e-09,
+          "relative_fee_error": 4.773716202327097e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 253,
+          "registered": 9727982,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5102070,
+          "sample_cost": 0.005100003870709546,
+          "block_cost": 0.00510207,
+          "cost_delta": -2.0661292904540894e-06,
+          "relative_fee_error": 0.000404959024563448,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 94,
+          "registered": 9707053,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5969897,
+          "sample_cost": 0.00596976644635537,
+          "block_cost": 0.005969897,
+          "cost_delta": -1.3055364463012665e-07,
+          "relative_fee_error": 2.1868659481099356e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 156,
+          "registered": 9689671,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5771897,
+          "sample_cost": 0.005772128579080764,
+          "block_cost": 0.005771897,
+          "cost_delta": 2.3157908076420425e-07,
+          "relative_fee_error": 4.012183182826816e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 78,
+          "registered": 9731181,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 7078323,
+          "sample_cost": 0.007078119048081334,
+          "block_cost": 0.007078323,
+          "cost_delta": -2.0395191866625102e-07,
+          "relative_fee_error": 2.8813593087815174e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 143,
+          "registered": 9725747,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 6543295,
+          "sample_cost": 0.006543497621385295,
+          "block_cost": 0.006543295,
+          "cost_delta": 2.0262138529494404e-07,
+          "relative_fee_error": 3.0966261691570236e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 74,
+          "registered": 9719289,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5718762,
+          "sample_cost": 0.005719132440964228,
+          "block_cost": 0.005718762,
+          "cost_delta": 3.704409642275423e-07,
+          "relative_fee_error": 6.477642612653069e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 232,
+          "registered": 9646679,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999346869692723,
+          "block_cost": 0.0005,
+          "cost_delta": -6.531303072767333e-08,
+          "relative_fee_error": 0.00013062606145537725,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 90,
+          "registered": 9741296,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999704764281612,
+          "block_cost": 0.0005,
+          "cost_delta": -2.9523571838741192e-08,
+          "relative_fee_error": 5.904714367758676e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 172,
+          "registered": 9775672,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1140008,
+          "sample_cost": 0.0011401065479118547,
+          "block_cost": 0.001140008,
+          "cost_delta": 9.854791185469367e-08,
+          "relative_fee_error": 8.644493008345912e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 87,
+          "registered": 9721256,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4980630,
+          "sample_cost": 0.004980516745793237,
+          "block_cost": 0.00498063,
+          "cost_delta": -1.1325420676264913e-07,
+          "relative_fee_error": 2.2738931975027386e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 120,
+          "registered": 9765381,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5475739,
+          "sample_cost": 0.005475863122625154,
+          "block_cost": 0.005475739,
+          "cost_delta": 1.2412262515444309e-07,
+          "relative_fee_error": 2.2667739487535583e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 24,
+          "registered": 9734791,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 717515,
+          "sample_cost": 0.0007175005114765284,
+          "block_cost": 0.000717515,
+          "cost_delta": -1.4488523471634836e-08,
+          "relative_fee_error": 2.0192641926051413e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 174,
+          "registered": 9762810,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 8940687,
+          "sample_cost": 0.008941591704549844,
+          "block_cost": 0.008940687,
+          "cost_delta": 9.047045498434454e-07,
+          "relative_fee_error": 0.00010118960096075803,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 186,
+          "registered": 9736085,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004998440353499913,
+          "block_cost": 0.0005,
+          "cost_delta": -1.5596465000865282e-07,
+          "relative_fee_error": 0.00031192930001738145,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 239,
+          "registered": 9772512,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5786923,
+          "sample_cost": 0.005787037344352093,
+          "block_cost": 0.005786923,
+          "cost_delta": 1.1434435209259391e-07,
+          "relative_fee_error": 1.9759093406407976e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 162,
+          "registered": 9696886,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999592577590686,
+          "block_cost": 0.0005,
+          "cost_delta": -4.07422409314895e-08,
+          "relative_fee_error": 8.148448186291388e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 32,
+          "registered": 9703273,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5851135,
+          "sample_cost": 0.005850906283677381,
+          "block_cost": 0.005851135,
+          "cost_delta": -2.2871632261853665e-07,
+          "relative_fee_error": 3.908922330777928e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 20,
+          "registered": 9737399,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004998440353499913,
+          "block_cost": 0.0005,
+          "cost_delta": -1.5596465000865282e-07,
+          "relative_fee_error": 0.00031192930001738145,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 121,
+          "registered": 9768590,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 4970075,
+          "sample_cost": 0.004970081867545361,
+          "block_cost": 0.004970075,
+          "cost_delta": 6.867545361630618e-09,
+          "relative_fee_error": 1.3817790197093067e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 162,
+          "registered": 9664646,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 969303,
+          "sample_cost": 0.0009695450024884292,
+          "block_cost": 0.000969303,
+          "cost_delta": 2.4200248842919244e-07,
+          "relative_fee_error": 0.00024966650101070894,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 24,
+          "registered": 9763680,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 8476768,
+          "sample_cost": 0.008475796088777637,
+          "block_cost": 0.008476768,
+          "cost_delta": -9.719112223628907e-07,
+          "relative_fee_error": 0.00011465587147882795,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 87,
+          "registered": 9713190,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 8449421,
+          "sample_cost": 0.008448879066279573,
+          "block_cost": 0.008449421,
+          "cost_delta": -5.41933720426634e-07,
+          "relative_fee_error": 6.413856291775511e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 196,
+          "registered": 9638521,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1402644,
+          "sample_cost": 0.001402677116209686,
+          "block_cost": 0.001402644,
+          "cost_delta": 3.311620968603529e-08,
+          "relative_fee_error": 2.3609846608226222e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 140,
+          "registered": 9761215,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 2229205,
+          "sample_cost": 0.0022291592998534096,
+          "block_cost": 0.002229205,
+          "cost_delta": -4.570014659035951e-08,
+          "relative_fee_error": 2.0500647805208758e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 217,
+          "registered": 9714385,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 21690837,
+          "sample_cost": 0.021690862412108162,
+          "block_cost": 0.021690837,
+          "cost_delta": 2.5412108160555364e-08,
+          "relative_fee_error": 1.17155959268958e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 221,
+          "registered": 9695176,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 762418,
+          "sample_cost": 0.0007624403242873169,
+          "block_cost": 0.000762418,
+          "cost_delta": 2.2324287316878325e-08,
+          "relative_fee_error": 2.9280902755397005e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 130,
+          "registered": 9767065,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 5482393,
+          "sample_cost": 0.005481775411904406,
+          "block_cost": 0.005482393,
+          "cost_delta": -6.175880955941975e-07,
+          "relative_fee_error": 0.00011264936599664115,
+          "fee_check": "within 1%"
+        }
+      ],
+      "pricing_rule_changes": [],
+      "missing": {},
+      "payout_blocks": 375,
+      "income_summary": {
+        "sample": 10,
+        "verdict_pairs": 10,
+        "disagreements": 0
+      }
+    },
+    "1": {
+      "eligible": 92,
+      "sample": [
+        [
+          93,
+          9635362
+        ],
+        [
+          24,
+          9684608
+        ],
+        [
+          60,
+          9735535
+        ],
+        [
+          46,
+          9682701
+        ],
+        [
+          230,
+          9772208
+        ],
+        [
+          141,
+          9748607
+        ],
+        [
+          204,
+          9664198
+        ],
+        [
+          222,
+          9685314
+        ],
+        [
+          191,
+          9766038
+        ],
+        [
+          122,
+          9649879
+        ],
+        [
+          128,
+          9655610
+        ],
+        [
+          254,
+          9725869
+        ],
+        [
+          175,
+          9701087
+        ],
+        [
+          178,
+          9655607
+        ],
+        [
+          120,
+          9639208
+        ],
+        [
+          176,
+          9649850
+        ],
+        [
+          39,
+          9699948
+        ],
+        [
+          214,
+          9750483
+        ],
+        [
+          245,
+          9718057
+        ],
+        [
+          251,
+          9655619
+        ],
+        [
+          87,
+          9634368
+        ],
+        [
+          53,
+          9685450
+        ],
+        [
+          78,
+          9729008
+        ],
+        [
+          224,
+          9673508
+        ],
+        [
+          88,
+          9637357
+        ],
+        [
+          156,
+          9701096
+        ],
+        [
+          116,
+          9682348
+        ],
+        [
+          212,
+          9697471
+        ],
+        [
+          162,
+          9700974
+        ],
+        [
+          238,
+          9655616
+        ],
+        [
+          232,
+          9684389
+        ],
+        [
+          189,
+          9692684
+        ],
+        [
+          198,
+          9677974
+        ],
+        [
+          108,
+          9685164
+        ],
+        [
+          239,
+          9715434
+        ],
+        [
+          45,
+          9701092
+        ],
+        [
+          121,
+          9642417
+        ],
+        [
+          172,
+          9635772
+        ],
+        [
+          126,
+          9682953
+        ],
+        [
+          165,
+          9682756
+        ]
+      ],
+      "income_first_n": 5,
+      "results": [
+        {
+          "uid": 93,
+          "registered": 9635362,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999787279446765,
+          "block_cost": 0.0005,
+          "cost_delta": -2.127205532347857e-08,
+          "relative_fee_error": 4.254411064695714e-05,
+          "fee_check": "within 1%",
+          "sample_income": 1.1502942055755707,
+          "event_income": 2.1995919865865745,
+          "end": 9656962,
+          "payouts_in_window": 218,
+          "payouts_while_held": 218,
+          "positive_events": 53,
+          "positive_samples": 1,
+          "income_delta": -1.0492977810110038,
+          "sample_paid": true,
+          "direct_paid": true
+        },
+        {
+          "uid": 24,
+          "registered": 9684608,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 544203,
+          "sample_cost": 0.0005442106178917751,
+          "block_cost": 0.000544203,
+          "cost_delta": 7.617891775073618e-09,
+          "relative_fee_error": 1.3998253914575291e-05,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9706208,
+          "payouts_in_window": 218,
+          "payouts_while_held": 218,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 60,
+          "registered": 9735535,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9757135,
+          "payouts_in_window": 218,
+          "payouts_while_held": 218,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 46,
+          "registered": 9682701,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999948222246345,
+          "block_cost": 0.0005,
+          "cost_delta": -5.17777536547092e-09,
+          "relative_fee_error": 1.035555073094184e-05,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9704301,
+          "payouts_in_window": 218,
+          "payouts_while_held": 218,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 230,
+          "registered": 9772208,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 915390,
+          "sample_cost": 0.0009154062982450989,
+          "block_cost": 0.00091539,
+          "cost_delta": 1.6298245098900037e-08,
+          "relative_fee_error": 1.78047008366926e-05,
+          "fee_check": "within 1%",
+          "sample_income": 0.0,
+          "event_income": 0.0,
+          "end": 9793808,
+          "payouts_in_window": 219,
+          "payouts_while_held": 219,
+          "positive_events": 0,
+          "positive_samples": 0,
+          "income_delta": 0.0,
+          "sample_paid": false,
+          "direct_paid": false
+        },
+        {
+          "uid": 141,
+          "registered": 9748607,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 204,
+          "registered": 9664198,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 222,
+          "registered": 9685314,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 509689,
+          "sample_cost": 0.0005097574873165159,
+          "block_cost": 0.000509689,
+          "cost_delta": 6.848731651587878e-08,
+          "relative_fee_error": 0.00013437079575172856,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 191,
+          "registered": 9766038,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 122,
+          "registered": 9649879,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 750676,
+          "sample_cost": 0.0007506842622827017,
+          "block_cost": 0.000750676,
+          "cost_delta": 8.26228270167485e-09,
+          "relative_fee_error": 1.1006456449455358e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 128,
+          "registered": 9655610,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 626370,
+          "sample_cost": 0.0006263662064901755,
+          "block_cost": 0.00062637,
+          "cost_delta": -3.793509824550711e-09,
+          "relative_fee_error": 6.0563402214645315e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 254,
+          "registered": 9725869,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 175,
+          "registered": 9701087,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1989273,
+          "sample_cost": 0.0019892987349430283,
+          "block_cost": 0.001989273,
+          "cost_delta": 2.573494302853942e-08,
+          "relative_fee_error": 1.2936858353861929e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 178,
+          "registered": 9655607,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999958008025935,
+          "block_cost": 0.0005,
+          "cost_delta": -4.199197406414897e-09,
+          "relative_fee_error": 8.398394812925147e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 120,
+          "registered": 9639208,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 781661,
+          "sample_cost": 0.0007816642399988489,
+          "block_cost": 0.000781661,
+          "cost_delta": 3.2399988488759844e-09,
+          "relative_fee_error": 4.145017915513449e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 176,
+          "registered": 9649850,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999952281054734,
+          "block_cost": 0.0005,
+          "cost_delta": -4.7718945266096856e-09,
+          "relative_fee_error": 9.543789053316487e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 39,
+          "registered": 9699948,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999863015063676,
+          "block_cost": 0.0005,
+          "cost_delta": -1.3698493632371538e-08,
+          "relative_fee_error": 2.739698726477585e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 214,
+          "registered": 9750483,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 245,
+          "registered": 9718057,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 251,
+          "registered": 9655619,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 1231442,
+          "sample_cost": 0.001231442687651734,
+          "block_cost": 0.001231442,
+          "cost_delta": 6.876517341006547e-10,
+          "relative_fee_error": 5.58411792163862e-07,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 87,
+          "registered": 9634368,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 666159,
+          "sample_cost": 0.0006662329952884701,
+          "block_cost": 0.000666159,
+          "cost_delta": 7.399528847017791e-08,
+          "relative_fee_error": 0.00011107751823526615,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 53,
+          "registered": 9685450,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999737953042194,
+          "block_cost": 0.0005,
+          "cost_delta": -2.620469578052871e-08,
+          "relative_fee_error": 5.240939156118431e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 78,
+          "registered": 9729008,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 224,
+          "registered": 9673508,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 88,
+          "registered": 9637357,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999985090314786,
+          "block_cost": 0.0005,
+          "cost_delta": -1.4909685213351623e-09,
+          "relative_fee_error": 2.9819370427758285e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 156,
+          "registered": 9701096,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 3103907,
+          "sample_cost": 0.0031039545025895398,
+          "block_cost": 0.003103907,
+          "cost_delta": 4.750258953962475e-08,
+          "relative_fee_error": 1.530412784269805e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 116,
+          "registered": 9682348,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 620367,
+          "sample_cost": 0.0006203638700726366,
+          "block_cost": 0.000620367,
+          "cost_delta": -3.1299273633630947e-09,
+          "relative_fee_error": 5.045283458667588e-06,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 212,
+          "registered": 9697471,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 162,
+          "registered": 9700974,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 778657,
+          "sample_cost": 0.0007786409705903694,
+          "block_cost": 0.000778657,
+          "cost_delta": -1.6029409630573355e-08,
+          "relative_fee_error": 2.0585969984963763e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 238,
+          "registered": 9655616,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 982998,
+          "sample_cost": 0.000982997113150587,
+          "block_cost": 0.000982998,
+          "cost_delta": -8.86849412927404e-10,
+          "relative_fee_error": 9.021884204413734e-07,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 232,
+          "registered": 9684389,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999737953042194,
+          "block_cost": 0.0005,
+          "cost_delta": -2.620469578052871e-08,
+          "relative_fee_error": 5.240939156118431e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 189,
+          "registered": 9692684,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 198,
+          "registered": 9677974,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 108,
+          "registered": 9685164,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 540027,
+          "sample_cost": 0.0005400354047870327,
+          "block_cost": 0.000540027,
+          "cost_delta": 8.404787032632157e-09,
+          "relative_fee_error": 1.556364224878843e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 239,
+          "registered": 9715434,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0005,
+          "block_cost": 0.0005,
+          "cost_delta": 0.0,
+          "relative_fee_error": 0.0,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 45,
+          "registered": 9701092,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 2482466,
+          "sample_cost": 0.0024825018419700785,
+          "block_cost": 0.002482466,
+          "cost_delta": 3.5841970078647136e-08,
+          "relative_fee_error": 1.4438050744106565e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 121,
+          "registered": 9642417,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 625165,
+          "sample_cost": 0.0006251647419381937,
+          "block_cost": 0.000625165,
+          "cost_delta": -2.5806180632207544e-10,
+          "relative_fee_error": 4.1278991354149734e-07,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 172,
+          "registered": 9635772,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999787279446765,
+          "block_cost": 0.0005,
+          "cost_delta": -2.127205532346852e-08,
+          "relative_fee_error": 4.254411064695714e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 126,
+          "registered": 9682953,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 500000,
+          "sample_cost": 0.0004999948222246345,
+          "block_cost": 0.0005,
+          "cost_delta": -5.177775365416892e-09,
+          "relative_fee_error": 1.035555073094184e-05,
+          "fee_check": "within 1%"
+        },
+        {
+          "uid": 165,
+          "registered": 9682756,
+          "registrations": 1,
+          "count_source": "RegistrationsThisBlock",
+          "lock_share": 0,
+          "counter_delta_rao": 566668,
+          "sample_cost": 0.0005666897511456721,
+          "block_cost": 0.000566668,
+          "cost_delta": 2.1751145672169514e-08,
+          "relative_fee_error": 3.8384284399583463e-05,
+          "fee_check": "within 1%"
+        }
+      ],
+      "pricing_rule_changes": [],
+      "missing": {},
+      "payout_blocks": 985,
+      "income_summary": {
+        "sample": 5,
+        "verdict_pairs": 5,
+        "disagreements": 0
+      }
+    }
+  },
+  "last_hash": "0x31689290ca288ba81695e149f93109159c6f3255c838f36adeb8dcbf2f7d96cb",
+  "sample_fields": [
+    "uid",
+    "registered"
+  ],
+  "version": 2,
+  "targeted": {
+    "subnet": 3,
+    "interval_starts": [
+      9698400,
+      9730800
+    ],
+    "sample": [
+      [
+        100,
+        9698742
+      ],
+      [
+        243,
+        9701995
+      ],
+      [
+        19,
+        9730940
+      ],
+      [
+        21,
+        9730961
+      ],
+      [
+        36,
+        9734209
+      ],
+      [
+        37,
+        9734209
+      ],
+      [
+        80,
+        9733781
+      ],
+      [
+        91,
+        9734222
+      ],
+      [
+        92,
+        9732045
+      ],
+      [
+        158,
+        9734209
+      ],
+      [
+        216,
+        9732756
+      ],
+      [
+        253,
+        9732027
+      ]
+    ],
+    "results": [
+      {
+        "uid": 100,
+        "registered": 9698742,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 999999999,
+        "rule_interval": 9698400,
+        "sample_cost": 0.9999996981274859,
+        "block_cost": 0.999999999,
+        "cost_delta": -3.00872514128685e-07,
+        "relative_fee_error": 3.0087251442601144e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 243,
+        "registered": 9701995,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 234157843,
+        "rule_interval": 9698400,
+        "sample_cost": 0.2341581438725141,
+        "block_cost": 0.234157843,
+        "cost_delta": 3.0087251409888266e-07,
+        "relative_fee_error": 1.2849132458799741e-06,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 19,
+        "registered": 9730940,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 1120388102,
+        "rule_interval": 9730800,
+        "sample_cost": 1.1203875173637332,
+        "block_cost": 1.120388102,
+        "cost_delta": -5.84636266708374e-07,
+        "relative_fee_error": 5.218158472836621e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 21,
+        "registered": 9730961,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 1646947305,
+        "rule_interval": 9730800,
+        "sample_cost": 1.6469464523813586,
+        "block_cost": 1.646947305,
+        "cost_delta": -8.526186413764954e-07,
+        "relative_fee_error": 5.176963700529676e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 36,
+        "registered": 9734209,
+        "registrations": 3,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 1645420614,
+        "rule_interval": 9730800,
+        "sample_cost": 0.5484739635423798,
+        "block_cost": 0.548473538,
+        "cost_delta": 4.2554237973690033e-07,
+        "relative_fee_error": 7.758667470632301e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 37,
+        "registered": 9734209,
+        "registrations": 3,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 1645420614,
+        "rule_interval": 9730800,
+        "sample_cost": 0.5484739635423798,
+        "block_cost": 0.548473538,
+        "cost_delta": 4.2554237973690033e-07,
+        "relative_fee_error": 7.758667470632301e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 80,
+        "registered": 9733781,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 552090349,
+        "rule_interval": 9730800,
+        "sample_cost": 0.5520906162476773,
+        "block_cost": 0.552090349,
+        "cost_delta": 2.672476773262024e-07,
+        "relative_fee_error": 4.840651132652496e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 91,
+        "registered": 9734222,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 541652075,
+        "rule_interval": 9730800,
+        "sample_cost": 0.541652500423009,
+        "block_cost": 0.541652075,
+        "cost_delta": 4.254230090379715e-07,
+        "relative_fee_error": 7.854174823253513e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 92,
+        "registered": 9732045,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 1305102779,
+        "rule_interval": 9730800,
+        "sample_cost": 1.3051024796491988,
+        "block_cost": 1.305102779,
+        "cost_delta": -2.9935080122947693e-07,
+        "relative_fee_error": 2.2936952251966163e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 158,
+        "registered": 9734209,
+        "registrations": 3,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 1645420614,
+        "rule_interval": 9730800,
+        "sample_cost": 0.5484739635423798,
+        "block_cost": 0.548473538,
+        "cost_delta": 4.2554237973690033e-07,
+        "relative_fee_error": 7.758667470632301e-07,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 216,
+        "registered": 9732756,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 987344620,
+        "rule_interval": 9730800,
+        "sample_cost": 0.9873445952039367,
+        "block_cost": 0.98734462,
+        "cost_delta": -2.479606330394745e-08,
+        "relative_fee_error": 2.511388912387727e-08,
+        "fee_check": "within 1%"
+      },
+      {
+        "uid": 253,
+        "registered": 9732027,
+        "registrations": 1,
+        "count_source": "RegistrationsThisBlock",
+        "lock_share": 0,
+        "counter_delta_rao": 885277054,
+        "rule_interval": 9730800,
+        "sample_cost": 0.8852768461039463,
+        "block_cost": 0.885277054,
+        "cost_delta": -2.0789605367183687e-07,
+        "relative_fee_error": 2.34837278077158e-07,
+        "fee_check": "within 1%"
+      }
+    ],
+    "pricing_rule_changes": [
+      {
+        "start": 9698400,
+        "end": 9702000,
+        "changes": [
+          {
+            "after_block": 9698742,
+            "by_block": 9701994,
+            "field": "MinBurn",
+            "before": 999999999,
+            "after": 50000000
+          }
+        ],
+        "positions": [
+          [
+            100,
+            9698742
+          ],
+          [
+            243,
+            9701995
+          ]
+        ],
+        "observed_registrations": 2,
+        "method": "minimum endpoint error, rescaled",
+        "fit": {
+          "candidates": 17,
+          "first_new_block": 9700488,
+          "error": 1.8956196265528785e-06,
+          "counter_residual_rao": 371.3242847919464,
+          "closing_residual_rao": 557.4440414905548
+        }
+      },
+      {
+        "start": 9730800,
+        "end": 9734400,
+        "changes": [
+          {
+            "after_block": 9733781,
+            "by_block": 9734208,
+            "field": "BurnIncreaseMult",
+            "before": 27670116110564327424,
+            "after": 18446744073709551616
+          }
+        ],
+        "positions": [
+          [
+            19,
+            9730940
+          ],
+          [
+            21,
+            9730961
+          ],
+          [
+            36,
+            9734209
+          ],
+          [
+            37,
+            9734209
+          ],
+          [
+            80,
+            9733781
+          ],
+          [
+            91,
+            9734222
+          ],
+          [
+            92,
+            9732045
+          ],
+          [
+            158,
+            9734209
+          ],
+          [
+            216,
+            9732756
+          ],
+          [
+            253,
+            9732027
+          ]
+        ],
+        "observed_registrations": 10,
+        "method": "minimum endpoint error, rescaled",
+        "fit": {
+          "candidates": 428,
+          "first_new_block": 9733803,
+          "error": 2.087429524414527e-06,
+          "counter_residual_rao": 4946.690996170044,
+          "closing_residual_rao": 692.6547847986221
+        }
+      }
+    ],
+    "missing": {},
+    "fee_mismatches": [],
+    "fee_comparison": {
+      "sn3_exception": {
+        "sample": 0,
+        "pairs": 0,
+        "max_absolute_error_tao": null,
+        "mean_absolute_error_tao": null
+      },
+      "rule_changed": {
+        "sample": 12,
+        "pairs": 12,
+        "max_absolute_error_tao": 8.526186413764954e-07,
+        "mean_absolute_error_tao": 3.783617233410477e-07
+      },
+      "other": {
+        "sample": 0,
+        "pairs": 0,
+        "max_absolute_error_tao": null,
+        "mean_absolute_error_tao": null
+      }
+    }
+  },
+  "stage": "complete",
+  "method": {
+    "baseline": "ee0db52",
+    "pricing_definition": "81583f5",
+    "fit": "Minimize the sum of absolute relative errors in the interval counter increase and closing Burn. Denominators are at least 1000 rao. Accept up to 1%, then rescale to the counter increase. Otherwise use the old rule and rescale. A proposed switch is not an observed block.",
+    "scope": "Small income samples: five per subnet, ten on 67 and 105. Rates do not generalize to the network. The targeted SN3 fees are outside the random sample and all headline statistics.",
+    "fee_threshold": "Absolute error over 1% of direct cost, or any nonzero estimate against zero. Only SN3 blocks 9763201-9766800 are reported separately; all verdict pairs still count.",
+    "entry": "Use RegistrationsThisBlock or count BlockAtRegistration == e in the end state of e. Reverse the lock share using denominator 65535.",
+    "rule_scope": "Compare the eligible checkpoints and sampled registration blocks e-1 and e. A change reversed between reads can be missed. Bounds do not identify the caller.",
+    "rule_units": "MinBurn/MaxBurn in rao; BurnHalfLife in blocks; BurnIncreaseMult scaled by 2^64; CollateralLockShare scaled by 65535.",
+    "income": "First 21600 blocks after entry; include the payout in a replacement block. Use the adjacent 3600-block samples for partial intervals, zero before entry, and the last observed payout through replacement. Direct income uses event-block pool prices.",
+    "verdict": "Income >= gross fee. Unknown values are excluded from verdict pairs. An unchanged counter alone does not prove a free registration."
+  },
+  "sn3_exception": {
+    "from": 9763201,
+    "through": 9766800,
+    "positions": [
+      {
+        "subnet": 3,
+        "uid": 177,
+        "registered": 9765739,
+        "sample_cost": 0.0026776079565217392,
+        "block_cost": 0.0,
+        "relative_fee_error": null
+      },
+      {
+        "subnet": 3,
+        "uid": 80,
+        "registered": 9765748,
+        "sample_cost": 0.0026776079565217392,
+        "block_cost": 0.0,
+        "relative_fee_error": null
+      },
+      {
+        "subnet": 3,
+        "uid": 196,
+        "registered": 9765793,
+        "sample_cost": 0.0026776079565217392,
+        "block_cost": 0.0,
+        "relative_fee_error": null
+      },
+      {
+        "subnet": 3,
+        "uid": 72,
+        "registered": 9765688,
+        "sample_cost": 0.0026776079565217392,
+        "block_cost": 0.0,
+        "relative_fee_error": null
+      },
+      {
+        "subnet": 3,
+        "uid": 62,
+        "registered": 9765658,
+        "sample_cost": 0.0026776079565217392,
+        "block_cost": 0.0,
+        "relative_fee_error": null
+      },
+      {
+        "subnet": 3,
+        "uid": 0,
+        "registered": 9765769,
+        "sample_cost": 0.0026776079565217392,
+        "block_cost": 0.0,
+        "relative_fee_error": null
+      },
+      {
+        "subnet": 3,
+        "uid": 101,
+        "registered": 9765753,
+        "sample_cost": 0.0026776079565217392,
+        "block_cost": 0.0,
+        "relative_fee_error": null
+      }
+    ]
+  },
+  "fee_mismatches": [],
+  "fee_comparison": {
+    "sn3_exception": {
+      "sample": 7,
+      "pairs": 7,
+      "max_absolute_error_tao": 0.0026776079565217392,
+      "mean_absolute_error_tao": 0.0026776079565217392
+    },
+    "rule_changed": {
+      "sample": 0,
+      "pairs": 0,
+      "max_absolute_error_tao": null,
+      "mean_absolute_error_tao": null
+    },
+    "other": {
+      "sample": 162,
+      "pairs": 162,
+      "max_absolute_error_tao": 3.0419641329720615e-06,
+      "mean_absolute_error_tao": 1.6578458951543415e-07
+    }
+  },
+  "unit": "TAO",
+  "delta": "sample minus direct",
+  "costs": 169,
+  "cost_pairs": 169,
+  "incomes": 35,
+  "verdict_pairs": 35,
+  "unjudged": 0,
+  "over_two_percent": true,
+  "disagreements": [
+    {
+      "subnet": 3,
+      "uid": 177,
+      "registered": 9765739,
+      "reason": "allocated cost above per-block cost and pricing rule changed in this interval"
+    }
+  ],
+  "disagreement_fraction": 0.02857142857142857,
+  "saved_prices": {
+    "source": "web/newcomers.json.gz",
+    "first": 9630000,
+    "last": 9846000,
+    "method": "Match subnet, UID and entry block. Convert saved rao to TAO. Relative errors use positive block costs only. Against zero, only zero matches. Product lifetime income is not compared.",
+    "random": {
+      "sample": 169,
+      "found": 169,
+      "within_one_percent": 162,
+      "max_relative_error": 0.000972094864432947,
+      "mismatches": [
+        {
+          "subnet": 3,
+          "uid": 177,
+          "registered": 9765739,
+          "saved_cost": 0.002677608,
+          "block_cost": 0.0,
+          "relative_error": null
+        },
+        {
+          "subnet": 3,
+          "uid": 80,
+          "registered": 9765748,
+          "saved_cost": 0.002677608,
+          "block_cost": 0.0,
+          "relative_error": null
+        },
+        {
+          "subnet": 3,
+          "uid": 196,
+          "registered": 9765793,
+          "saved_cost": 0.002677608,
+          "block_cost": 0.0,
+          "relative_error": null
+        },
+        {
+          "subnet": 3,
+          "uid": 72,
+          "registered": 9765688,
+          "saved_cost": 0.002677608,
+          "block_cost": 0.0,
+          "relative_error": null
+        },
+        {
+          "subnet": 3,
+          "uid": 62,
+          "registered": 9765658,
+          "saved_cost": 0.002677608,
+          "block_cost": 0.0,
+          "relative_error": null
+        },
+        {
+          "subnet": 3,
+          "uid": 0,
+          "registered": 9765769,
+          "saved_cost": 0.002677608,
+          "block_cost": 0.0,
+          "relative_error": null
+        },
+        {
+          "subnet": 3,
+          "uid": 101,
+          "registered": 9765753,
+          "saved_cost": 0.002677608,
+          "block_cost": 0.0,
+          "relative_error": null
+        }
+      ],
+      "unknown": []
+    },
+    "targeted": {
+      "sample": 12,
+      "found": 12,
+      "within_one_percent": 12,
+      "max_relative_error": 1.285457690213265e-06,
+      "mismatches": [],
+      "unknown": []
+    }
+  },
+  "product_verdicts": {
+    "method": "Apply the product rule to both three-day measurements. Positive pay at or above cost pays back. Positive pay below cost is separate. Zero income means no pay observed, even at zero cost. The original >= rule counts zero against zero as paid back and still determines over_two_percent.",
+    "pairs": 35,
+    "unjudged": 0,
+    "disagreements": [],
+    "results": [
+      {
+        "subnet": 3,
+        "uid": 1076,
+        "registered": 9771914,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 3,
+        "uid": 65,
+        "registered": 9742850,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 3,
+        "uid": 794,
+        "registered": 9771669,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 3,
+        "uid": 616,
+        "registered": 9768975,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 3,
+        "uid": 177,
+        "registered": 9765739,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 12,
+        "uid": 31,
+        "registered": 9646830,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 12,
+        "uid": 2,
+        "registered": 9645744,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 12,
+        "uid": 52,
+        "registered": 9769102,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 12,
+        "uid": 14,
+        "registered": 9769108,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 12,
+        "uid": 5,
+        "registered": 9736876,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 67,
+        "uid": 187,
+        "registered": 9663530,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 115,
+        "registered": 9742043,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 80,
+        "registered": 9712120,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 159,
+        "registered": 9709737,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 140,
+        "registered": 9769893,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 93,
+        "registered": 9735096,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 90,
+        "registered": 9645747,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 47,
+        "registered": 9672445,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 3,
+        "registered": 9678046,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 67,
+        "uid": 10,
+        "registered": 9633961,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 105,
+        "uid": 213,
+        "registered": 9776066,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 105,
+        "uid": 142,
+        "registered": 9672956,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 105,
+        "uid": 63,
+        "registered": 9694974,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 105,
+        "uid": 174,
+        "registered": 9685551,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 105,
+        "uid": 217,
+        "registered": 9730325,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 105,
+        "uid": 198,
+        "registered": 9766908,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 105,
+        "uid": 13,
+        "registered": 9663561,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 105,
+        "uid": 127,
+        "registered": 9752482,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 105,
+        "uid": 91,
+        "registered": 9718210,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 105,
+        "uid": 74,
+        "registered": 9684752,
+        "sample": "some_pay_below_cost",
+        "direct": "some_pay_below_cost"
+      },
+      {
+        "subnet": 1,
+        "uid": 93,
+        "registered": 9635362,
+        "sample": "paid_back",
+        "direct": "paid_back"
+      },
+      {
+        "subnet": 1,
+        "uid": 24,
+        "registered": 9684608,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 1,
+        "uid": 60,
+        "registered": 9735535,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 1,
+        "uid": 46,
+        "registered": 9682701,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      },
+      {
+        "subnet": 1,
+        "uid": 230,
+        "registered": 9772208,
+        "sample": "no_pay_observed",
+        "direct": "no_pay_observed"
+      }
+    ]
+  }
+}

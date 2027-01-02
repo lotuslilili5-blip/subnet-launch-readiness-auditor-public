@@ -27,7 +27,7 @@ from auditor.chain import (
     storage_key,
     twox,
 )
-from auditor.invocation import started_as
+from auditor.invocation import reading, started_as
 from auditor.scores import DAY, HISTORY, _readable, _until, numbers
 
 SCHEMA = "slra-rules/1"
@@ -668,23 +668,30 @@ def changes(ask: Ask, spans: Iterable[Span]) -> list[Change]:
     out, and so is a value that says the same as before.
     """
     found: list[Span] = []
+    hashes: dict[int, str] = {}
     left = [one for one in spans if one[2] != one[4]]
     while left:
         found += [one for one in left if one[3] - one[1] <= 1]
         left = [one for one in left if one[3] - one[1] > 1]
+        # A few are cut in four, and the blocks of three rounds are named at once: that saves waiting. Many are halved: that
+        # saves questions, and a public node counts how much of the past it has to look up.
+        few = len({(one[1], one[3]) for one in left}) <= 8
+        parts, rounds = (4, 3) if few else (2, 1)
         middle: dict[int, list[Key]] = {}
         for key, first, _, last, _ in left:
-            middle.setdefault((first + last) // 2, []).append(key)
-        hashes = _hashes(ask, middle)
+            for at in _between(first, last, parts):
+                middle.setdefault(at, []).append(key)
+        if middle.keys() - hashes.keys():
+            hashes = _hashes(ask, {at for one in left for at in _between(one[1], one[3], parts, rounds)})
         told = _each(ask, [([_key(key) for key in keys], hashes[at]) for at, keys in middle.items()])
         held = dict(zip(middle, told, strict=True))
-        halves = []
-        for key, first, old, last, new in left:
-            at = (first + last) // 2
-            now = held[at][_key(key)]
-            halves += [(key, first, old, at, now)] if now != old else []
-            halves += [(key, at, now, last, new)] if now != new else []
-        left = halves
+        pieces = []
+        for key, at, was, last, new in left:
+            for block in (*_between(at, last, parts), last):
+                now = new if block == last else held[block][_key(key)]
+                pieces += [(key, at, was, block, now)] if now != was else []
+                at, was = block, now
+        left = pieces
     blocks = {one[3] for one in found}
     hashes = _hashes(ask, {block - back for block in blocks for back in (0, 1)})
     told = dict(
@@ -698,6 +705,18 @@ def changes(ask: Ask, spans: Iterable[Span]) -> list[Change]:
     result = [one for one in result if one.readable and one.said[0] != one.said[1]]
     order = {rule.item: number for number, rule in enumerate(RULES)}
     return sorted(result, key=lambda one: (-one.block, one.netuid, order[one.item]))
+
+
+def _between(first: int, last: int, parts: int, rounds: int = 1) -> list[int]:
+    """The blocks that cut a span into so many parts, or fewer if it is short; with more rounds, each part again."""
+    cuts = sorted({first + (last - first) * number // parts for number in range(1, parts)} - {first})
+    if rounds > 1:
+        cuts += [
+            at
+            for one, other in zip([first, *cuts], [*cuts, last], strict=True)
+            for at in _between(one, other, parts, rounds - 1)
+        ]
+    return cuts
 
 
 def history(ask: Ask, netuids: Iterable[int], first: int, last: int, now: Book | None = None) -> list[Change]:
@@ -780,6 +799,15 @@ def _others(rule: Rule, found: Found) -> tuple[str, str, int]:
     return _says((found.netuid, rule.item), found.books[found.netuid][rule.item]), most, count
 
 
+def line(one: Change, every: Iterable[Change], starred: bool = True) -> str:
+    """One change for a list of them. ``starred``: the text above it says what a star means."""
+    said = note(one, every)
+    star = " *" if starred and one.rule.root and not said.startswith("which") else ""
+    return f"- {_when(one.moment)}, block {one.block:,}: **{one.rule.name}**{star}: {words(one, '**')}" + (
+        f", {said}" if said and not star else ""
+    )
+
+
 def to_markdown(found: Found) -> str:
     title = f" ({plain(found.name)})" if found.name else ""
     lines = [
@@ -796,12 +824,7 @@ def to_markdown(found: Found) -> str:
         elif not found.changes:
             lines.append(f"No rule was changed in the last {found.days} days.")
         for one in found.changes or ():
-            said = note(one, found.changes or ())
-            star = " *" if one.rule.root and not said.startswith("which") else ""
-            lines.append(
-                f"- {_when(one.moment)}, block {one.block:,}: **{one.rule.name}**{star}: {words(one, '**')}"
-                + (f", {said}" if said and not star else "")
-            )
+            lines.append(line(one, found.changes or ()))
         if found.changes is not None:
             lines += [
                 "",
@@ -910,6 +933,7 @@ def main(argv: list[str]) -> int:
         parser.error("--days must be a number from 0 to 90")
     # only the past needs the node that keeps it
     ask = node(HISTORY if given.network == "finney" and given.days else given.network)
+    reading(given.netuid, given.days)
     found = look(ask, given.netuid, given.network, given.days)
     print(json.dumps(as_data(found), indent=2) + "\n" if given.json else to_markdown(found), end="")
     return 0

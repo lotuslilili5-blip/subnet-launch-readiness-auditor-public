@@ -56,7 +56,9 @@ were paid, on 61 subnets, even the lower bound exceeded the protection period at
 
 ## For miners
 
-Before you pay, which is not given back: how many of the last newcomers were ever paid, how long did it take them, and how
+[`join N`](join.md) goes on from here: what the place had cost, and how many earned that back.
+
+Before you pay, which is not given back (on a few subnets a part of it is locked instead, and set free as you earn): how many of the last newcomers were ever paid, how long did it take them, and how
 many are paid now? On 22 subnets some were paid and none of them is any more. If nobody was paid, the reason may be your
 chance or your loss, and the chain does not know it. [`rules N`](rules.md) says what a place costs at least and at
 most, and how fast the price falls; [`validators N`](validators.md) whose scores decide the pay.

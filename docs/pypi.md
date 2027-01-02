@@ -20,6 +20,8 @@ subnet-auditor path/to/subnet --netuid N
 subnet-auditor update path/to/subnet --days 7 --netuid N
 # when a subnet's rewards changed, and the commits before
 subnet-auditor timeline N
+# before you mine there: what a place costs, and how many of the last ones earned that back
+subnet-auditor join N
 # who decides what its miners are paid, which rules its owner changed, and what becomes of new miners
 subnet-auditor validators N
 subnet-auditor rules N

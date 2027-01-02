@@ -179,3 +179,20 @@ test("without its data the page says so", async () => {
   await page.waitForFunction(() => document.querySelector("#summary").textContent.includes("could not be loaded"));
   assert.match(await text("#summary"), /404/);
 });
+
+test("percentages stay on one line in the Chinese account table at 390px", async () => {
+  data = JSON.stringify({ ...PAGE, subnets: [subnet(67, "owner", 0.6)] });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(home.replace("validators.html", "validators.zh.html") + "?subnets=67");
+  const table = page.locator("#subnet-67 table");
+  await table.waitFor();
+  const numbers = await table.locator("tbody td").evaluateAll((cells) => cells.map((cell) => {
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    return [cell.textContent, new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size];
+  }));
+  assert.ok(numbers.some(([label]) => /^100\s%$/.test(label)));
+  assert.ok(await table.evaluate((el) => el.parentElement.scrollWidth <= el.parentElement.clientWidth));
+  assert.deepEqual(numbers.filter(([, lines]) => lines !== 1), []);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+});

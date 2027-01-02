@@ -12,7 +12,7 @@ from auditor import why
 from auditor.accounts import account_in, address
 from auditor.chain import RAO, ChainError, storage_key
 from auditor.why import Pay, _jump, record
-from tests.fake_votes import HEAD, Steps, Votes, account, key, many, payout, u16
+from tests.fake_votes import HEAD, Steps, Votes, account, held, key, many, payout, u16
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "web"))
 import job  # noqa: E402
@@ -107,6 +107,11 @@ class WhyTests(unittest.TestCase):
 
     def test_many_times_as_much(self) -> None:
         self.assertEqual(why._change(20, 4000), "200 times as much as")
+        self.assertEqual(why._change(0.00002, 24), "1,200,000 times as much as")
+
+    def test_less_but_not_nothing(self) -> None:
+        self.assertEqual(why._change(100, 1), "99 % less than")
+        self.assertEqual(why._change(22.2, 0.00002), "over 99 % less than")
 
     def test_both_parts_make_the_change(self) -> None:
         found = self.look(
@@ -150,6 +155,23 @@ class WhyTests(unittest.TestCase):
         self.assertIn("**Who gets the new alpha**", told)
         self.assertIn("No account's new scores made a difference that counts.", told)
 
+    def test_the_owner_leaves_the_miners_nothing(self) -> None:
+        def parts(miners: float) -> bytes:
+            return many("Q", [int(part * (2**64 - 1)) for part in (0.82 - miners, 0, 0.18, 0, miners)])
+
+        steps = {
+            FIRST: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO),
+            THIRD: (votes(even(), {3: 0.5, 4: 0.5}), 0),
+        }
+        for (one, _), miners in zip(steps.values(), (0.4, 0), strict=True):
+            one.stored[storage_key("SubnetEmissionWeights", 7)] = parts(miners)
+        said = why.as_data(self.look(steps))["said"]
+        self.assertIn("is not paid any more", said[0])
+        self.assertIn(
+            "No miner gets anything any more: the owner changed the miners' part of the new alpha from 40 % to 0 %.",
+            [one.removesuffix(f" {why.PARTLY}") for one in said],
+        )
+
     def test_a_change_too_small_for_a_sign(self) -> None:
         self.assertEqual(
             [why._more(one) for one in (-1e-9, 1e-9, 0, -0.5, 2)], ["almost 0", "almost 0", "0", "−0.5", "+2"]
@@ -168,6 +190,105 @@ class WhyTests(unittest.TestCase):
             told,
         )
         self.assertIn(why.NOT_ONE_PLACE, told)
+
+    def taken_with_the_payout(self, *places: int) -> dict:
+        """These places went to somebody new in the block of the last payout, right after it."""
+        now = votes(even(20), {3: 0.2, 4: 0.8})
+        for uid in places:
+            now.stored[key("BlockAtRegistration", u16(7), u16(uid))] = THIRD.to_bytes(8, "little")
+            now.stored[key("Keys", u16(7), u16(uid))] = account(200 + uid)
+            now.stored[key("Owner", held(account(200 + uid)))] = account(9)
+        return {FIRST: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO), THIRD: (now, 100 * RAO)}
+
+    def test_another_miner_was_replaced_in_the_block_of_the_payout(self) -> None:
+        """Subnet 105, block 9,766,082: its share is wiped right after it was paid, and the record is right all the same."""
+        found = self.look(self.taken_with_the_payout(4))
+        self.assertEqual((found.then.share, round(found.now.share, 4)), (0.5, 0.2))
+
+    def test_it_was_replaced_itself_in_the_block_of_the_payout(self) -> None:
+        """The payout comes first: it is paid once more."""
+        found = self.look(self.taken_with_the_payout(3), MINER)
+        self.assertEqual((found.now.hotkey, found.now.uid, round(found.now.share, 4)), (account(103), 3, 0.2))
+        self.assertTrue(found.same_place)
+        self.assertEqual(found.shifts, (), "the chain has wiped what was scored for it")
+        said = why.to_markdown(found)
+        self.assertIn("It lost its place, UID 3, right after this payout, in the same block.", said)
+        self.assertIn("Not said: what this tool works out", said)
+        self.assertNotIn("Its part now", said)
+        new = self.look(self.taken_with_the_payout(3), 3)
+        self.assertEqual(new.now.hotkey, account(203), "a number is who has it now")
+        self.assertEqual(
+            new.earlier, account(103), "the payout comes first in a block, so it was made to this one"
+        )
+        other = self.look(self.taken_with_the_payout(4))
+        self.assertNotIn("right after this payout", why.to_markdown(other))
+
+    def test_it_came_in_the_block_of_the_payout(self) -> None:
+        """What the one before it got is not its pay."""
+        found = self.look(self.taken_with_the_payout(3), address(account(203)))
+        self.assertEqual((found.now.uid, found.now.got), (None, 0))
+        told = why.to_markdown(found)
+        self.assertIn(
+            f"**Miner 3 of subnet 7 took its place in block {THIRD:,}, after the last payout, and has not been paid for it yet.**",
+            told,
+        )
+        self.assertNotIn("At that payout", told)
+
+    def came_after_the_payout(self, uid: int, count: int = 6, since: int | None = HEAD - 5):
+        """This place has another hotkey for some blocks: of somebody new, if ``since`` is not None."""
+        old = Steps({block: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO) for block in (FIRST, THIRD)})
+        new = votes(even(), {3: 0.5, 4: 0.5})
+        new.stored |= {
+            storage_key("SubnetworkN", 7): u16(count),
+            key("Keys", u16(7), u16(uid)): account(200),
+            key("Owner", held(account(200))): account(77),
+        }
+        if since is not None:
+            new.stored[key("BlockAtRegistration", u16(7), u16(uid))] = since.to_bytes(8, "little")
+
+        def ask(method: str, params: list) -> object:
+            late = method == "state_queryStorageAt" and int(params[-1], 16) >= HEAD - 5
+            return (new if late else old)(method, params)
+
+        return ask
+
+    def test_a_number_is_who_has_it_now(self) -> None:
+        """A newcomer asks until when it is protected, and its first payout is still to come."""
+        found = why.look(self.came_after_the_payout(3), 7, 3, "finney", 1)
+        self.assertEqual(found.now.hotkey, account(200))
+        told = why.to_markdown(found)
+        self.assertIn(
+            f"**Miner 3 of subnet 7 took its place in block {HEAD - 5:,}, after the last payout, and has not been paid for it "
+            "yet.**",
+            told,
+        )
+        self.assertIn(
+            f"At that payout UID 3 belonged to another miner. To ask about that one, give its address: `{MINER}`.",
+            told,
+        )
+        self.assertIn(f"It is protected up to block {HEAD - 5 + 4095:,}, ", told)
+        self.assertNotIn("has lost its place", told)
+        lost = why.to_markdown(why.look(self.came_after_the_payout(3), 7, MINER, "finney", 1))
+        self.assertIn("somebody else has it. To ask about that one, ask for UID 3.", lost)
+        self.assertNotIn("At that payout", lost)
+
+    def test_a_place_that_nobody_had_at_the_last_payout(self) -> None:
+        found = why.look(self.came_after_the_payout(6, 7), 7, 6, "finney", 1)
+        self.assertEqual(found.now.hotkey, account(200))
+        told = why.to_markdown(found)
+        self.assertIn("**Miner 6 of subnet 7 took its place in block ", told)
+        self.assertNotIn("At that payout", told)
+        with self.assertRaisesRegex(ChainError, "there is no place 7 on subnet 7"):
+            why.look(self.came_after_the_payout(6, 7), 7, 7, "finney", 1)
+
+    def test_a_number_whose_hotkey_was_moved_since_the_payout(self) -> None:
+        """The same miner: what it was paid, it was paid under the hotkey from before."""
+        found = why.look(self.came_after_the_payout(3, since=None), 7, 3, "finney", 1)
+        self.assertEqual((found.now.hotkey, found.now.uid), (account(103), 3))
+        told = why.to_markdown(found)
+        self.assertIn("**Miner 3 of subnet 7 gets ", told)
+        self.assertIn("UID 3 has another hotkey: a miner can move its place to a new one.", told)
+        self.assertNotIn("At that payout", told)
 
     def test_another_place_is_not_taken_apart(self) -> None:
         """What it got is said for both payouts, but not what made the difference: it began anew."""
@@ -286,9 +407,31 @@ class WhyTests(unittest.TestCase):
         steps = {FIRST: (before, 100 * RAO), THIRD: (after, 100 * RAO)}
         told = why.to_markdown(self.look(steps, MINER))
         self.assertIn("**This miner of subnet 7 has lost its place, UID 3: ", told)
+        self.assertIn(
+            f"It has lost its place: the subnet went from 6 to 3 places, and at block {HEAD:,} this hotkey has none of them.",
+            told,
+        )
         with self.assertRaisesRegex(ChainError, "there is no place 3 on subnet 7"):
             self.look(steps, 3)
         self.assertEqual(self.look(steps, MINER).now.uid, None)
+
+    def test_it_moved_its_place_to_another_hotkey(self) -> None:
+        """The number and the block of the registration stay, so nobody took it."""
+        before, after = (votes(even(), {3: 0.5, 4: 0.5}) for _ in range(2))
+        after.stored[key("Keys", u16(7), u16(3))] = account(177)
+        after.stored[key("Owner", held(account(177)))] = account(4)
+        steps = {FIRST: (before, 100 * RAO), SECOND: (after, 100 * RAO), THIRD: (after, 100 * RAO)}
+        told = why.to_markdown(self.look(steps, MINER))
+        self.assertIn("**UID 3 of subnet 7 has another hotkey since, and nobody took the place.**", told)
+        self.assertIn("Nobody took its place, but at block", told)
+        self.assertNotIn("has lost its place", told)
+        told = why.to_markdown(self.look(steps, 3))
+        self.assertIn(
+            "It has had its place since before the first of the two payouts, but then under another hotkey: what that one got "
+            "is not counted here.",
+            told,
+        )
+        self.assertNotIn("after the first of the two payouts", told)
 
     def test_paid_no_more_and_never_paid(self) -> None:
         steps = {
@@ -329,6 +472,60 @@ class WhyTests(unittest.TestCase):
         with mock.patch.object(why, "SAME", 1):  # what the chain would pay is not the point here
             found = self.look(steps)
             self.assertIn("The scoring power has moved too: with that of then", why.to_markdown(found))
+
+    def crowded(self, steps, pays) -> Steps:
+        """A subnet without a free place, where any place without protection can be taken."""
+        for (one, _), paid in zip(steps.values(), pays, strict=True):
+            one.stored |= {
+                storage_key("MaxAllowedUids", 7): u16(len(ACCOUNTS)),
+                storage_key("MinNonImmuneUids", 7): u16(0),
+                storage_key("Emission", 7): many("Q", paid),
+            }
+        return Steps(steps)
+
+    def test_is_its_place_in_danger(self) -> None:
+        """Between the pay and the scores. Miner 3 was paid more than 4 and 5, and now less than both."""
+        steps = {
+            FIRST: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO),
+            THIRD: (votes(even(20), {3: 0.2, 4: 0.8}), 100 * RAO),
+        }
+        ask = self.crowded(steps, ([9, 9, 9, 5, 4, 0], [9, 9, 9, 2, 8, 3]))
+        found = why.look(ask, 7, 3, "finney", 1)
+        told = why.to_markdown(found)
+        self.assertIn(
+            "## Is its place in danger?\n\nIt is the first to go: as the line stands now, whoever comes next gets this place.\n\n"
+            "In the 24 hours before, nobody took a place. This miner stood at position 3 of the line then, and at position 1 "
+            f"now.\n\nHere now is block {HEAD:,} (2026-12-28 12:13 UTC), and then is block {HEAD - 7200:,} (",
+            told,
+        )
+        places = [
+            told.index(one)
+            for one in ("| This miner's part", "## Is its place", "## Whose scores", "## Rules that")
+        ]
+        self.assertEqual(places, sorted(places))
+        data = why.as_data(found)["place"]
+        self.assertEqual(
+            data["said"][0],
+            "It is the first to go: as the line stands now, whoever comes next gets this place.",
+        )
+        self.assertEqual((data["then"]["position"], data["now"]["position"]), (3, 1))
+        self.assertRegex(data["now"]["time"], r"^2026-12-28 \d\d:\d\d UTC$")
+
+    def test_the_place_of_a_miner_that_gets_nothing(self) -> None:
+        steps = {block: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO) for block in (FIRST, THIRD)}
+        ask = self.crowded(steps, ([9, 9, 9, 5, 5, 0],) * 2)
+        told = why.to_markdown(why.look(ask, 7, 5, "finney", 1))
+        self.assertIn("got nothing with either payout", told)
+        self.assertIn("## Is its place in danger?\n\nIt is the first to go: ", told)
+        self.assertNotIn("## Whose scores", told)
+
+    def test_the_line_is_that_of_the_blocks_asked_for(self) -> None:
+        """Not that of the last payout: places are taken in every block."""
+        steps = {block: (votes(even(), {3: 0.5, 4: 0.5}), 100 * RAO) for block in (FIRST, THIRD)}
+        found = why.look(Steps(steps), 7, 3, "finney", 1)
+        self.assertEqual([one.block for one in found.line], [HEAD - 7200, HEAD])
+        found = why.look(Steps(steps), 7, 3, "finney", 1, FIRST + 10, THIRD + 5)
+        self.assertEqual([one.block for one in found.line], [FIRST + 10, THIRD + 5])
 
     def test_json_and_the_command(self) -> None:
         steps = {
@@ -433,6 +630,29 @@ class PartTests(unittest.TestCase):
         self.assertIsNone(record(events, 8, shares))
         self.assertIsNone(record(events, 7, [30_000, 0, 0, 35_535]))
         self.assertEqual(record(payout(7, [0, 0, 0, 0]), 7, shares), [0, 0, 0, 0], "a subnet not started yet")
+        for wiped, sold, told in (
+            ([0, 0, 0, 35_535], 1, got),
+            ([0, 0, 0, 0], 1, None),
+            ([0, 0, 0, 0], 2, got),
+        ):
+            self.assertIsNone(record(events, 7, wiped))
+            self.assertEqual(record(events, 7, wiped, sold), told)
+        self.assertIsNone(record(events, 7, [30_000, 0, 0, 35_535], 1), "who has a share is paid")
+
+    def test_a_place_that_was_added_in_the_block_of_the_payout(self) -> None:
+        """Where not all places are taken, whoever comes makes the list of shares longer, after the payout."""
+        events, longer = payout(7, [300, 0, 355]), [30_000, 0, 35_535, 0]
+        self.assertEqual(record(events, 7, longer, 1), [300, 0, 355, 0])
+        self.assertEqual(record(events, 7, [*longer, 0], 2), [300, 0, 355, 0, 0])
+        self.assertEqual(record(payout(7, [300, 0, 0]), 7, [65_535, 0, 0, 0], 2), [300, 0, 0, 0])
+        both = payout(7, [300, 5, 355])  # one took the place of a miner, and another one a free place
+        self.assertEqual(record(both, 7, longer, 2), [300, 5, 355, 0])
+        self.assertIsNone(record(both, 7, longer, 1), "one newcomer cannot have done both")
+        self.assertIsNone(record(payout(7, [300]), 7, [30_000, 35_535], 1), "who came after it has no share")
+        self.assertIsNone(record(events, 7, longer), "nobody came")
+        self.assertIsNone(record(events, 7, [*longer, 0], 1), "only one came")
+        self.assertIsNone(record(events, 7, [30_000, 0, 0, 35_535], 1), "who has a share is paid")
+        self.assertIsNone(record(events + payout(7, [300, 0, 355, 0]), 7, longer, 1), "two records")
 
     def test_bytes_that_only_look_like_a_record(self) -> None:
         """Nothing is taken for a payout that is not a whole event of the chain's own work at the start of a block."""

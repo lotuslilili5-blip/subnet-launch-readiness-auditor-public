@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>我的矿工收入为什么变了？</title>
+<meta name="description" content="Bittensor 子网（subnet）｜对比两次发放，看矿工总发放量、个人占比和评分分别发生了什么变化。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.zh.html">
+<meta property="og:title" content="我的矿工收入为什么变了？">
+<meta property="og:description" content="Bittensor 子网（subnet）｜对比两次发放，看矿工总发放量、个人占比和评分分别发生了什么变化。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="zh.css">
+<link rel="stylesheet" href="bulletin.css">
+<link rel="stylesheet" href="why.css">
+<script type="module" src="zh.js"></script>
+<script type="module" src="why.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">子网上线体检</a>
+  <nav>
+    <a href="./">查代码（英文）</a>
+    <a href="bulletin.zh.html">奖励去向</a>
+    <a href="validators.zh.html">谁决定发放</a>
+    <a href="rules.zh.html">规则变动</a>
+    <a href="newcomers.zh.html">新矿工</a>
+    <a href="join.zh.html">进场前体检</a>
+    <a lang="en" hreflang="en" href="why.html">English</a>
+  </nav>
+</header>
+
+<main>
+  <h1>我的矿工收入为什么变了？</h1>
+
+  <form id="ask-why">
+    <p>
+      <label for="netuid">子网（subnet）编号</label>
+      <input id="netuid" name="netuid" type="text" inputmode="numeric" placeholder="105" autocomplete="off" maxlength="5">
+    </p>
+    <p class="wide">
+      <label for="miner">矿工（miner）的位置（UID）或热钥（hotkey）地址</label>
+      <input id="miner" name="miner" type="text" placeholder="237" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60">
+    </p>
+    <p>
+      <label for="days">对比时间</label>
+      <select id="days" name="days">
+        <option value="1">一天前</option>
+        <option value="3">3 天前</option>
+        <option value="7">一周前</option>
+      </select>
+    </p>
+    <button>对比</button>
+  </form>
+
+  <noscript><p>本页需要 JavaScript，也可以在电脑上运行 <code>uvx subnet-auditor why 105 237</code>。</p></noscript>
+  <p id="status" role="status" hidden></p>
+  <div id="problem" role="alert" hidden></div>
+  <article id="result"></article>
+
+  <section id="about">
+    <h2>怎么算的？</h2>
+    <p>
+      矿工拿到的数量取决于矿工总发放量和个人占比。全网和子网主人（owner）设置的规则影响总量，验证者（validator）的评分影响个人占比。
+    </p>
+    <p>
+      每次发放（payout）时，链都会记录这两项。这里使用实际发放记录。分析评分时，工具会按照链上规则重算，每次只把一个账户的评分换回之前的值。如果重算结果与链上记录不一致，页面会说明并且不列出账户。
+    </p>
+    <p>
+      子网满员后，新人进来就要有人让出名额。根据链上规则和记录，可以查到任一区块的排队顺序。它只说明当时还有几个名额会先被挤掉，无法预测会来多少新人。同一个名额在这段时间内多次换人，也只计一次。
+    </p>
+    <p>
+      链上没有记录验证者打分的原因。可能是该矿工表现下降、其他矿工表现更好，或验证者更新了程序。
+    </p>
+    <p>
+      工具在当前标签页运行，直接查询公共节点，本站不收集查询的矿工信息。用电脑运行下方命令还能检查更多中间发放记录。
+    </p>
+    <pre><code>uvx subnet-auditor why 105 237</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    发现错误或遗漏？ <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">请告诉我们</a>。采用 MIT 许可，
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">查看源代码</a>。页面无后端服务，不用 Cookie，也不做访问统计。
+  </p>
+</footer>
+</body>
+</html>

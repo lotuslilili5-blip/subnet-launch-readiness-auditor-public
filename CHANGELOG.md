@@ -1,5 +1,64 @@
 # Changelog
 
+## 1.5.0
+
+**Does a place on this subnet pay?** `subnet-auditor join N` tells a miner before the fee is paid: what a place costs, how
+many of those who came 10 to 30 days ago have earned that back and how soon, how many have lost the place since, what the
+places get today, who decides it, and which rules the owner changed. With `--cost` it says how many would have earned more
+than place and machine cost. The new [dashboard](web/join.html) shows all subnets side by side and takes the reader's own
+cost, which stays in the browser. AI coding tools ask with `check_before_joining` ([method and limits](docs/join.md)).
+
+It is worked out from samples, one every 12 hours. So it was compared with the chain's own record of every payout in 30 days
+(`tools/check_payback.py`): on fourteen subnets 2,715 of 2,848 newcomers were judged alike. Where pay is often too short
+for samples, the report and the dashboard say so. A second program, written apart from the tool, held a small sample
+fixed beforehand against the chain: the same prices and verdicts, but for one half day on one subnet
+(`tools/recheck_join.py`).
+
+**Is my place in danger?** On a full subnet a newcomer takes somebody's place, and the chain has a rule for whose. `why N
+UID`, its web page and `explain_miner_pay` now say how many others have to go before the miner, how many of these get
+nothing, until when it is protected, and which places got somebody new in the time compared. The page draws that line. Held
+against whose place it was, 478 of 478 places taken on 120 subnets were the ones that the tool names one block before
+(`tools/check_line.py`, every day again with the newest newcomer of each subnet).
+
+**A UID means the miner that has the place now.** `why N UID` used to answer for the one who had it at the last payout. So
+somebody who had just come was told about another miner. Now it says that there was no payout since, until when the place is
+protected, and by which address to ask about the one before.
+
+**The price of a place is named in full.** On a few subnets a part of the price is not burned but locked, and set free as
+the miner earns: `newcomers N` says so now instead of "not given back".
+
+**Long readings.** `rules` and `newcomers` send the node that keeps the past fewer requests for the same answer. How long
+they take depends mostly on how busy that node is. `join`, `newcomers`, `rules` and `why` say at a terminal that it takes a
+while, and Ctrl-C ends them at once.
+
+**The name alone shows what can be asked.** `subnet-auditor` without anything after it lists its questions, and a command
+without its subnet number says what it needs. Before, `subnet-auditor why` answered that there is no folder `why`.
+
+**A real answer without a network.** `python3 examples/why-offline/run.py` works out two reports of `why` from recorded
+answers of the chain, in about a second ([what it shows](examples/why-offline)).
+
+**A heading about a miner's pay starts no miner.** The audit took a documented command for a possible start of the miner when
+only the heading above it spoke of something that belongs to the miner, as in "Why did a miner's pay change?". It asked to
+verify that by hand. Now it does so only if that heading also speaks of running, starting or setting up.
+
+**`why` answers in two more cases.** Both are about somebody who came in the very block of a payout. Where the newcomer took a
+miner's place, the chain wiped the share of the one who had just been paid. Where the subnet still had a free place, the list
+of places became longer than the record of the payout. `why` refused to answer for that subnet. It now reads such a payout,
+gives the pay to whoever had the place when it was made, and says so when the miner asked about was the one replaced.
+
+**Six pages in Chinese**, with a [Chinese first page](README.zh.md): rewards held back, who decides, changed rules, new
+miners, a miner's pay, and the one to read before joining a subnet. They show the same data with the same scripts, and a
+test compares each number with the English page.
+
+**Who decides, for 90 days again.** The page about validators went back to 2 December, because 1.3.0 had left out the older
+days. They are there now: 11,516 readings, one for each subnet and day. The tool itself worked out 3,590 of them anew, all
+those in which the quicker reading could be wrong. Of 300 others, drawn at random, it gave the same answer for all.
+
+**Repaired.** When all miners together get nothing any more, `why` printed a sentence with words missing. It wrote very large
+multiples like 1.2e+06, and "100 % less" where a little was left. `newcomers` no longer counts in how many days next to no
+pay would earn the fee. `validators` said "stopped counting" of scores as if that were still to come. Its page wrote the
+name `tao.bot` with a capital, and the page about newcomers wrote 1 % where the command says "under 1 %".
+
 ## 1.4.0
 
 **Why did my miner's pay change?** `subnet-auditor why N UID` compares two payouts by the chain's own record of each and

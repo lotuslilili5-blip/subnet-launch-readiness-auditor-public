@@ -16,6 +16,9 @@ subnet-auditor why 105 237 --from 9839882 --to 9847082   # the last payouts up t
 subnet-auditor why 105 237 --json        # for a program
 ```
 
+A UID means the miner that has the place now. If that one came after the last payout, the report says until when it is protected,
+and names the address of the one who had the place at the payout.
+
 Without installing anything: the [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html) asks the same. AI coding tools ask with
 [`explain_miner_pay`](integrations.md). Nobody needs a key, and the chain is only read.
 
@@ -43,6 +46,47 @@ What all miners get did not move. All three accounts scored the miner higher, bu
 those of the day before, the miner would still be at 0.0788 %. Look it up again with
 `subnet-auditor why 105 237 --from 9839882 --to 9847082`.
 
+## Is its place in danger?
+
+On a full subnet whoever comes takes the place of somebody else. Whose place that is, the chain settles by a rule, so nobody
+has to guess it. Of those whose protection has ended, the one with the lowest pay goes, and of equals the one that came
+first. What a place is paid as a miner and as a validator counts together, as the last payout left it. The chain passes over
+two kinds of places: what it keeps for the subnet's owner, which is one place on most subnets, and the last ten unprotected
+ones. Which ten these are can change with each payout. If no others are left, the protected ones have to go.
+
+So there is a line, and the report says where the miner stands in it. On 2 January 2027 it said of a miner of subnet 102:
+
+> 20 others have to go before it. As the line stands now, whoever comes next gets UID 229.
+>
+> None of these got anything with the last payout, and neither did this miner: of those without pay, the one that came first goes first.
+>
+> In the 24 hours before, 78 places got somebody new. Those who lost them had stood at the positions 1 to 78 of the line then, and this miner at position 100.
+
+On the [web page](https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/why.html) the line is drawn, then and now, with all places in
+it that got somebody new in between.
+
+**Is it right?** [`tools/check_line.py`](../tools/check_line.py) reads the line as it stood one block before a place was
+taken, and compares it with whose place it was. For the last four blocks with a newcomer on each subnet
+([2 January 2027](../demo-reports/line-check.json)) 478 of 478 places on 120 subnets were those that the line began with. Left
+out are 2 places that were taken in a block with a payout: that comes first and changes the line, and the chain wipes what
+the one who went had got. Each day the check looks again at the newest newcomer of each subnet. On a quiet subnet that can be
+long ago: the oldest of these newcomers came in block 7,047,284.
+
+How much does that prove? The check also leaves out one part of the rule at a time and counts how often the tool would then
+have named somebody else: without who came first 440 times, without the protection 34, without the owner's place 72, and
+without the last ten 0. And 0 of those who went were protected. So two parts of the rule were not put to the test in these
+places: that the last ten stay, and that the protected ones go if no others are left. Those two stand on
+[the chain's source](https://github.com/RaoFoundation/subtensor) alone. So does the order further back, as the check sees
+only the beginning of the line.
+
+**How far ahead does it see?** Only to the next payout, or until the protection of a place ends: both can change the order.
+So "After that" in the report always says what it takes for granted: nobody came before, and all were paid as now. The same
+check counted what the line of the day before was worth. In the 24 hours up to block 9,855,528, 574 places that were taken
+got somebody new, on 42 subnets. 437 of these had stood in the line at the beginning. On 28 of the 42 subnets they were
+exactly the first of it. On the others the line had changed by then, with a payout or because the protection of some had
+ended. 134 had still been under protection, of 750 places that were, and 3 had been among the last ten or the owner's. So a
+place that is protected today is not safe tomorrow.
+
 ## How it is found out
 
 **The amounts are what was paid.** At each payout the chain writes down what each miner gets (the event
@@ -62,6 +106,11 @@ Before it names anybody, the tool works out both payouts in full and holds them 
 they differ by more than 1 %, it says so and names nobody.
 ([How well that works on all subnets](validators.md#is-it-right))
 
+**To see it without a network**, run the [offline example](../examples/why-offline) in a copy of this repository.
+It gives the same command recorded answers of the chain and blocks every connection. The first case is the example above. In
+the second a place had changed hands between two payouts, and the report names no account. With `--ask-the-chain` it asks the
+public archive for each recorded answer again and compares.
+
 **Rules that were changed in between** are listed with their block, by the same reading as [`rules`](rules.md). If the owner
 changed the miners' part of the new alpha, the report names that as the reason why all miners get more or less: on
 1 January 2027 it said of subnet 111 "the owner changed the miners' part of the new alpha from 33 % to 30.4 %".
@@ -76,4 +125,4 @@ changed the miners' part of the new alpha, the report names that as the reason w
 - Anything about a place that was lost in between. Whoever comes back begins anew, and scores from before do not count.
 
 The web page asks the public node that keeps the past. It takes about a hundred questions in a minute from one address, and one
-comparison needs fifty to seventy. So the second one in a row may have to wait a minute, and the page says so.
+comparison needs forty-five to seventy-five. So the second one in a row may have to wait a minute, and the page says so.

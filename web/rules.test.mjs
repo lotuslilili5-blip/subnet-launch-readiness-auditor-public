@@ -175,3 +175,14 @@ test("nothing is wider than a phone, and nothing breaks the page's own rules", a
   }
   assert.deepEqual(problems, []);
 });
+
+test("a name that is also a label stays verbatim on every day", async () => {
+  const example = structuredClone(PAGE);
+  example.subnets.find((one) => one.netuid === 12).name = "Owner";
+  data = JSON.stringify(example);
+  for (const url of [home, home.replace(".html", ".zh.html")]) {
+    await page.goto(url);
+    await page.waitForSelector(".entry");
+    assert.deepEqual(await page.locator('.entry a[href="?subnets=12"]').allTextContents(), ["Owner", "Owner"]);
+  }
+});

@@ -333,7 +333,28 @@ class BuildTests(unittest.TestCase):
     def test_every_browser_test_is_run_before_the_page_goes_out(self) -> None:
         workflow = (ROOT / ".github/workflows/page.yml").read_text(encoding="utf-8")
         line = next(line for line in workflow.splitlines() if "node --test" in line)
-        self.assertEqual(sorted(line.split()[2:]), sorted(f"web/{path.name}" for path in (ROOT / "web").glob("*.test.mjs")))
+        self.assertEqual(line.split(), ["node", "--test", "web/*.test.mjs"])
+
+    def test_a_page_in_another_language_goes_along_without_being_named(self) -> None:
+        web, out = self.folder(), self.folder()
+        for name in ("job.py", *build.PAGE):
+            (web / name).write_bytes((ROOT / "web" / name).read_bytes())
+        for name in ("rules.zh.html", "zh.js", "zh-rules.js", "zh.css", "zh.test.mjs", "zh.py", "other.html"):
+            (web / name).write_text(name, encoding="utf-8")
+        with mock.patch.object(build, "WEB", web):
+            build.page(out, "0" * 40)
+        made = {path.name for path in out.iterdir()}
+        self.assertLessEqual({"rules.zh.html", "zh.js", "zh-rules.js", "zh.css"}, made)
+        self.assertFalse({"zh.test.mjs", "zh.py", "other.html"} & made)
+
+    def test_a_page_and_its_chinese_edition_name_each_other(self) -> None:
+        editions = sorted(WEB.glob("*.zh.html"))
+        self.assertGreaterEqual(len(editions), 5)
+        for edition in editions:
+            page = WEB / edition.name.replace(".zh.", ".")
+            with self.subTest(page=page.name):
+                self.assertIn(f'<a lang="zh-Hans" hreflang="zh-Hans" href="{edition.name}">中文</a>', page.read_text(encoding="utf-8"))
+                self.assertIn(f'hreflang="en" href="{page.name}"', edition.read_text(encoding="utf-8"))
 
     def test_the_subnets_that_the_page_offers_come_with_their_list_of_files(self) -> None:
         out, folder = self.folder(), self.folder()

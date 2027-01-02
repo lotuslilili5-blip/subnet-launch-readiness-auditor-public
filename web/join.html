@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>Before you join a subnet</title>
+<meta name="description" content="Before you take a place on a Bittensor subnet as a miner: what it costs, how many of the last ones who came earned that back, what the places get today, and who decides it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/join.html">
+<meta property="og:title" content="Before you join a subnet">
+<meta property="og:description" content="What a place on a Bittensor subnet costs, how many of the last ones who came earned that back, and what the places get today.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="recursive.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="bulletin.css">
+<link rel="stylesheet" href="rules.css">
+<link rel="stylesheet" href="join.css">
+<script type="module" src="join.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">Subnet Launch Readiness Auditor</a>
+  <nav>
+    <a href="./">Check a subnet's code</a>
+    <a href="bulletin.html">Rewards held back</a>
+    <a href="validators.html">Who decides the pay</a>
+    <a href="why.html">A miner's pay</a>
+    <a href="rules.html">Changed rules</a>
+    <a href="newcomers.html">New miners</a>
+    <a lang="zh-Hans" hreflang="zh-Hans" href="join.zh.html">中文</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Before you join a subnet</h1>
+  <p id="summary" role="status">Reading the page's data…</p>
+
+  <noscript><p>This page needs JavaScript. <code>subnet-auditor join</code> does not.</p></noscript>
+
+  <div id="ways">
+    <form id="mine">
+      <label for="numbers">Only these subnets</label>
+      <div class="field">
+        <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="12, 50, 73" autocomplete="off" maxlength="300">
+        <button>Show</button>
+      </div>
+    </form>
+    <form id="order">
+      <label for="by">All subnets, in this order</label>
+      <div class="field">
+        <select id="by" name="by"></select>
+        <button>Show</button>
+      </div>
+    </form>
+  </div>
+
+  <fieldset id="own">
+    <legend>Compare it with your machine</legend>
+    <p><label for="machine">What your machine costs, in dollars a day</label> <input id="machine" type="text" inputmode="decimal" placeholder="10" autocomplete="off" maxlength="20" aria-describedby="told"></p>
+    <p><label for="tao">What a TAO is worth, in dollars</label> <input id="tao" type="text" inputmode="decimal" placeholder="300" autocomplete="off" maxlength="20" aria-describedby="told"></p>
+    <p class="quiet">Both stay in this tab.</p>
+    <p id="told" role="status"></p>
+  </fieldset>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>How it is counted</h2>
+    <p>
+      A miner pays for a place on a subnet, called a UID, before earning anything. This page looks at everybody who took
+      one in the last 30 days and has had at least 10 days since: what the place had cost, what it has brought so far, and
+      whether the miner still has it. On a full subnet the next one who
+      pays for a place takes it from a miner who earns little.
+    </p>
+    <p>
+      One block every 12 hours is read. What came between two of them is taken as the middle of both, at the price that
+      the subnet's alpha had at that time. “No pay observed” is not the same as none: less than 1/65,535 of what all miners
+      get reads as 0, and a pay can have come and gone in between. Who lost the place is counted with the last pay that was read, up to the
+      block in which another one took it. The price of a place is worked out from the one that was read before it, by
+      the chain's own rule: it falls while nobody comes, and each sale raises it. The owner's own places are left out,
+      and so is who only validates. What a place gets now is what the last payout alone gave it, made into a day.
+    </p>
+    <h2>What it cannot tell</h2>
+    <p>
+      What others got is no promise of what you will get. Selling alpha costs a fee and moves its price. Hardware,
+      electricity and your own work are in no number here except the one you type in. And the chain does not say why one
+      miner earns more than another: that is in the subnet's own rules for its work.
+    </p>
+    <p id="left-out"></p>
+    <p>On your own computer, for one subnet, with a machine that costs 0.02 TAO a day:</p>
+    <pre><code>uvx subnet-auditor join 12 --cost 0.02</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    Is something wrong here, or missing? <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">Tell us</a>. MIT licence,
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">source code</a>. This page has no server, no cookies and no statistics.
+  </p>
+</footer>
+</body>
+</html>

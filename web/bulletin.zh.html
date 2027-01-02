@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>哪些子网有奖励没有发给矿工？</title>
+<meta name="description" content="Bittensor 子网（subnet）｜看矿工奖励中没有发给矿工的部分（held back），对照链上变化和代码提交。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/bulletin.zh.html">
+<meta property="og:title" content="哪些子网有奖励没有发给矿工？">
+<meta property="og:description" content="Bittensor 子网（subnet）｜看矿工奖励中没有发给矿工的部分（held back），对照链上变化和代码提交。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" href="bulletin.xml" type="application/atom+xml" title="持续的变化">
+<link rel="stylesheet" href="zh.css">
+<link rel="stylesheet" href="bulletin.css">
+<script type="module" src="zh.js"></script>
+<script type="module" src="bulletin.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">子网上线体检</a>
+  <nav>
+    <a href="./">查代码（英文）</a>
+    <a href="validators.zh.html">谁决定发放</a>
+    <a href="rules.zh.html">规则变动</a>
+    <a href="why.zh.html">矿工收入</a>
+    <a href="newcomers.zh.html">新矿工</a>
+    <a href="bulletin.xml">订阅变动</a>
+    <a href="join.zh.html">进场前体检</a>
+    <a lang="en" hreflang="en" href="bulletin.html">English</a>
+  </nav>
+</header>
+
+<main>
+  <h1>哪些奖励没有发给矿工？</h1>
+  <p id="summary" role="status">正在读取奖励记录…</p>
+
+  <noscript><p>本页需要 JavaScript，也可以使用 <a href="bulletin.xml">订阅源</a> 或在电脑上运行 <code>subnet-auditor watch</code>。</p></noscript>
+
+  <form id="mine">
+    <label for="numbers">只看这些子网</label>
+    <div class="field">
+      <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="11, 50, 62" autocomplete="off" maxlength="300">
+      <button>查看</button>
+    </div>
+    <p class="quiet">网址会保留子网编号，收藏后下次可以直接打开。</p>
+  </form>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>这些数据能说明什么？</h2>
+    <p>
+      子网（subnet）的矿工（miner）常说的“烧掉”，指矿工、验证者（validator）和子网主人（owner）都拿不到的奖励。子网主人可以在分配前先销毁（burned）或回收（recycled）一部分。分给矿工的奖励中，落到子网主人自己节点的部分也会被链销毁或回收。图上深色表示这两部分之和，占扣除验证者和子网主人份额后奖励的比例。总览每十二小时抽查一次，覆盖四周，单个子网可看九十天。销毁的奖励会消失，回收的以后还可以发放。
+    </p>
+    <p>
+      在 2026 年 12 月 27 日前，此页只统计了后一种情况，曾把约十个子网的这一比例误报为零。此后每天都会核对
+      <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/blob/main/docs/updates.md#checked-against-the-chains-own-books">链上销毁和回收的记录</a>。
+    </p>
+    <p>
+      链上没有记录原因，可能是规则设计、临时暂停、新一轮竞赛或设置有误。“比之前多”指最近一天的比例比一周前结束的两周内的最高值还高至少十个百分点。本页不显示奖励的市值。
+    </p>
+    <p>
+      代码取自子网主人在链上登记的仓库。这里将主分支与 <span id="days">九</span> 天前的版本对比，只读取代码，按名称筛选相关行。代码和奖励同时变动不能证明因果关系。这里不读取聊天公告。
+    </p>
+    <p>
+      单个子网图上的编号表示至少五分之一的奖励发生变化，且持续了随后三天的大部分时间，或发生至今未满三天。三天内同方向的两次变化只标出较大的一次。百分比分别来自变化前一个区块和变化发生的区块。主分支的提交（commit）按提交时间排列，实际推送可能更晚。
+    </p>
+    <p id="left-out"></p>
+    <p>也可以在电脑上指定子网运行</p>
+    <pre><code>uvx subnet-auditor watch --netuid 62</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    发现错误或遗漏？ <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">请告诉我们</a>。采用 MIT 许可，
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">查看源代码</a>。页面无后端服务，不用 Cookie，也不做访问统计。
+  </p>
+</footer>
+</body>
+</html>

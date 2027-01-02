@@ -74,11 +74,16 @@ def their_lists(data: bytes) -> dict[int, list]:
 
 
 def payout(ask: Ask, netuid: int, block: int, at: str) -> list[tuple[int, int, int, int]]:
-    """(subnet, place, rao by the tool, rao by the record) of whoever got something with the payout in this block."""
+    """(subnet, place, rao by the tool, rao by the record) of whoever got something with the payout in this block.
+
+    Left out: a place that was taken right after it, in the same block. Who had it before is gone from the list.
+    """
     here = readings(ask, [netuid], block, at)[netuid]
     got = booked(ask, netuid, block, at)
     return [
-        (netuid, uid, here.pay.get(uid, 0), pay) for uid, pay in enumerate(got) if pay or here.pay.get(uid)
+        (netuid, uid, here.pay.get(uid, 0), pay)
+        for uid, pay in enumerate(got)
+        if (pay or here.pay.get(uid)) and here.entered[uid] != block
     ]
 
 

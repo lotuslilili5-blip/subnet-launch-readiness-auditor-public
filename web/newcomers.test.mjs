@@ -54,11 +54,11 @@ const order = () => page.locator("tbody .number").allInnerTexts().then((all) => 
 test("all subnets: who came, and what became of them", async () => {
   await page.goto(home);
   await page.waitForSelector("tbody tr");
-  assert.match(await text("#summary"), /In the last 30 days miners took 1,050 places on 3 of 4 subnets\. Of these newcomers 1 % have been paid at least once, 1 % were paid at the last sample, and 96 % were replaced with no pay observed\. On 1 of the 3 subnets where ten or more came, no newcomer pay was observed\. Read from 28 Nov to block 9,820,800, 28 Dec, 12:00 UTC/);
+  assert.match(await text("#summary"), /In the last 30 days miners took 1,050 places on 3 of 4 subnets\. Of these newcomers 1 % have been paid at least once, under 1 % were paid at the last sample, and 96 % were replaced with no pay observed\. On 1 of the 3 subnets where ten or more came, no newcomer pay was observed\. Read from 28 Nov to block 9,820,800, 28 Dec, 12:00 UTC/);
   assert.match(await text("#summary"), /Rules and prices read on 28 Dec, 13:00 UTC.*every 12 hours.*current rules/);
   assert.deepEqual(await order(), [2, 3, 1]);
   const rows = (await page.locator("tbody tr").allInnerTexts()).map((row) => row.replace(/\s+/g, " "));
-  assert.equal(rows[0], `2${HOSTILE} 1,000 1 % paid at least once, 99 % replaced with no pay observed 24 hours current protection 17 hours 1 of 1,000 0.41 TAO a day 1.5 TAO`); // never all for less than all
+  assert.equal(rows[0], `2${HOSTILE} 1,000 under 1 % paid at least once, 99 % replaced with no pay observed 24 hours current protection 17 hours 1 of 1,000 0.41 TAO a day 1.5 TAO`); // never all for less than all, and as the command has it
   assert.equal(rows[1], "3Without a name 40 0 % with observed pay, 25 % replaced with no pay observed – current protection 17 hours nobody closed");
   assert.equal(rows[2], "1One 10 90 % paid at least once; the miners' part is 0 % now 12 hours current protection 17 hours nobody 0.03 TAO");
   assert.equal(await page.locator("tbody tr >> nth=1 >> svg").getAttribute("aria-label"), "30 present with no pay observed, 10 replaced with no pay observed");
@@ -130,4 +130,11 @@ test("it fits on a phone, and nothing is lost there", async () => {
     await page.waitForSelector(query ? ".fate" : "tbody tr");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
   }
+});
+
+test("the Chinese edition is asked for the same subnets", async () => {
+  await page.goto(`${home}?subnets=1#subnet-1`);
+  await page.waitForSelector("#board > *");
+  await page.click("nav [hreflang=zh-Hans]");
+  await page.waitForURL("**/newcomers.zh.html?subnets=1#subnet-1");
 });

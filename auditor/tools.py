@@ -6,6 +6,7 @@ conversation can hold, and naming tools and arguments where the report names com
 
 from __future__ import annotations
 
+import math
 import os
 import posixpath
 import re
@@ -16,10 +17,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from auditor import join as joining
 from auditor import newcomers, rulebook, scores, why
 from auditor.audit import run_audit
 from auditor.chain import ChainError, node
 from auditor.files import existing_folder
+from auditor.invocation import started_as
 from auditor.launch import join, look, repository_of
 from auditor.launch import to_markdown as board_to_markdown
 from auditor.migrate.apply import ApplyResult, apply_repo
@@ -56,8 +59,10 @@ INSTRUCTIONS = (
     "holds a subnet's code against the live settings of its number on the chain; `check_validators` tells whose scores "
     "decide what its miners are paid, and `show_subnet_rules` its settings beside those of all others. For whoever runs "
     "a miner or a validator, `explain_update` tells what a new version of a repository changes, `explain_miner_pay` "
-    "why a miner gets more or less than before, `show_newcomers` what became of those who came last, and `check_miner_rewards` who gets a subnet's rewards and which part is burned or "
-    "recycled; `show_subnet_timeline` puts months of that beside the commits of its repository. Everything is read and "
+    "why a miner gets more or less than before, and `check_miner_rewards` who gets a subnet's rewards and which part is "
+    "burned or recycled; `show_subnet_timeline` puts months of that beside the commits of its repository. For whoever "
+    "thinks of mining on a subnet, `check_before_joining` tells what a place costs and how many earned that back, and "
+    "`show_newcomers` what became of those who came last. Everything is read and "
     "nothing of the repository is run, so run its tests afterwards. Only `apply_migration` writes, and only where git "
     "can undo it."
 )
@@ -331,6 +336,14 @@ def show_newcomers(netuid: int, days: int = newcomers.DAYS, network: str = "finn
     return newcomers.to_markdown(newcomers.look(ask, netuid, network, days))
 
 
+def check_before_joining(netuid: int, cost: float | None = None, network: str = "finney") -> str:
+    ask = node(scores.HISTORY if network == "finney" else network)
+    found = joining.look(ask, netuid, network)
+    said = joining.to_markdown(found, cost).replace("TAO a day with `--cost`", "TAO a day as `cost`")
+    more = f"`{started_as()} rules {netuid} --days {found.days}`"
+    return said.replace(more, f"`show_subnet_rules` with `days` {found.days}")
+
+
 def explain_miner_pay(netuid: int, miner: str, days: int = why.DAYS, network: str = "finney") -> str:
     ask = node(scores.HISTORY if network == "finney" else network)
     return why.to_markdown(why.look(ask, netuid, miner, network, days))
@@ -489,7 +502,11 @@ def _misfits(schema: dict, arguments: dict) -> list[str]:
 
 def _misfit(name: str, field: dict, value: object) -> list[str]:
     kind, words = _TYPES[field["type"]]
-    if not isinstance(value, kind) or (isinstance(value, bool) and kind is not bool):
+    if (
+        not isinstance(value, kind)
+        or (isinstance(value, bool) and kind is not bool)
+        or (isinstance(value, float) and not math.isfinite(value))
+    ):
         return [f"`{name}` must be {words}"]
     if value not in field.get("enum", [value]):
         return [f"`{name}` must be one of {', '.join(field['enum'])}"]
@@ -517,13 +534,11 @@ def _text(description: str, **more: object) -> dict:
     return {"type": "string", "description": description, **more}
 
 
-_ANYWHERE = _text(
-    "The repository's folder, best with its whole path, or https://github.com/OWNER/REPO (cloned for this answer)."
-)
-_FOLDER = _text("The repository's folder, best with its whole path.")
+_ANYWHERE = _text("The repository's folder, best as a whole path, or https://github.com/OWNER/REPO.")
+_FOLDER = _text("The repository's folder, best as a whole path.")
 _FILE = _text("Only this file or folder.")
 _BEFORE = _text(
-    "A folder with the code before the migration (`git worktree add FOLDER REVISION`): tells what the migration broke from what was there."
+    "A folder with the code before the migration (`git worktree add FOLDER REVISION`): tells what the migration itself broke."
 )
 _MODE = _text(
     "adapter (default) changes only import lines, paths that tests patch, and requirements, and adds a file with "
@@ -532,7 +547,8 @@ _MODE = _text(
     "automatic: only the rewrites.",
     enum=list(_MODES),
 )
-_NETWORK = _text("finney (default), test, local, or a node's address.")
+_NETWORK = _text("finney (default), test, local or a node's address.")
+_SUBNET = {"type": "integer", "description": "The subnet's number."}  # its range is checked where it is used
 _KEEP_PINS = {"type": "boolean", "description": "Leave the required version of bittensor as it is."}
 
 TOOLS = {
@@ -561,8 +577,7 @@ TOOLS = {
             "check_bittensor_code",
             "Check code against bittensor 11",
             "Checks Python code that uses bittensor, such as code you just wrote, against bittensor 11.3.16: names "
-            "that it does not have, arguments that it does not take, and values that differ from bittensor 10's. The "
-            "code is read, not run.",
+            "and arguments that it does not have, and values that differ from bittensor 10's. The code is read, not run.",
             _takes(("code",), code=_text("Python code, with the import lines of bittensor that it uses.")),
             check_bittensor_code,
             near=True,
@@ -576,7 +591,7 @@ TOOLS = {
                 ("path",),
                 path=_ANYWHERE,
                 file=_FILE,
-                rule=_text("Only findings of this rule, such as B-SIGNATURE."),
+                rule=_text("Only this rule, such as B-SIGNATURE."),
             ),
             scan_migration,
         ),
@@ -627,7 +642,7 @@ TOOLS = {
                 offset={
                     "type": "integer",
                     "minimum": 0,
-                    "description": "How many tasks to skip: the answer before says it.",
+                    "description": "Tasks to skip: the last answer says how many.",
                 },
             ),
             list_migration_tasks,
@@ -646,10 +661,8 @@ TOOLS = {
                     "maximum": 100,
                     "description": f"The score that passes (default {PASS_MARK:g}).",
                 },
-                archived={"type": "boolean", "description": "The repository is archived on its host."},
-                entrypoint=_text(
-                    "The one file that starts both the miner and the validator, if it is not found."
-                ),
+                archived={"type": "boolean", "description": "It is archived on its host."},
+                entrypoint=_text("The file that starts both miner and validator, if it is not found."),
                 miner_entrypoint=_text(
                     "PATH or PATH:FUNCTION that starts the miner, if it is not found; none if there is none by design."
                 ),
@@ -659,17 +672,12 @@ TOOLS = {
         ),
         Tool(
             "check_launch",
-            "Hold a subnet's code against the live chain",
-            "GO, LOOK FIRST or NO-GO for one subnet: what its code does, held against what the chain asks of that "
-            "subnet number now. It finds, for example, a version key too low for the validator's weights to count. No keys are needed, and nothing is sent.",
+            "A subnet's code against the live chain",
+            "GO, LOOK FIRST or NO-GO for one subnet: what its code does, held against what the chain asks of it now. "
+            "It finds, for example, a version key too low for the validator's weights to count.",
             _takes(
                 ("netuid",),
-                netuid={
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 65535,
-                    "description": "The subnet's number.",
-                },
+                netuid=_SUBNET,
                 path=_text(_ANYWHERE["description"] + " Without it, the repository that the chain names."),
                 network=_NETWORK,
             ),
@@ -680,7 +688,7 @@ TOOLS = {
             "What an update changes",
             "What a new version of a repository does to whoever runs it, before it is installed: what the authors say, "
             "which changed code may touch rewards, rules or the program's powers, and what the authors do not name. "
-            "It judges by names in the code, so read the lines that it points to.",
+            "It judges by names in the code, so read the lines it points to.",
             _takes(
                 ("path",),
                 path=_ANYWHERE,
@@ -694,9 +702,7 @@ TOOLS = {
                 },
                 netuid={
                     "type": "integer",
-                    "minimum": 0,
-                    "maximum": 65535,
-                    "description": "The subnet's number: adds how its rewards moved on the chain after the update.",
+                    "description": "Its subnet: adds how the rewards moved after the update.",
                 },
             ),
             explain_update,
@@ -704,13 +710,13 @@ TOOLS = {
         Tool(
             "check_miner_rewards",
             "Miners' rewards that are held back",
-            "Which part of the miners' rewards a subnet burns or recycles, by its weights or by its owner's split; what "
+            "Which part of the miners' rewards a subnet burns or recycles, by weights or by its owner's split; what "
             "miners, validators and the owner get of all; and the block of a change in the last week.",
             _takes(
                 (),
                 netuids={
                     "type": "array",
-                    "items": {"type": "integer", "minimum": 0, "maximum": 65535},
+                    "items": {"type": "integer"},
                     "maxItems": 20,
                     "description": "Subnet numbers. Without them, all subnets where it changed.",
                 },
@@ -724,12 +730,7 @@ TOOLS = {
             "new needs, and who could take it over.",
             _takes(
                 ("netuid",),
-                netuid={
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 65535,
-                    "description": "The subnet's number.",
-                },
+                netuid=_SUBNET,
                 days={
                     "type": "integer",
                     "minimum": 0,
@@ -746,12 +747,7 @@ TOOLS = {
             "A subnet's settings in plain words, what most others have, and what was changed in which block.",
             _takes(
                 ("netuid",),
-                netuid={
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 65535,
-                    "description": "The subnet's number.",
-                },
+                netuid=_SUBNET,
                 days={
                     "type": "integer",
                     "minimum": 0,
@@ -765,16 +761,11 @@ TOOLS = {
         Tool(
             "explain_miner_pay",
             "Why a miner's pay changed",
-            "A miner's last payout beside an earlier one: what all miners get, its part, whose scores moved that, "
-            "and which rules changed.",
+            "A miner's last payout beside an earlier one: what all get, its part, whose scores moved it, which rules "
+            "changed, and who loses a place first.",
             _takes(
                 ("netuid", "miner"),
-                netuid={
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 65535,
-                    "description": "The subnet's number.",
-                },
+                netuid=_SUBNET,
                 miner={"type": "string", "description": "Its UID, or the address of its hotkey."},
                 days={
                     "type": "integer",
@@ -787,18 +778,31 @@ TOOLS = {
             explain_miner_pay,
         ),
         Tool(
-            "show_newcomers",
-            "What became of new miners",
-            "How many miners took a place on a subnet, how many of them were paid and how soon, how many were "
-            "pushed out unpaid, and what a place costs now.",
+            "check_before_joining",
+            "Before a miner joins a subnet",
+            "What a place on a subnet costs, how many of the last who came earned that back or lost it, what places "
+            "get today, who decides, and which rules changed.",
             _takes(
                 ("netuid",),
-                netuid={
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 65535,
-                    "description": "The subnet's number.",
+                netuid=_SUBNET,
+                cost={
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": joining.MOST_TAO,
+                    "description": "Machine cost in TAO a day.",
                 },
+                network=_NETWORK,
+            ),
+            check_before_joining,
+        ),
+        Tool(
+            "show_newcomers",
+            "What became of new miners",
+            "How many miners took a place on a subnet, how many were paid and how soon, and how many "
+            "pushed out unpaid.",
+            _takes(
+                ("netuid",),
+                netuid=_SUBNET,
                 days={
                     "type": "integer",
                     "minimum": 1,
@@ -813,15 +817,10 @@ TOOLS = {
             "show_subnet_timeline",
             "One subnet over months",
             "When a subnet began or stopped to hold back its miners' rewards, the block of each step, changes of its "
-            "owner's split, and what was committed to its public main branch in the week before a step.",
+            "owner's split, and what was committed to its main branch in the week before.",
             _takes(
                 ("netuid",),
-                netuid={
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 65535,
-                    "description": "The subnet's number.",
-                },
+                netuid=_SUBNET,
                 days={
                     "type": "integer",
                     "minimum": 14,

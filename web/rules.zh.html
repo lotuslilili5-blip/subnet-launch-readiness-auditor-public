@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>子网改了哪些规则？</title>
+<meta name="description" content="Bittensor 子网（subnet）｜查看子网规则变动、变动时间和其他子网的设置。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/rules.zh.html">
+<meta property="og:title" content="子网改了哪些规则？">
+<meta property="og:description" content="Bittensor 子网（subnet）｜查看子网规则变动、变动时间和其他子网的设置。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" href="rules.xml" type="application/atom+xml" title="规则变动">
+<link rel="stylesheet" href="zh.css">
+<link rel="stylesheet" href="bulletin.css">
+<link rel="stylesheet" href="rules.css">
+<script type="module" src="zh.js"></script>
+<script type="module" src="rules.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">子网上线体检</a>
+  <nav>
+    <a href="./">查代码（英文）</a>
+    <a href="bulletin.zh.html">奖励去向</a>
+    <a href="validators.zh.html">谁决定发放</a>
+    <a href="why.zh.html">矿工收入</a>
+    <a href="newcomers.zh.html">新矿工</a>
+    <a href="rules.xml">订阅变动</a>
+    <a href="join.zh.html">进场前体检</a>
+    <a lang="en" hreflang="en" href="rules.html">English</a>
+  </nav>
+</header>
+
+<main>
+  <h1>子网改了哪些规则？</h1>
+  <p id="summary" role="status">正在读取数据…</p>
+
+  <noscript><p>本页需要 JavaScript，也可以使用 <a href="rules.xml">订阅源</a> 或在电脑上运行 <code>subnet-auditor rules</code>。</p></noscript>
+
+  <div id="ways">
+    <form id="mine">
+      <label for="numbers">查看指定子网的全部规则</label>
+      <div class="field">
+        <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="12, 50, 73" autocomplete="off" maxlength="300">
+        <button>查看</button>
+      </div>
+    </form>
+    <form id="one">
+      <label for="rule">对比各子网对同一条规则的设置</label>
+      <div class="field">
+        <select id="rule" name="rule"></select>
+        <button>查看</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>这些数据能说明什么？</h2>
+    <p>
+      每个子网（subnet）都有子网主人（owner），可以修改大多数规则，每条规则每两次发放（payout）可以改一次。比如位置（UID）的价格、新人的保护期（immunity period）、哪些评分有效，以及新发的 alpha 分给谁。链只记录新值，不主动通知。矿工（miner）和验证者（validator）的程序可能仍按原来的方式运行。
+    </p>
+    <p>
+      每天读取一个区块，核对 42 条链上规则。发现差异后，追溯到变动所在的区块。两次读取之间改了又改回的情况会漏掉。全网升级产生的变动已排除。链上不记录修改原因。少数规则只能由全网设置，全网也能修改其他规则。
+    </p>
+    <p>
+      不同子网有不同需要。与最常见的设置不同并不意味着出错，值得了解这一设置是否符合子网的用途。
+    </p>
+    <p id="left-out"></p>
+    <p>也可以在电脑上查一个子网</p>
+    <pre><code>uvx subnet-auditor rules 12</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    发现错误或遗漏？ <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">请告诉我们</a>。采用 MIT 许可，
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">查看源代码</a>。页面无后端服务，不用 Cookie，也不做访问统计。
+  </p>
+</footer>
+</body>
+</html>

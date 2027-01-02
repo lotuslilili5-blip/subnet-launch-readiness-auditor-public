@@ -1,6 +1,6 @@
 """CLI: python3 -m auditor <path|https://github.com/owner/repo> [options]; `subnet-auditor` when installed."""
 from __future__ import annotations
-import argparse, codecs, dataclasses, io, json, sys
+import argparse, codecs, dataclasses, io, json, signal, sys
 from pathlib import Path
 from auditor import __version__
 from auditor.audit import run_audit
@@ -9,6 +9,41 @@ from auditor.model import PASS_MARK, AuditError
 from auditor.remote import cloned_repo, is_url
 from auditor.report import to_json, to_lines, to_markdown
 from auditor.sarif import audit_to_sarif, in_repository
+
+# The commands beside the audit: how each is given, and what it tells.
+COMMANDS = (
+    ("update PATH", "what a new version of a repository changes, before you install it"),
+    ("watch", "which subnets hold back their miners' rewards, and since when"),
+    ("timeline N", "the last 90 days of a subnet beside its commits"),
+    ("validators N", "whose scores decide what the miners are paid"),
+    ("rules N", "a subnet's rules, how the others set them, and what was changed"),
+    ("why N UID", "why the pay of a miner changed, whose scores did it, and if its place is in danger"),
+    ("join N", "before you mine there: what a place costs, and how many earned that back"),
+    ("newcomers N", "what became of the miners who came: who was paid, who was pushed out"),
+    ("migrate scan PATH", "what bittensor 11 breaks in code for 10; migrate --help has the steps after that"),
+)
+
+
+def _listed(rows: tuple[tuple[str, str], ...]) -> str:
+    return "\n".join(f"  {usage:<19}{tells}" for usage, tells in rows)
+
+
+def _overview() -> str:
+    """What can be asked, for who types the name of the tool and nothing else."""
+    audit = (("PATH", "is the code of a subnet ready: a folder, or its address on GitHub"),
+             ("--netuid N", "the same, held against subnet N on the chain: GO, LOOK FIRST or NO-GO"))
+    return (f"\nWhat do you want to know?\n{_listed(audit + COMMANDS)}\n\n"
+            f"Each has --help. A first try, about half a minute: {started_as()} validators 67")
+
+
+def _bare(name: str) -> str | None:
+    """What is wrong if the name of a command stands alone and no folder has that name."""
+    usage = next((usage for usage, _ in COMMANDS if usage.split()[0] == name), None)
+    if usage is None or Path(name).exists():
+        return None
+    return (f"{name} needs more than its name: {started_as()} {usage}\n"
+            f"All its options: {started_as()} {name} --help")
+
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
@@ -60,10 +95,13 @@ def main(argv: list[str] | None = None) -> int:
         from auditor.migrate import command
         if args[1] in command.SUBCOMMANDS or args[1] in ("-h", "--help"):
             return command.main(args[1:])
-    if len(args) >= 2 and args[0] in ("newcomers", "rules", "validators", "why"):
-        from auditor import newcomers, rulebook, scores, why
+    if len(args) >= 2 and args[0] in ("join", "newcomers", "rules", "validators", "why"):
+        from auditor import join, newcomers, rulebook, scores, why
+        if argv is None:  # they only read, for a minute or more: who stops that has the terminal back at once
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
         try:
-            return {"newcomers": newcomers, "rules": rulebook, "validators": scores, "why": why}[args[0]].main(args[1:])
+            return {"join": join, "newcomers": newcomers, "rules": rulebook, "validators": scores,
+                    "why": why}[args[0]].main(args[1:])
         except AuditError as e:
             print(f"error: {e}", file=sys.stderr); return 3
     if args and args[0] in ("update", "watch", "timeline") and (len(args) >= 2 or args[0] == "watch" and not Path("watch").exists()):
@@ -76,15 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     p = _Parser(prog=started_as(),
                 description="Subnet launch readiness auditor (static; offline for local paths).",
                 formatter_class=argparse.RawDescriptionHelpFormatter,
-                epilog="Other commands, each with --help:\n"
-                       "  update PATH     what a new version of a repository changes, before you install it\n"
-                       "  watch           which subnets hold back their miners' rewards, and since when\n"
-                       "  timeline N      the last 90 days of a subnet beside its commits\n"
-                       "  validators N    whose scores decide what the miners are paid\n"
-                       "  rules N         a subnet's rules, how the others set them, and what was changed\n"
-                       "  why N UID       why the pay of a miner changed: what all get, and whose scores moved its part\n"
-                       "  newcomers N     what became of the miners who came: who was paid, who was pushed out\n"
-                       "  migrate         from bittensor 10 to 11")
+                epilog="Other commands, each with --help:\n" + _listed(COMMANDS))
     p.add_argument("--version", action="version", version=f"{INSTALLED} {__version__}")
     p.add_argument("path", nargs="?",
                    help="local repository path, or https://github.com/<owner>/<repo> (shallow-cloned to a temp dir); "
@@ -125,7 +155,10 @@ def main(argv: list[str] | None = None) -> int:
         if a.netuid is not None:
             return _board(a)
         if a.path is None:
-            raise AuditError("a repository is missing: give its path or address, or --netuid N")
+            raise AuditError("a repository is missing: give its path or address, or --netuid N"
+                             + ("" if args else "\n" + _overview()))
+        if len(args) == 1 and (wrong := _bare(a.path)) is not None:
+            raise AuditError(wrong)
         if is_url(a.path):
             with cloned_repo(a.path) as dest:
                 report = run_audit(dest, a.threshold, archived=a.archived, entrypoint=a.entrypoint,

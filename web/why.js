@@ -1,5 +1,5 @@
 /** Why a miner's pay changed: Python in a worker asks the chain and works it out, this shows it. */
-import { drawn, make, on, minute } from "./dom.js";
+import { literal, word, drawn, make, marked, on, minute } from "./dom.js";
 
 const [form, netuid, miner, days, status, problem, page] = ["ask-why", "netuid", "miner", "days", "status", "problem", "result"].map((id) => document.getElementById(id));
 let worker; // Python takes seconds to start, so it is kept for the next question
@@ -22,7 +22,7 @@ function answer(task) {
     };
     mine.onerror = (event) => (event.preventDefault?.(), end(event.message || "no worker"));
     mine.onmessage = ({ data }) => {
-      if (data.step) status.textContent = data.step === "python" ? "Starting Python in this tab…" : `Reading the chain… ${data.count ? `${data.count} answers` : ""}`;
+      if (data.step) status.replaceChildren(word(data.step === "python" ? "Starting Python in this tab…" : `Reading the chain… ${data.count ? `${data.count} answers` : ""}`));
       else if (data.answer) resolve(JSON.parse(data.answer));
       else if (data.refused) reject(Object.assign(new Error(data.refused), { known: true }));
       else end(data.failed);
@@ -60,7 +60,7 @@ function scores(found) {
   const heads = ["Account", "Its scoring power", "Of its scores, this miner gets", "Had it scored as then, the miner's part would be"];
   const gave = (share) => (share === null ? "none given" : part(share));
   const rows = some.slice(0, 6).map((one) => make("tr", {},
-    make("th", { scope: "row" }, one.owner ? "The subnet's owner" : one.name || make("code", { title: one.account }, short(one.account))),
+    make("th", { scope: "row" }, one.owner ? "The subnet's owner" : one.name ? literal(one.name) : make("code", { title: literal(one.account) }, literal(short(one.account)))),
     ...[part(one.power), `${gave(one.gave_then)} → ${gave(one.gave_now)}`, part(one.part_had_it_scored_as_then)].map((text, index) => make("td", { "data-head": heads[index + 1] }, text))));
   return [title,
     make("p", {}, `Each line is the payout worked out once more, with the earlier scores of this one account and everything else as it is now. The miner's part now is ${part(now)}.`),
@@ -69,16 +69,51 @@ function scores(found) {
     together];
 }
 
+/** The line of those who have to go when somebody comes, then and now: who gets nothing, which places got somebody new since, and
+ * the miner. A mark above the line shows the miner's place, so that it hides none beside it. */
+function line({ then, now }) {
+  if (!then.position && !now.position) return null;
+  const others = then.lost_since.filter((place) => place !== then.position);
+  const row = (words, one, lost) => {
+    const wide = 1000 / one.length;
+    const at = (kind, place, least, y, height) => {
+      const width = Math.max(wide, least);
+      return drawn("rect", { class: kind, x: Math.max(0, Math.min(wide * (place - 0.5) - width / 2, 1000 - width)), y, width, height });
+    };
+    return make("div", {},
+      make("dt", {}, `${words}, ${when(one)}`),
+      make("dd", { class: "drawn" }, one.length ? drawn("svg", { viewBox: "0 0 1000 14", preserveAspectRatio: "none", "aria-hidden": "true" },
+        drawn("rect", { class: "paid", x: 0, y: 4, width: 1000, height: 10 }),
+        ...(one.without_pay ? [drawn("rect", { class: "unpaid", x: 0, y: 4, width: wide * one.without_pay, height: 10 })] : []),
+        ...lost.map((place) => at("lost", place, 2, 4, 10)),
+        ...(one.position ? [at("me", one.position, 2, 4, 10), at("me", one.position, 10, 0, 3)] : [])) : null),
+      make("dd", {}, one.position ? `position ${one.position.toLocaleString("en")} of ${one.length.toLocaleString("en")}` : one.protected ? "protected" : "not in the line"));
+  };
+  const key = (kind, words, shown = true) => (shown ? [make("li", {}, make("span", { class: kind }), words)] : []);
+  return make("figure", {},
+    make("dl", { class: "line" }, row("Then", then, others), row("Now", now, [])),
+    make("figcaption", {}, make("p", {}, "Who goes first stands on the left."),
+      make("ul", {}, ...key("me", "this miner"), ...key("lost", "has lost its place since", others.length > 0), ...key("unpaid", "got nothing with the last payout", then.without_pay + now.without_pay > 0),
+        ...key("paid", "was paid", then.length + now.length > then.without_pay + now.without_pay))));
+}
+
+function danger(place) {
+  const [first, ...more] = place.said;
+  return [make("h3", {}, "Is its place in danger?"), make("p", { class: "lead" }, marked(first, "code")), ...more.map((words) => make("p", {}, words)), line(place), make("p", { class: "quiet" }, place.rule)];
+}
+
 function show(found) {
   const [first, ...more] = found.said;
   const paid = found.then.rao_of_alpha || found.now.rao_of_alpha;
-  const lasting = new URLSearchParams({ netuid: found.netuid, miner: found.hotkey, from: found.then.block, to: found.now.block });
+  const lasting = new URLSearchParams({ netuid: found.netuid, miner: found.hotkey, from: found.place.then.block, to: found.place.now.block });
   const title = make("h2", { tabindex: "-1" }, first);
   page.replaceChildren(make("section", {}, ...[
     title,
-    make("p", { class: "quiet" }, `${found.name ? `${found.name}. ` : ""}The payouts at block ${found.then.block.toLocaleString("en")} and block ${found.now.block.toLocaleString("en")}. Hotkey `, make("code", {}, found.hotkey), ". ", make("a", { href: `?${lasting}` }, "Link to this comparison")),
-    ...more.map((words) => make("p", {}, words)),
-    ...(paid ? [way(found), ...scores(found)] : []),
+    make("p", { class: "quiet" }, `${found.name ? `${found.name}. ` : ""}The payouts at block ${found.then.block.toLocaleString("en")} and block ${found.now.block.toLocaleString("en")}. Hotkey `, make("code", {}, literal(found.hotkey)), ". ", make("a", { href: `?${lasting}` }, "Link to this comparison")),
+    ...more.map((words) => make("p", {}, marked(words, "code"))),
+    ...(paid ? [way(found)] : []),
+    ...danger(found.place),
+    ...(paid ? scores(found) : []),
     make("h3", {}, "Rules that were changed in between"),
     found.rules_changed.length
       ? make("ul", {}, ...found.rules_changed.slice(0, 8).map((one) => make("li", {}, `${when(one)}, block ${one.block.toLocaleString("en")}. `, make("strong", {}, `${one.name}: `), `${one.before} → ${one.after}`)))

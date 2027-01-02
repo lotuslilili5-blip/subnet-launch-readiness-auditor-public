@@ -3,7 +3,10 @@
 import ast
 import gzip
 import json
+import os
 import re
+import subprocess
+import sys
 import time
 import unittest
 from collections import Counter
@@ -16,7 +19,7 @@ from auditor.tools import TOOLS
 ROOT = Path(__file__).resolve().parents[1]
 PITCH = ROOT / "PITCH.md"
 TEMPLATE = ROOT / ".github" / "ISSUE_TEMPLATE" / "migration-report.md"
-DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md", "validators.md", "rules.md", "newcomers.md", "why.md")]
+DOCS = [ROOT / "docs" / name for name in ("migration.md", "audit.md", "integrations.md", "updates.md", "validators.md", "rules.md", "newcomers.md", "why.md", "join.md")]
 TOTALS = json.loads((ROOT / "demo-reports" / "real-subnets.json").read_text(encoding="utf-8"))["totals"]
 PROOF = json.loads((ROOT / "demo-reports" / "chain-proof.json").read_text(encoding="utf-8"))
 
@@ -54,6 +57,26 @@ def bittensor_v10_left_out() -> dict:
         if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "_LEFT_OUT":
             return ast.literal_eval(node.value)
     raise AssertionError("no _LEFT_OUT")
+
+
+class OfflineExampleTests(unittest.TestCase):
+    """What the README quotes of `why 105 237` is what the recorded replies of the chain give, without a network."""
+
+    def test_the_answer_quoted_in_the_readme_comes_out_of_the_recording(self):
+        readme = _text(ROOT / "README.md")
+        run = subprocess.run([sys.executable, str(ROOT / "examples" / "why-offline" / "run.py")], cwd=ROOT,
+                             capture_output=True, encoding="utf-8", timeout=60,
+                             env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        part = readme.split("## When your pay changes: why?")[1].split("\n## ")[0]
+        quoted = [line[2:] for line in part.splitlines() if line.startswith("> ")]
+        self.assertGreater(len(quoted), 6)
+        for line in quoted:
+            self.assertIn(line, run.stdout.splitlines())
+
+    def test_the_readme_and_the_page_on_why_name_it(self):
+        self.assertIn("python3 examples/why-offline/run.py", _text(ROOT / "README.md"))
+        self.assertIn("(../examples/why-offline)", _text(ROOT / "docs" / "why.md"))
 
 
 class DocsTests(unittest.TestCase):
@@ -165,6 +188,78 @@ class DocsTests(unittest.TestCase):
         for words, number in came["of_these_were_paid"].items():
             self.assertIn(f"| {words} | {number}", told)
         self.assertIn(f"first observed pay within {came['first_pay_on_the_middle_subnet_within_hours']} hours. For {100 * came['paid_after_protection'] / came['paid']:.0f} % of all who were paid, on {came['paid_after_protection_on']} subnets", told)
+        brought = json.loads(_text(ROOT / "demo-reports" / "join.json"))
+        had, back, less, none = (brought[kind] for kind in ("had_ten_days", "earned_back", "paid_less_than_the_price", "no_pay_observed"))
+        self.assertEqual(had, back + less + none + brought["price_not_known"])
+        again = brought["earned_back_and_lost_the_place_since"]
+        half, ten, groups = (f"{100 * none / had:.0f} %", brought["ten_or_more_had_ten_days"], brought["of_these_earned_back"])
+        self.assertIn(f"Miners took {had:,} places between 2 and 22 December 2026. By 1 January {back:,} of them ({100 * back / had:.0f} %) had earned back what they had cost, and {again:,} of these ({100 * again / back:.0f} %) had lost the place again. "
+                      f"For {none:,} ({half}) no pay was observed. On {groups['nobody']} of the {ten} subnets with ten or more", _flat(self.readme))
+        self.assertIn(f"of {had:,} places, {100 * back / had:.0f} % earned their price back", _flat(_text(PITCH)))
+        told = _flat(_text(ROOT / "docs" / "join.md"))
+        self.assertIn(f"{had:,} had had at least 10 days by then, on the {brought['subnets']} subnets that the page shows. {back:,} of them ({100 * back / had:.0f} %) had earned back what they "
+                      f"had cost. {less:,} ({100 * less / had:.0f} %) were paid, but less than that, and for {none:,} ({half}) no pay was observed. For {brought['price_not_known']} the price "
+                      f"is not known. To earn the price back is not to stay: {again:,} of the {back:,} ({100 * again / back:.0f} %) had lost the place again", told)
+        self.assertEqual(sum(groups.values()), ten)
+        for words, number in groups.items():
+            self.assertIn(f"| {words} | {number}", told)
+        above = brought["above_a_machine_of_tao_a_day"]
+        self.assertIn(f"within {brought['earned_back_on_the_middle_subnet_within_hours']} hours. A machine changes the picture: after the price of the place, {above['0.03']:,} had earned more than 0.03 TAO "
+                      f"for each day they were there, and {above['0.3']} more than 0.3", told)
+        again = json.loads(_text(ROOT / "demo-reports" / "payback-check.json"))
+        for kind in ("newcomers", "same", "back_by_samples", "back_by_the_record", "back_by_samples_only", "back_by_the_record_only", "not_seen_paid", "not_seen_paid_but_back",
+                     "not_seen_paid_but_less", "not_seen_paid_but_less_above_a_hundredth", "prices", "prices_right"):
+            self.assertEqual(again[kind], sum(one[kind] for one in again["subnets"]))
+        self.assertIn(f"On fourteen subnets {again['same']:,} of {again['newcomers']:,} newcomers ({100 * again['same'] / again['newcomers']:.0f} %) were judged alike. By the samples "
+                      f"{again['back_by_samples']:,} had earned the place back, by the record {again['back_by_the_record']:,}.", told)
+        self.assertEqual(len(again["subnets"]), 14)
+        self.assertIn(f"payout on fourteen subnets, {again['same']:,} of {again['newcomers']:,} newcomers ({100 * again['same'] / again['newcomers']:.0f} %) were judged alike; where not, the samples mostly missed pay.", _flat(self.readme))
+        self.assertGreater(again["back_by_the_record_only"], 5 * again["back_by_samples_only"])
+        self.assertIn(f"on fourteen subnets {again['same']:,} of {again['newcomers']:,} newcomers were judged alike.", _flat(_text(ROOT / "CHANGELOG.md")))
+        for one in again["subnets"]:
+            self.assertIn(f"| {one['netuid']} | {one['newcomers']} of {one['of']:,} | {one['same']} | {one['back_by_samples']} | {one['back_by_the_record']} |", told)
+        self.assertIn(f"The price of the place was right within 1 % for {again['prices_right']:,} of the {again['prices']:,} whose price the tool could tell.", told)
+        self.assertEqual([one["netuid"] for one in again["subnets"] if one["prices_right"] < one["prices"]], [3])
+        self.assertIn(f"The {again['prices'] - again['prices_right']} prices that were not right are all from one half day on subnet 3.", told)
+        weak = [1, 3, 56, 97, 116]
+        self.assertEqual(brought["pay_is_often_short"]["subnets"], len(weak))
+        found = [(sum(one["back_by_the_record"] - one["back_by_the_record_only"] for one in some), sum(one["back_by_the_record"] for one in some))
+                 for some in ([one for one in again["subnets"] if (one["netuid"] in weak) == is_weak] for is_weak in (True, False))]
+        missed = next(one["back_by_the_record_only"] for one in again["subnets"] if one["netuid"] == 132)
+        self.assertIn(f"There the samples found {found[0][0]} of the {found[0][1]} who had earned the place back by the record, and on the other nine {found[1][0]} of {found[1][1]}; "
+                      f"{missed} of the {found[1][1] - found[1][0]} missed there are of subnet 132. "
+                      f"The other way round, {again['back_by_samples_only']} of all who had earned it back by the samples had not by the record.", told)
+        self.assertIn(f"Of the {again['not_seen_paid']:,} for whom no pay was observed {again['not_seen_paid_but_back']} had earned the place back by the record, and {again['not_seen_paid_but_less']} had got less than it had "
+                      f"cost, {again['not_seen_paid_but_less'] - again['not_seen_paid_but_less_above_a_hundredth']} of them not more than a hundredth of it.", told)
+        apart = json.loads(_text(ROOT / "demo-reports" / "join-recheck.json"))
+        prices, ways = apart["saved_prices"], Counter(one["direct"] for one in apart["product_verdicts"]["results"])
+        drawn, chosen = prices["random"], prices["targeted"]
+        self.assertEqual((drawn["sample"], chosen["sample"]), (drawn["found"], chosen["found"]))
+        wrong = drawn["mismatches"] + chosen["mismatches"]
+        self.assertTrue(all(one["subnet"] == 3 and one["block_cost"] == 0 and apart["sn3_exception"]["from"] <= one["registered"] <= apart["sn3_exception"]["through"] for one in wrong))
+        self.assertLess(max(drawn["max_relative_error"], chosen["max_relative_error"]), 0.001)
+        self.assertEqual((apart["product_verdicts"]["disagreements"], apart["product_verdicts"]["unjudged"], len(apart["disagreements"])), ([], 0, 1))
+        self.assertIn(f"{drawn['sample']} newcomers on five subnets were drawn for it, and {chosen['sample']} more from two half days in which the owner of subnet 3 changed the rule for the price, "
+                      f"all before their prices and pay were read. Of their {drawn['found'] + chosen['found']} prices {drawn['within_one_percent'] + chosen['within_one_percent']} were right within 0.1 %; "
+                      f"the other {len(wrong)} are of the half day above. For {apart['incomes']} it followed the first three days payout by payout, and by samples too: {ways['paid_back']} earned the "
+                      f"place back in them, {ways['some_pay_below_cost']} got less, {ways['no_pay_observed']} nothing, and both ways said the same of each.", told)
+        line = json.loads(_text(ROOT / "demo-reports" / "line-check.json"))
+        self.assertEqual(line["right"], line["places"])
+        self.assertIn(f"{line['right']:,} of {line['places']:,} places on {line['subnets']} subnets went as the tool says one block before", _flat(self.readme))
+        self.assertIn(f"{line['right']:,} of {line['places']:,} places taken on {line['subnets']} subnets", _flat(_text(ROOT / "CHANGELOG.md")))
+        told, day = _flat(_text(ROOT / "docs" / "why.md")), line["day"]
+        self.assertIn(f"{line['right']:,} of {line['places']:,} places on {line['subnets']} subnets were those that the line began with.", told)
+        self.assertIn(f"Left out are {line['with_a_payout']} places that were taken in a block with a payout", told)
+        other = line["somebody_else_without"]
+        self.assertIn(f"without who came first {other['first_came']} times, without the protection {other['protection']}, without the owner's place {other['owner']}, and without the last ten {other['last_ones']}.", told)
+        self.assertIn(f"{line['protected_ones_went']} of those who went were protected", told)
+        self.assertIn(f"the oldest of these newcomers came in block {line['first_block']:,}", told)
+        self.assertEqual(day["last_block"] - day["first_block"], 7200)
+        self.assertEqual(day["taken"], day["free"] + day["lost"])
+        self.assertIn(f"In the 24 hours up to block {day['last_block']:,}, {day['lost']} places that were taken got somebody new, on {day['subnets']} subnets. {day['stood_in_the_line']} of these had stood in the line "
+                      f"at the beginning. On {day['subnets_where_the_first_went']} of the {day['subnets']} subnets they were exactly the first of it.", told)
+        self.assertIn(f"{day['under_protection']} had still been under protection, of {day['of_so_many_under_protection']} places that were, "
+                      f"and {day['lost'] - day['stood_in_the_line'] - day['under_protection']} had been among the last ten or the owner's.", told)
         kept = json.loads(gzip.decompress((ROOT / "web" / "rules.json.gz").read_bytes()))
         changes, names = kept["changes"], {rule.item: rule.name for rule in RULES}
         self.assertEqual(round((kept["block"] - kept["first"]) / 7200), 90)

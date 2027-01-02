@@ -1,6 +1,6 @@
 // Who decides what the miners are paid: validators.json, written by web/validators.py, as a page. Names that others
 // wrote on the chain are shown as text, never as markup.
-import { count, day, drawn, elsewhere, make, minute, on, percent } from "./dom.js";
+import { literal, word, count, day, drawn, elsewhere, make, minute, on, percent } from "./dom.js";
 
 const BLOCKS = 7200; // of a day
 const WIDE = 1000; // of a drawing
@@ -37,11 +37,11 @@ function days(one, all) {
     const box = svg.getBoundingClientRect();
     const at = start + Math.max(0, Math.min(width - 1, Math.floor(((event.clientX - box.left) / box.width) * width)));
     const some = one.spells.find(({ first, last }) => first <= at && at <= last);
-    middle.textContent = `${on(day, moment(all, at))}: ${some ? some.who : "not read"}`;
+    middle.replaceChildren(word(`${on(day, moment(all, at))}: ${some ? some.who : "not read"}`));
   };
   svg.addEventListener("pointermove", point);
   svg.addEventListener("pointerdown", point);
-  svg.addEventListener("pointerleave", () => { middle.textContent = ""; });
+  svg.addEventListener("pointerleave", () => { middle.replaceChildren(word("")); });
   return [svg, make("figcaption", {}, make("span", {}, on(day, moment(all, start))), middle, make("span", {}, "now"))];
 }
 
@@ -49,7 +49,7 @@ function days(one, all) {
 const moment = (all, number) => all.moment - (all.block - number * BLOCKS) * 12;
 
 const CELLS = [
-  ["Account", (some) => (some.owner ? `${some.name} (the owner)` : some.name)],
+  ["Account", (some) => (some.owner ? `${some.name} (the owner)` : literal(some.name))],
   ["Scoring power", (some) => percent(some.share)],
   ["Of it lent by others", (some) => percent(some.lent)],
   ["Of its scores to its own neurons", (some) => (some.scores ? percent(some.own) : "gives no score that counts")],
@@ -76,7 +76,7 @@ function before(one, all) {
 }
 
 function subnet(one, all, whole = false) {
-  const name = one.name || "Without a name";
+  const name = one.name ? literal(one.name) : "Without a name";
   const { told } = one;
   const more = whole
     ? make("div", { class: "whole" },
@@ -146,10 +146,10 @@ try {
   const numbers = [...new Set((asked.match(/\d+/g) ?? []).map(Number))];
   const [text, parts] = numbers.length ? mine(all, numbers) : board(all);
   document.querySelector("#numbers").value = numbers.join(", ");
-  document.querySelector("#checked").textContent = `At this refresh that was so for ${all.same} of ${all.compared} payouts.`;
-  if (all.left_out) document.querySelector("#left-out").textContent = `${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`;
-  summary.replaceChildren(text, make("br"), make("span", { class: "quiet" }, `Read at block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.`));
+  document.querySelector("#checked").replaceChildren(word(`At this refresh that was so for ${all.same} of ${all.compared} payouts.`));
+  if (all.left_out) document.querySelector("#left-out").replaceChildren(word(`${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`));
+  summary.replaceChildren(word(text), make("br"), make("span", { class: "quiet" }, `Read at block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.`));
   document.querySelector("#board").replaceChildren(...parts.filter(Boolean));
 } catch (error) {
-  summary.textContent = `The page's data could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`;
+  summary.replaceChildren(word(`The page's data could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`));
 }

@@ -1,16 +1,11 @@
 // The bulletin: bulletin.json, written by web/bulletin.py, as a page. Everything in it that somebody else wrote is
 // shown as text, never as markup.
-import { count, day, drawn, elsewhere, make, minute, on, percent } from "./dom.js";
-
-/** Text with names of code between backticks. */
-function formatted(text) {
-  return text.split("`").map((part, at) => (at % 2 ? make("code", {}, part) : part));
-}
+import { marked, literal, word, count, day, drawn, elsewhere, make, minute, on, percent } from "./dom.js";
 
 const range = (one) => (percent(one.low) === percent(one.high) ? percent(one.low) : `between ${percent(one.low)} and ${percent(one.high)}`);
 
 function pay(one) {
-  return [make("p", {}, ...held(one)), make("p", { class: "quiet" }, one.paid ? `Of all its rewards now: ${one.words}.` : "It pays no rewards now."), cut(one)];
+  return [make("p", {}, marked(held(one))), make("p", { class: "quiet" }, one.paid ? `Of all its rewards now: ${one.words}.` : "It pays no rewards now."), cut(one)];
 }
 
 /** What its owner did to the split of all rewards in the last week: the miners can get less without anything held back. */
@@ -22,23 +17,20 @@ function held(one) {
   const blink = Math.abs(one.now - one.day) >= 0.1; // the last block says something else than most of the last day
   if (one.turned) {
     const since = ` since ${on(minute, one.turned.moment)} UTC, block ${one.turned.block.toLocaleString("en")}. Before: ${range(one)}.`;
-    if (!blink) return [make("strong", {}, held(one.now)), since];
-    return [make("strong", {}, `${held(one.now)} at the last block read.`), ` ${held(one.day)} for most of the last day, and mostly so${since}`];
+    if (!blink) return `**${held(one.now)}**${since}`;
+    return `**${held(one.now)} at the last block read.** ${held(one.day)} for most of the last day, and mostly so${since}`;
   }
   const week = one.shares.slice(-WEEK, blink ? -1 : undefined).filter((share) => share !== null);
   const [low, high] = [Math.min(...week), Math.max(...week)];
   const swing = high - low < 0.1 ? "" : `; in the last week it was ${range({ low, high })}`;
   const before = one.low === null ? " The subnet is too young to compare." : one.high - one.low < 0.1 ? ` So it was in the weeks before${blink ? `: ${range(one)}` : ""}${swing}.` : ` In the weeks before: ${range(one)}${swing}.`;
-  return [make("strong", {}, `${held(one.now)}${blink ? " at the last block read" : ""}.`), blink ? ` ${held(one.day)} for most of the last day.` : "", before];
+  return `**${held(one.now)}${blink ? " at the last block read" : ""}.**${blink ? ` ${held(one.day)} for most of the last day.` : ""}${before}`;
 }
 
 function strip(one, all) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const svg = drawn("svg", { viewBox: `0 0 ${one.shares.length} 100`, preserveAspectRatio: "none", role: "img",
+    "aria-label": `Held back over four weeks. ${one.low === null ? "" : `Before: ${range(one)}. `}Now: ${percent(one.now)}.` });
   const width = one.shares.length;
-  svg.setAttribute("viewBox", `0 0 ${width} 100`);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", `Held back over four weeks. ${one.low === null ? "" : `Before: ${range(one)}. `}Now: ${percent(one.now)}.`);
   const draw = (name, marks) => {
     const part = document.createElementNS("http://www.w3.org/2000/svg", name);
     for (const [key, value] of Object.entries(marks)) part.setAttribute(key, value);
@@ -62,13 +54,13 @@ function strip(one, all) {
     line.setAttribute("x2", at + 0.5);
     line.setAttribute("visibility", "visible");
     const share = one.shares[at];
-    middle.textContent = `${on(minute, all.moments[at])}: ${share === null ? "not known" : percent(share)}`;
+    middle.replaceChildren(word(`${on(minute, all.moments[at])}: ${share === null ? "not known" : percent(share)}`));
   };
   svg.addEventListener("pointermove", point);
   svg.addEventListener("pointerdown", point);
   svg.addEventListener("pointerleave", () => {
     line.setAttribute("visibility", "hidden");
-    middle.textContent = "";
+    middle.replaceChildren(word(""));
   });
   return make("figure", {}, svg, make("figcaption", {}, from, middle, make("span", {}, "now")));
 }
@@ -116,7 +108,7 @@ function months(found) {
     "aria-label": `Held back over ${moments.length / 2} days, and the commits. The arrow keys move through them; the steps are listed below.` }, held, work, hair);
   const now = make("p", { class: "now", "aria-live": "polite" });
   const rest = "The dark part above is what no miner gets. Below it, a commit: long where its message or a file speaks of scores, weights or pay.";
-  now.textContent = rest;
+  now.replaceChildren(word(rest));
   let shown = last;
   const show = (at) => {
     shown = Math.max(0, Math.min(last, at));
@@ -128,7 +120,7 @@ function months(found) {
     const said = share === null || found.code !== "read" ? "" : there.length
       ? ` ${count(there.length, "commit")} in these 12 hours: ${there.slice(0, 2).map((one) => one[2]).join("; ")}${there.length > 2 ? " ..." : ""}`
       : " No commit in these 12 hours.";
-    now.textContent = `${on(minute, moments[shown])}: ${what}${said}`;
+    now.replaceChildren(word(`${on(minute, moments[shown])}: ${what}${said}`));
   };
   const point = (event) => {
     const box = lanes.getBoundingClientRect();
@@ -137,7 +129,7 @@ function months(found) {
   };
   lanes.addEventListener("pointermove", point);
   lanes.addEventListener("pointerdown", point);
-  lanes.addEventListener("pointerleave", () => { hair.hidden = true; now.textContent = rest; });
+  lanes.addEventListener("pointerleave", () => { hair.hidden = true; now.replaceChildren(word(rest)); });
   lanes.addEventListener("keydown", (event) => {
     const to = { ArrowLeft: shown - 1, ArrowRight: shown + 1, Home: 0, End: last }[event.key];
     if (to === undefined) return;
@@ -157,14 +149,14 @@ function months(found) {
 }
 
 function said(one, repository) {
-  const files = one.pay.slice(0, 2).flatMap((name, at) => [at ? ", " : " (", make("code", {}, name)]);
+  const files = one.pay.slice(0, 2).flatMap((name, at) => [at ? ", " : " (", make("code", {}, literal(name))]);
   if (files.length) files.push(one.pay.length > 2 ? " and others)" : ")");
-  return [link(one.said, `${repository}/commit/${one.id}`), make("span", { class: "quiet" }, ...files)];
+  return [link(literal(one.said), `${repository}/commit/${one.id}`), make("span", { class: "quiet" }, ...files)];
 }
 
 function step(one, number, found, open) {
   const item = make("li", { id: `subnet-${found.netuid}-step-${number}`, value: number });
-  const sizes = make("strong", {}, `From ${percent(one.from)} to ${percent(one.to)}`);
+  const sizes = `**From ${percent(one.from)} to ${percent(one.to)}**`;
   const place = one.block === null
     ? ` held back between ${on(minute, one.earliest)} and ${on(minute, one.moment)} UTC`
     : ` held back at block ${one.block.toLocaleString("en")}, ${on(minute, one.moment)} UTC`;
@@ -183,7 +175,7 @@ function step(one, number, found, open) {
     else if (one.commits !== null) more.push(make("p", {}, "None came since."));
     if (one.week.length && one.old) more.push(make("p", {}, link("All changes of that week on GitHub", `${found.repository}/compare/${one.old}...${one.new}`)));
   }
-  item.append(more.length ? make("details", open ? { open: "" } : {}, make("summary", {}, sizes, place), ...more) : make("p", {}, sizes, place));
+  item.append(more.length ? make("details", open ? { open: "" } : {}, make("summary", {}, marked(sizes + place)), ...more) : make("p", {}, marked(sizes + place)));
   return item;
 }
 
@@ -228,14 +220,14 @@ function besides(one) {
 function code(one, all, open) {
   const found = one.code;
   if (!found) return [make("p", { class: "quiet" }, "The chain names no repository on GitHub for it.")];
-  if (found.unread) return [make("p", { class: "quiet" }, link("Its repository", one.repository), " could not be read.")];
-  if (!found.commits) return [make("p", {}, "No commit in ", link("its repository", one.repository), ` in ${all.days} days.`)];
+  if (found.unread) return [make("p", { class: "quiet" }, marked("[Its repository] could not be read.", "a", { href: one.repository }))];
+  if (!found.commits) return [make("p", {}, marked(`No commit in [its repository] in ${all.days} days.`, "a", { href: one.repository }))];
   const touched = found.weighty ? `, ${count(found.weighty, "line")} that may touch rewards or powers` : "";
   const details = make("details", open ? { open: "" } : {}, make("summary", {}, `${count(found.commits, "commit")} in ${all.days} days${touched}`));
   details.append(make("h4", {}, "What the authors say"),
-    found.said.length ? make("ul", {}, ...found.said.map((text) => make("li", {}, text))) : make("p", {}, "No message that says more than a version number."));
+    found.said.length ? make("ul", {}, ...found.said.map((text) => make("li", {}, literal(text)))) : make("p", {}, "No message that says more than a version number."));
   for (const { title, lines, more } of found.sections) {
-    const shown = lines.map(({ text, told }) => make("li", {}, ...formatted(text), told === false ? make("em", { class: "unsaid" }, " Not found in their messages, tests or changelog.") : null));
+    const shown = lines.map(({ text, told }) => make("li", {}, marked(text, "code"), told === false ? make("em", { class: "unsaid" }, " Not found in their messages, tests or changelog.") : null));
     if (more) shown.push(make("li", {}, `and ${more} more`));
     details.append(make("h4", {}, title), make("ul", {}, ...shown));
   }
@@ -247,7 +239,7 @@ function subnet(one, all, found = undefined) {
   const [what] = code(one, all, found !== undefined);
   const inside = what.tagName === "DETAILS";
   return make("article", { class: "subnet", id: `subnet-${one.netuid}` },
-    make("h3", {}, make("span", { class: "number" }, String(one.netuid)), make("span", { class: "title" }, found === undefined ? make("a", { href: `?subnets=${one.netuid}` }, one.name || "Without a name") : one.name || "Without a name")),
+    make("h3", {}, make("span", { class: "number" }, String(one.netuid)), make("span", { class: "title" }, found === undefined ? make("a", { href: `?subnets=${one.netuid}` }, one.name ? literal(one.name) : "Without a name") : one.name ? literal(one.name) : "Without a name")),
     make("div", { class: "told" }, ...(found ? [make("p", {}, make("strong", {}, `${found.now}.`), ` ${found.since}`), found.paid ? make("p", {}, `Of all its rewards now: ${found.words}.`) : null, cut(one)] : pay(one)), inside ? null : what),
     ...(found ? history(found) : [strip(one, all)]),
     inside ? what : null);
@@ -269,7 +261,7 @@ function board(all) {
   const summary = `${count(less.length, "subnet")} ${less.length === 1 ? "holds" : "hold"} back more than before, ${more.length} less.`
     + (recut.length ? ` On ${recut.length} more, the owner changed the split of all rewards in the last week.` : "")
     + (silent ? ` In the ${silent === 1 ? "repository" : "repositories"} of ${silent} of the ${less.length}, nothing was committed in the last ${all.days} days.` : "");
-  const list = make("ul", { class: "rest" }, ...rest.map((one) => make("li", {}, make("a", { href: `?subnets=${one.netuid}` }, `${one.netuid} ${one.name || "without a name"}`), ` ${percent(one.now)}${besides(one)}`)));
+  const list = make("ul", { class: "rest" }, ...rest.map((one) => make("li", {}, make("a", { href: `?subnets=${one.netuid}` }, String(one.netuid), " ", one.name ? literal(one.name) : "without a name"), ` ${percent(one.now)}${besides(one)}`)));
   return [summary, [
     section("More held back than before", "The dark part is what no miner gets.", less, all),
     section("Less held back than before", "The dark part is what no miner gets.", more, all),
@@ -316,10 +308,10 @@ try {
   const numbers = [...new Set((asked.match(/\d+/g) ?? []).map(Number))];
   const [text, parts] = numbers.length ? await mine(all, numbers) : board(all);
   document.querySelector("#numbers").value = numbers.join(", ");
-  document.querySelector("#days").textContent = all.days;
-  if (all.left_out) document.querySelector("#left-out").textContent = `${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`;
-  summary.replaceChildren(text, make("br"), make("span", { class: "quiet" }, `Read at block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.`));
+  document.querySelector("#days").replaceChildren(word(String(all.days)));
+  if (all.left_out) document.querySelector("#left-out").replaceChildren(word(`${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`));
+  summary.replaceChildren(word(text), make("br"), make("span", { class: "quiet" }, `Read at block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.`));
   document.querySelector("#board").replaceChildren(...parts.filter(Boolean));
 } catch (error) {
-  summary.textContent = `The bulletin could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`;
+  summary.replaceChildren(word(`The bulletin could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`));
 }

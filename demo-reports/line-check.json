@@ -1,0 +1,34 @@
+{
+  "schema": "slra-line-check/1",
+  "network": "finney",
+  "block": 9855528,
+  "first_block": 7047284,
+  "last_block": 9855523,
+  "subnets": 120,
+  "places": 478,
+  "right": 478,
+  "free_places": 103,
+  "with_a_payout": 2,
+  "not_found": 0,
+  "somebody_else_without": {
+    "protection": 34,
+    "last_ones": 0,
+    "owner": 72,
+    "first_came": 440
+  },
+  "protected_ones_went": 0,
+  "day": {
+    "first_block": 9848328,
+    "last_block": 9855528,
+    "taken": 581,
+    "free": 7,
+    "lost": 574,
+    "subnets": 42,
+    "stood_in_the_line": 437,
+    "under_protection": 134,
+    "of_so_many_under_protection": 750,
+    "subnets_where_the_first_went": 28,
+    "subnets_compared": 146,
+    "subnets_left_out": 1
+  }
+}

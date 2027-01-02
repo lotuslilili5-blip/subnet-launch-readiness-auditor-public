@@ -7,7 +7,9 @@
 | [score-check.json](score-check.json) | The miners' pay, worked out from the validators' scores, against what the chain wrote down, on every subnet ([how it works](../docs/validators.md#is-it-right)) |
 | [owner-check.json](owner-check.json) | Who could take each subnet over, as the tool works it out, against the node's own answer, on every subnet ([how it works](../docs/validators.md#who-could-take-over-the-subnet)) |
 | [rule-check.json](rule-check.json) | Each rule of every subnet as the tool reads it, against the node's own list ([how it works](../docs/rules.md#is-it-right)) |
-| [newcomers.json](newcomers.json) | What became of the miners who took a place on any subnet in 30 days, in totals ([what that shows](../docs/newcomers.md#all-subnets-together)) |
+| [newcomers.json](newcomers.json) | What became of the miners who took a place on any subnet in 30 days, in totals ([what that shows](../docs/newcomers.md#all-subnets-together)). [`tools/totals.py`](../tools/totals.py) adds them up from the data of the public page |
+| [join.json](join.json) | How many of those who took a place earned back what it had cost, and how many have lost it since, in totals ([what that shows](../docs/join.md#all-subnets-together)), made in the same way |
+| [payback-check.json](payback-check.json) | Who earned a place back, as the tool judges it from samples, against the chain's own record of every payout in 30 days, on fourteen subnets ([how it works](../docs/join.md#is-it-right)) |
 | [newcomer-check.json](newcomer-check.json) | When each place of every subnet was taken, by whom, and what it is paid, as the tool reads it, against the node's own list ([how it works](../docs/newcomers.md#is-it-right)) |
 | [owner-changes.json](owner-changes.json) | Each change of a subnet's owner in 90 days, the block, and whether the tool would have told it at the block before ([what that shows](../docs/validators.md#who-could-take-over-the-subnet)) |
 | [left-out-calls.json](left-out-calls.json) | How often 107 public subnet repositories make a call that the adapter does not carry |

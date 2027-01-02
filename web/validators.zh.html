@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>谁决定矿工能拿多少？</title>
+<meta name="description" content="Bittensor 子网（subnet）｜比较各子网的打分权重，看看哪些账户能单独决定发放。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/validators.zh.html">
+<meta property="og:title" content="谁决定矿工能拿多少？">
+<meta property="og:description" content="Bittensor 子网（subnet）｜比较各子网的打分权重，看看哪些账户能单独决定发放。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" href="validators.xml" type="application/atom+xml" title="持续的变化">
+<link rel="stylesheet" href="zh.css">
+<link rel="stylesheet" href="bulletin.css">
+<script type="module" src="zh.js"></script>
+<script type="module" src="validators.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">子网上线体检</a>
+  <nav>
+    <a href="./">查代码（英文）</a>
+    <a href="bulletin.zh.html">奖励去向</a>
+    <a href="rules.zh.html">规则变动</a>
+    <a href="why.zh.html">矿工收入</a>
+    <a href="newcomers.zh.html">新矿工</a>
+    <a href="validators.xml">订阅变动</a>
+    <a href="join.zh.html">进场前体检</a>
+    <a lang="en" hreflang="en" href="validators.html">English</a>
+  </nav>
+</header>
+
+<main>
+  <h1>谁决定矿工能拿多少？</h1>
+  <p id="summary" role="status">正在读取数据…</p>
+
+  <noscript><p>本页需要 JavaScript，也可以使用 <a href="validators.xml">订阅源</a> 或在电脑上运行 <code>subnet-auditor validators</code>。</p></noscript>
+
+  <form id="mine">
+    <label for="numbers">只看这些子网</label>
+    <div class="field">
+      <input id="numbers" name="subnets" type="text" inputmode="text" placeholder="12, 50, 73" autocomplete="off" maxlength="300">
+      <button>查看</button>
+    </div>
+    <p class="quiet">网址会保留子网编号，收藏后下次可以直接打开。</p>
+  </form>
+
+  <div id="key"><p>
+    粗条表示子网（subnet）的全部打分权重（scoring power），每段代表一个账户，权重从高到低排列。越过竖线的深色段表示一个账户说了算（decides alone）。细条显示过去 90 天，深色表示由当前账户决定，灰色表示由其他账户决定，浅色表示需要多个账户共同决定，空白表示未读取。
+  </p></div>
+
+  <div id="board"></div>
+
+  <section id="about">
+    <h2>这些数据能说明什么？</h2>
+    <p>
+      验证者（validator）在链上给矿工（miner）打分，分数的权重取决于验证者背后的质押量。对每个矿工，链会找出至少一半权重支持的最高分，并把更高的分数截到这里。因此，一个账户掌握一半权重就能单独决定结果。
+    </p>
+    <p>
+      规则允许这样做。新子网通常由子网主人（owner）运行首个验证者。这时，所有矿工的发放（payout）取决于一个程序和一把钥匙，其他人无法靠投票纠正其中的错误。别人借给验证者的权重也可以收回。
+    </p>
+    <p>
+      “其他账户会给出相同结果”指去掉决定性账户的评分，重算最近一次发放后，结果相同。结果有差异只表示判断不同。程序可能各不相同，也可能有些账户还没更新评分。链上没有记录动机。
+    </p>
+    <p>
+      为核对规则理解是否正确，工具会重算每次发放，并与链上记录对照，容差为发放总量的百分之一。 <span id="checked"></span>
+    </p>
+    <p>
+      子网注册满一年后，如果另一个账户锁定了足够多的 alpha 且时间足够长，就能直接接管（take over）子网。子网主人也可以主动换账户，多数会提前五天公告。页面优先列出这两类即将发生的变动。新账户也可能仍由原来的人管理。
+    </p>
+    <p>
+      这里的账户指冷钥（coldkey）。一个人可以有多个账户，多人也可以共用一个账户。名称由账户自行填写。每天读取一次发放记录。
+    </p>
+    <p id="left-out"></p>
+    <p>也可以在电脑上查一个子网</p>
+    <pre><code>uvx subnet-auditor validators 12</code></pre>
+  </section>
+</main>
+
+<footer>
+  <p>
+    发现错误或遗漏？ <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public/issues/new?template=first-try.md">请告诉我们</a>。采用 MIT 许可，
+    <a href="https://github.com/lotuslilili5-blip/subnet-launch-readiness-auditor-public">查看源代码</a>。页面无后端服务，不用 Cookie，也不做访问统计。
+  </p>
+</footer>
+</body>
+</html>

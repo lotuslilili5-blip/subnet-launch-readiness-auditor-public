@@ -5,6 +5,7 @@
 # And does the tool still read every way in which the chain burns rewards? The chain's own books say it.
 # And does it still know the rule by which the chain turns validators' scores into the miners' pay?
 # And does it still read each rule of a subnet where the chain keeps it, with the chain's own defaults?
+# And does it still know the rule by which a newcomer takes somebody's place?
 # And are the public pages still made anew?
 name: early-warning
 
@@ -19,6 +20,7 @@ on:
       - "tools/check_owners.py"
       - "tools/check_rules.py"
       - "tools/check_newcomers.py"
+      - "tools/check_line.py"
   workflow_dispatch: # clock.yml does it every day
 
 permissions:
@@ -48,11 +50,12 @@ jobs:
           python-version: "3.12"
       # What the tool says is burned, against what the chain has booked as burned. The miners' pay that it works out,
       # against what the chain has written down. Who could take a subnet over, the rules of each subnet, and its places,
-      # against what the node itself answers. What each miner was paid, against the chain's record of the payouts.
+      # against what the node itself answers. What each miner was paid, against the chain's record of the payouts. Who has
+      # to go when somebody takes a place, against whose place it was.
       # One after the other: they ask the same public node.
       - name: Is what the tool says what the chain's own books say?
         id: check
-        run: python3 tools/daily.py check_ledger check_scores check_owners check_rules check_newcomers
+        run: python3 tools/daily.py check_ledger check_scores check_owners check_rules check_newcomers check_line
 
   page:
     runs-on: ubuntu-latest
@@ -60,7 +63,7 @@ jobs:
     steps:
       - name: Are the public pages from the last 24 hours?
         run: |
-          for name in bulletin validators rules newcomers; do
+          for name in bulletin validators rules newcomers join; do
             curl --fail --silent --show-error --retry 5 --retry-all-errors --output $name.json \
               https://lotuslilili5-blip.github.io/subnet-launch-readiness-auditor-public/$name.json
             age=$(( ($(date +%s) - $(jq .moment $name.json)) / 3600 ))

@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 from auditor import __main__ as program
@@ -358,6 +359,19 @@ class WordsTests(unittest.TestCase):
         text = told(powers={0: 1.0}, scores={0: {3: 1}}, booked={3: 1.0})
         self.assertIn("16 hours from now, and then nobody's do: the chain pays no miner.", text)
         self.assertNotIn("gives no new scores", told(powers={0: 0.4, 1: 0.35, 2: 0.25}))
+
+    def test_they_may_have_run_out_since_the_payout(self):
+        """The newest block is a while after the last payout: in between scores can have become too old."""
+        found = read(subnet(powers={0: 0.15, 1: 0.55, 2: 0.15, 3: 0.15}, names={OTHER: "Two"}))
+        later = replace(found, latest=found.main.decider.until + 1)
+        self.assertIn(
+            "If Two has given no new scores since this payout, its scores have stopped counting. "
+            "Then no account decides alone.",
+            scores.to_markdown(later),
+        )
+        self.assertIn(
+            "stop counting 1 minute from now", scores.to_markdown(replace(later, latest=later.latest - 1))
+        )
 
     def test_one_validator_that_is_not_the_owner_s(self):
         text = scores.to_markdown(

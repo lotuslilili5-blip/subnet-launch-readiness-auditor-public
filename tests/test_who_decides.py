@@ -28,8 +28,7 @@ ALONE, EVEN = {0: 0.6, 1: 0.3, 2: 0.1}, {0: 0.4, 1: 0.35, 2: 0.25}
 SAME = {who: {3: 1} for who in (0, 1, 2)}
 
 
-def subnet(netuid: int, powers=ALONE, given=SAME, booked=None, **more) -> Votes:
-    names = {2: "Strong <b>", 3: "Third"}
+def subnet(netuid: int, powers=ALONE, given=SAME, booked=None, strong="Strong <b>", **more) -> Votes:
     return Votes(
         ACCOUNTS,
         powers,
@@ -37,7 +36,7 @@ def subnet(netuid: int, powers=ALONE, given=SAME, booked=None, **more) -> Votes:
         {3: 1.0} if booked is None else booked,
         netuid=netuid,
         name=f"N{netuid}",
-        names=names,
+        names={2: strong, 3: "Third"},
         **more,
     )
 
@@ -245,6 +244,13 @@ class PageTests(unittest.TestCase):
         found = gather(subnet(1, EVEN), kept=kept)["subnets"][0]["changed"]
         self.assertEqual(found["said"], "Nobody decides alone now. In the week before: the owner.")
 
+    def test_a_name_stands_as_its_owner_wrote_it(self):
+        kept = page.Kept()
+        days(kept, 1, dict.fromkeys(range(2, 30), OWNER) | {1: OTHER})
+        (found,) = gather(subnet(1, {0: 0.3, 1: 0.6, 2: 0.1}, strong="tao.bot"), kept=kept)["subnets"]
+        self.assertEqual(found["changed"]["said"], "tao.bot decides now. In the week before: the owner.")
+        self.assertEqual([some["who"] for some in found["spells"]], ["The owner", "tao.bot"])
+
     def test_the_feed(self):
         kept = page.Kept()
         days(kept, 2, dict.fromkeys(range(2, 30), OTHER) | {1: OWNER})
@@ -363,7 +369,15 @@ class PageTests(unittest.TestCase):
 
     def test_what_the_repository_brings_along_can_be_read(self):
         kept = page.brought()
-        self.assertGreater(len(kept.days), 14)
+        self.assertGreaterEqual(len(kept.days), 80)
+        told = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(f"{sum(map(len, kept.days.values())):,} readings, one for each subnet and day", told)
+        self.assertEqual(
+            sorted(kept.days), list(range(min(kept.days), max(kept.days) + 1))
+        )  # no day is missing
+        self.assertFalse(
+            [day for day, some in kept.days.items() if len(some) < 100 or set(page.LEFT_OUT) & set(some)]
+        )
         self.assertTrue(
             all(who in kept.names for day in kept.days.values() for who, _ in day.values() if who)
         )

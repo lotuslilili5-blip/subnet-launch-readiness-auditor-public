@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import random
 import struct
 import unittest
 from unittest import mock
@@ -161,6 +162,41 @@ class ChangeTests(unittest.TestCase):
         )
         found = changes(ask, [((7, "Tempo"), HEAD - 1000, None, HEAD, one(200, 2))])
         self.assertEqual([one.block for one in found], [HEAD - 300, HEAD - 900])
+
+    def test_one_change_is_found_in_few_rounds(self) -> None:
+        """Each round waits for the node, and it counts how much of the past is looked up."""
+        for ago in (1, 2, 1_001, 3_600, 7_199, 7_200):
+            ask = Past((HEAD - DAY + ago, 7, "Tempo", one(200, 2)))
+            found = changes(ask, [((7, "Tempo"), HEAD - DAY, None, HEAD, one(200, 2))])
+            self.assertEqual([one.block for one in found], [HEAD - DAY + ago])
+            # seven rounds of three questions, and two about the block itself and the one before
+            self.assertLessEqual(ask.asked.count("state_queryStorageAt"), 7 * 3 + 2)
+            self.assertLessEqual(ask.asked.count("chain_getBlockHash"), 4)
+
+    def test_every_change_is_found_however_many_there_are(self) -> None:
+        for seed in range(30):
+            draw = random.Random(seed)
+            steps = []
+            for netuid in (7, 8, 9):
+                for block in draw.sample(range(HEAD - 3 * DAY + 1, HEAD + 1), draw.choice((0, 1, 2, 9, 40))):
+                    steps.append((block, netuid))
+            # a value that was there before never comes back
+            told = [
+                (block, netuid, "Tempo", one(1_000 + n, 2)) for n, (block, netuid) in enumerate(sorted(steps))
+            ]
+            found = history(Past(*told), [7, 8, 9], HEAD - 3 * DAY, HEAD)
+            self.assertEqual(
+                [(one.block, one.netuid) for one in found], sorted(steps, key=lambda s: (-s[0], s[1]))
+            )
+
+    def test_many_changes_do_not_ask_for_more_than_they_need(self) -> None:
+        """A public node counts the questions: with many changes at a time each is halved, as no wait is saved."""
+        steps = [
+            (HEAD - 40 * DAY + 5 + number * 7_211, 7, "Tempo", one(1_000 + number, 2)) for number in range(39)
+        ]
+        ask = Past(*steps)
+        self.assertEqual(len(history(ask, [7], HEAD - 40 * DAY, HEAD)), 39)
+        self.assertLessEqual(ask.asked.count("state_queryStorageAt"), 41 + 39 * 14 + 2 * 39 + 1)
 
     def test_the_default_written_down_is_no_change(self) -> None:
         ask = Past(

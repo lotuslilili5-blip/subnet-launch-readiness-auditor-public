@@ -260,9 +260,15 @@ class CommandGroupTests(StartCase):
 
     def test_typer_registry_must_be_traceable(self):
         self.put("demo/work.py", self.WORK)
-        for old, new in [("('demo.work',)", "modules"), ("\nbind()", ""), ("add(cli)", "add(other)"),
-                         ("import importlib", "return\n    import importlib"), ("import typer", "import fake as typer"),
-                         ("import importlib", "import custom as importlib"), ("module, 'register'", "other, 'register'")]:
+        for old, new in [
+            ("('demo.work',)", "modules"),
+            ("\nbind()", ""),
+            ("add(cli)", "add(other)"),
+            ("import importlib", "return\n    import importlib"),
+            ("import typer", "import fake as typer"),
+            ("import importlib", "import custom as importlib"),
+            ("module, 'register'", "other, 'register'"),
+        ]:
             with self.subTest(old=old):
                 self.put("demo/__init__.py", self.REGISTRY.replace(old, new))
                 self.assertStart("miner", "fail")
@@ -389,6 +395,8 @@ class UnclearStartTests(StartCase):
         self.readme("## Validators\n\n```bash\npython tools/work.py run\n```\n")
         self.assertUnclear("validator", "README.md")
         self.readme("## Validators\n\n```bash\npython tools/work.py approve list.json\n```\n")
+        self.assertStart("validator", "fail")
+        self.readme("## How a validator's scores are checked\n\n```bash\npython tools/work.py run\n```\n")
         self.assertStart("validator", "fail")
 
     def test_a_program_that_sets_weights_is_a_sign_of_the_validator(self):

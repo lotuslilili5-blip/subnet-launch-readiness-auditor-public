@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import random
 import time
 import unittest
 from unittest import mock
@@ -12,7 +13,7 @@ from unittest import mock
 from auditor import newcomers
 from auditor.accounts import hashed
 from auditor.chain import KNOWN_RUNTIME, RAO, ChainError, storage_key
-from auditor.newcomers import EVERY, Newcomer, Reading, follow, summary
+from auditor.newcomers import EVERY, Newcomer, Reading, Sale, accounts, follow, readings, summary, terms
 from auditor.update.receipt import TIME_KEY
 from tests.fake_chain import five, text
 from tests.fake_votes import account, key, many, u16
@@ -70,6 +71,189 @@ class FollowTests(unittest.TestCase):
         )
         self.assertEqual([(one.uid, one.entered, one.gone, bool(one.paid)) for one in found],
                          [(1, 1000, False, False), (3, 1500, True, False), (2, 2000, False, True)])  # fmt: skip
+
+
+class MoneyTests(unittest.TestCase):
+    """What a place cost, and what it has brought since, both in TAO."""
+
+    def at(self, block, entered, pay=None, fees=0, **more) -> Reading:
+        given = {"tempo": 360, "alpha": 0.5} | more
+        return Reading(block, 1, tuple(entered), pay or {}, frozenset(), fees, **given)
+
+    def test_those_who_came_share_what_was_paid_for_places(self) -> None:
+        found = follow([], self.at(3600, [10, 20], fees=500), self.at(7200, [5000, 20, 6000], fees=1100))
+        self.assertEqual([(one.cost, one.got, one.back) for one in found], [(300, 0, None)] * 2)
+
+    def test_each_one_paid_the_price_of_the_moment(self) -> None:
+        """800 rao at the reading. It halves within 360 blocks, and each sale makes it half as much again."""
+        sale = Sale(800, 100, 10**6, 360, 1.5)
+        before = self.at(3600, [10] * 4, fees=500, sale=sale)
+        entered = [4320, 3960, 10, 3960]  # two in one block: 400 and 600, nobody knows who was first
+        found = follow([], before, self.at(7200, entered, fees=1950))
+        self.assertEqual(
+            [(one.entered, one.uid, one.cost) for one in found],
+            [(3960, 1, 500), (3960, 3, 500), (4320, 0, 450)],
+        )
+        found = follow([], before, self.at(7200, entered, fees=3400))  # others came, and had gone again
+        self.assertEqual([one.cost for one in found], [1000, 1000, 900], "together it is what was paid")
+        found = follow([], before, self.at(7200, entered, fees=3400, locked=0.5))
+        self.assertEqual([one.cost for one in found], [2000, 2000, 1800])
+        found = follow([], before, self.at(7200, entered, fees=500))
+        self.assertEqual([one.cost for one in found], [0, 0, 0])
+        for more in (
+            {"fees": 3400, "locked": 1.0},
+            {"fees": 499},
+        ):  # nothing was counted, or the counter fell
+            found = follow([], before, self.at(7200, entered, **more))
+            self.assertEqual([one.cost for one in found], [None] * 3)
+
+    def test_the_price_stays_within_its_limits(self) -> None:
+        for sale, blocks, prices in (
+            (Sale(800, 300, 1000, 360, 1.5), [3600 + 360 * 9, 3600 + 360 * 10], [300, 300]),
+            (Sale(800, 300, 1000, 360, 1.5), [3960, 3961], [400, 600 * 2 ** (-1 / 360)]),
+            (Sale(800, 300, 1000, 0, 1.5), [3700, 3800, 3900], [800, 1000, 1000]),
+            (Sale(800, 0, 0, 360, 1.5), [3700, 3800], [0, 0]),
+            (Sale(800, 700, 600, 360, 1.5), [3700, 3800], [600, 600]),
+        ):
+            told = sale.prices(3600, blocks)
+            self.assertEqual([round(told[block]) for block in blocks], [round(price) for price in prices])
+        found = follow(
+            [], self.at(3600, [10], sale=Sale(0, 0, 0, 360, 2)), self.at(7200, [5000, 6000], fees=8)
+        )
+        self.assertEqual([one.cost for one in found], [4, 4], "without a price all are given the same")
+
+    def test_the_owner_changes_the_rule_for_the_price_between_two_readings(self) -> None:
+        """Nobody reads the block of the change. It is the one with which the sum and the price at the end come out."""
+        old, came = Sale(800_000, 500_000, 10**9, 360, 1.5), [3700, 4200, 4201, 5500, 5501, 5502, 6900]
+        for new, at in (
+            ((50_000, 10**9, 360, 1.5), 4900),  # a lower limit
+            ((900_000, 10**9, 360, 1.5), 4201),
+            ((500_000, 10**9, 2160, 1.5), 3800),  # it takes longer to halve
+            ((500_000, 10**9, 0, 1.5), 5501),
+            ((500_000, 10**9, 360, 1.0), 5502),  # a sale moves it no more
+            ((500_000, 600_000, 360, 1.5), 3601),
+            ((50_000, 10**9, 360, 1.5), 7200),  # after all of them
+        ):
+            with self.subTest(new=new, at=at):
+                paid, price = self.on_the_chain(old, Sale(0, *new), at, came, 7200)
+                before, whole = self.at(3600, [10] * 7, fees=500, sale=old), round(sum(paid))
+                after = self.at(7200, came, fees=500 + whole, sale=Sale(round(price), *new))
+                for one_, real in zip(follow([], before, after), paid, strict=True):
+                    self.assertAlmostEqual(one_.cost / real, 1, delta=0.002, msg=str(one_.entered))
+
+    def test_two_changes_at_different_blocks_are_not_guessed(self) -> None:
+        """Then it stays with the rule before, and together it is what the chain has counted."""
+        old, came = Sale(800_000, 500_000, 10**9, 360, 1.5), [3700, 5500, 6900]
+        before = self.at(3600, [10] * 3, fees=0, sale=old)
+        after = self.at(7200, came, fees=9_000_000, sale=Sale(70_000, 50_000, 10**9, 2160, 1.1))
+        plain = old.prices(3600, came)
+        self.assertEqual(
+            [one_.cost for one_ in follow([], before, after)],
+            [round(9_000_000 * plain[block] / sum(plain.values())) for block in came],
+        )
+
+    def on_the_chain(
+        self, old: Sale, new: Sale, at: int, came: list[int], end: int
+    ) -> tuple[list[float], float]:
+        """Block after block, as the chain does it."""
+        rule, price, paid = old, float(old.price), []
+        for block in range(3601, end + 1):
+            rule = new if block >= at else old
+            price = min(max(price * (0.5 ** (1 / rule.half) if rule.half else 1), rule.low), rule.high)
+            if block in came:
+                paid.append(price)
+                price = min(max(price * rule.times, rule.low), rule.high)
+        return paid, price
+
+    def test_the_rule_for_the_price_is_the_one_on_the_chain(self) -> None:
+        for rule, sale in (
+            (None, Sale(3 * RAO // 100, 500_000, 100 * RAO, 360, 1.26)),
+            ((720, 1.5), Sale(3 * RAO // 100, 500_000, 100 * RAO, 720, 1.5)),
+            ((0, 0.5, 7, 5 * RAO), Sale(3 * RAO // 100, 7, 5 * RAO, 0, 1.0)),
+        ):
+            (told,) = readings(Node({7: STEPS}, rule=rule), [7], LAST, hex(LAST)).values()
+            self.assertEqual(told.sale, sale)
+
+    def test_the_part_that_is_locked_belongs_to_the_price(self) -> None:
+        (one_,) = follow([], self.at(3600, [10]), self.at(7200, [5000], fees=600, locked=0.25))
+        self.assertEqual(one_.cost, 800)
+
+    def test_without_a_reading_before_the_price_is_not_known(self) -> None:
+        (one_,) = follow([], None, self.at(7200, [5000], {0: 400}, fees=600))
+        self.assertEqual((one_.cost, one_.back), (None, None))
+        found = follow([], self.at(3600, [10], fees=900), self.at(7200, [5000], fees=600))  # begun anew
+        self.assertEqual(found[0].cost, None)
+
+    def test_the_pay_between_two_readings_is_the_middle_of_both(self) -> None:
+        """It came in block 5,400 and got 0, then 360, then 720 rao of alpha with a payout, and an alpha is half a TAO."""
+        first, second, third = (
+            self.at(3600, [10]),
+            self.at(7200, [5400], {0: 360}, fees=1000),
+            self.at(10800, [5400], {0: 720}, fees=1000),
+        )
+        found = follow([], first, second)
+        self.assertEqual(found[0].got, 180 * 1800 // 360 // 2)
+        found = follow(found, second, third)
+        self.assertEqual((found[0].got, found[0].back), (450 + 540 * 10 // 2, (7200, 10800)))
+
+    def test_the_owner_changes_how_often_the_subnet_pays(self) -> None:
+        """A payout is for the blocks since the one before it: 20 times as many, 20 times as much, and the same a day."""
+        first = self.at(3600, [10])
+        second = self.at(7200, [3601], {0: 7200}, fees=10**6, tempo=7200)
+        found = follow([], first, second)
+        self.assertEqual(found[0].got, round(3599 / 2 / 2))
+        found = follow(found, second, self.at(10800, [3601], {0: 360}, fees=10**6))
+        self.assertAlmostEqual(found[0].got, (3599 // 2 + 3600) // 2, delta=1)
+        found = follow(
+            found,
+            self.at(10800, [3601], {0: 360}, fees=10**6),
+            self.at(14400, [3601], {0: 720}, fees=10**6, tempo=720),
+        )
+        self.assertAlmostEqual(found[0].got, (3599 // 2 + 7200) // 2, delta=1)
+
+    def test_the_interval_is_the_one_on_the_chain(self) -> None:
+        node = Node({7: STEPS}, tempo=720)
+        (told,) = readings(node, [7], LAST, hex(LAST)).values()
+        self.assertEqual(told.tempo, 720)
+        self.assertEqual(terms(node, [7], hex(LAST))[7].a_day(RAO)[0], 10)
+
+    def test_who_is_gone_was_paid_until_somebody_else_took_the_place(self) -> None:
+        """The block is known: it is the one in which whoever has the place now came."""
+        before, now = self.at(7200, [5400], {0: 720}), self.at(10800, [9000], {0: 720}, fees=7)
+        for cost, back in ((10, (5400, 7200)), (1850, (7200, 9000)), (1851, None)):
+            first = (5400, 7200) if cost == 10 else None
+            some = [one(uid=0, entered=5400, last=7200, pay=720, cost=cost, got=50, back=first)]
+            gone, came = follow(some, before, now)
+            self.assertEqual((gone.gone, gone.got, gone.back), (True, 50 + 720 * 5 // 2, back))
+            self.assertEqual((gone.last, gone.end, gone.held, gone.pay), (7200, 9000, 3600, 0))
+            self.assertEqual((came.cost, came.got, came.held), (7, 360 * 5 // 2, 1800))
+            after, _ = follow([gone, came], now, self.at(14400, [9000], {0: 720}))
+            self.assertEqual(after, gone)  # and no more after that
+
+    def test_when_a_place_was_taken_away_is_not_known(self) -> None:
+        """So no pay is counted for that time, and it was held until the next reading at most."""
+        before, now = self.at(7200, [10, 5400], {1: 720}), self.at(10800, [10])
+        (gone,) = follow([one(uid=1, entered=5400, last=7200, pay=720, cost=10, got=5)], before, now)
+        self.assertEqual((gone.gone, gone.got, gone.back, gone.end, gone.held), (True, 5, None, 10800, 5400))
+
+    def test_which_pays_were_seen_at_one_reading_only(self) -> None:
+        """Where many are that short, others will have come and gone between two readings."""
+        found = []
+        before = self.at(0, [])
+        for number, pay in enumerate([{0: 5}, {1: 5}, {0: 5, 1: 5}, {0: 5}, {2: 5}, {0: 5, 2: 5}], 1):
+            last = (
+                3000 if number < 6 else 3600 * 5 + 9
+            )  # somebody else has the third place at the last reading
+            now = self.at(3600 * number, [1000, 2000, last], pay)
+            found, before = follow(found, before, now), now
+        self.assertEqual(
+            [(one.times, one.once, one.run) for one in found],
+            [(3, 1, 1), (1, 0, 0), (1, 1, 0), (1, 0, 1)],
+        )
+
+    def test_a_free_place_without_pay_has_brought_nothing_back(self) -> None:
+        found = follow([], self.at(3600, [10]), self.at(7200, [5000, 6000], {1: 360}))
+        self.assertEqual([(one.cost, bool(one.back)) for one in found], [(0, False), (0, True)])
 
 
 class NumberTests(unittest.TestCase):
@@ -138,7 +322,16 @@ class Node:
         dividends=(),
         alone=False,
         open_=True,
+        fees=None,
+        locked=0,
+        tempo=None,
+        rule=(0, 1.0),
     ) -> None:
+        self.tempo, self.rule = (
+            tempo,
+            rule,
+        )  # the price halves within so many blocks, and each sale multiplies it
+        self.fees, self.locked, self.repository = fees or (lambda block: 0), locked, ""
         self.price, self.dividends, self.alone, self.open = price, dividends, alone, open_
         self.steps, self.born, self.split, self.keeps, self.seen = steps, born or {}, split, keeps, set()
         self.started, self.places, self.head = started, places, head
@@ -152,7 +345,8 @@ class Node:
             told |= {
                 storage_key("NetworksAdded", netuid): b"\1",
                 storage_key("NetworkRegisteredAt", netuid): self.born.get(netuid, 100).to_bytes(8, "little"),
-                storage_key("SubnetIdentitiesV3", netuid, "blake2"): text(f"Name {netuid}") + text(""),
+                storage_key("SubnetIdentitiesV3", netuid, "blake2"): text(f"Name {netuid}")
+                + text(self.repository),
                 storage_key("SubnetworkN", netuid): len(here).to_bytes(2, "little"),
                 storage_key("SubnetOwner", netuid): account(OWNER),
                 storage_key("SubtokenEnabled", netuid): bytes([self.started]),
@@ -168,6 +362,18 @@ class Node:
                 storage_key("SubnetTAO", netuid): (1000 * RAO).to_bytes(8, "little"),
                 storage_key("SubnetAlphaIn", netuid): (100_000 * RAO).to_bytes(8, "little"),
             }
+            told[storage_key("RAORecycledForRegistration", netuid)] = self.fees(block).to_bytes(8, "little")
+            if self.tempo:
+                told[storage_key("Tempo", netuid)] = u16(self.tempo)
+            if self.rule:
+                told[storage_key("BurnHalfLife", netuid)] = u16(self.rule[0])
+                told[storage_key("BurnIncreaseMult", netuid)] = int(self.rule[1] * 2**64).to_bytes(
+                    16, "little"
+                )
+                for name, limit in zip(("MinBurn", "MaxBurn"), self.rule[2:]):
+                    told[storage_key(name, netuid)] = limit.to_bytes(8, "little")
+            if self.locked:
+                told[storage_key("CollateralLockShare", netuid)] = u16(self.locked)
             if self.split:
                 told[storage_key("SubnetEmissionWeights", netuid)] = five(*self.split)
             for uid, (entered, hot, _, _) in enumerate(here):
@@ -362,6 +568,10 @@ class CommandTests(unittest.TestCase):
             self.assertIn(said, told)
         free = Node({7: [STEPS[0], (came + 5, [*OLD, (came, 20, RAO, False)])]}, places=99, price=0)
         self.assertNotIn("of that", self.run_it(free))
+        next_to_nothing = Node({7: [STEPS[0], (came + 5, [*OLD, (came, 20, 1, False)])]}, places=99)
+        told = self.run_it(next_to_nothing)
+        self.assertIn("gets almost 0 alpha a day, worth almost 0 TAO.", told)  # and no millions of days
+        self.assertNotIn("of that", told)
 
     def test_nobody_came(self) -> None:
         self.assertIn("In the last 30 days no miner took a place.", self.run_it(Node({7: STEPS[:1]})))
@@ -501,6 +711,71 @@ class CommandTests(unittest.TestCase):
     def test_no_such_subnet(self) -> None:
         with self.assertRaisesRegex(ChainError, "there is no subnet 7 on finney"):
             self.run_it(Node({8: STEPS}))
+
+    def test_the_money_as_the_chain_keeps_it(self) -> None:
+        """Two came for 0.06 TAO together, half of that locked; one got 2 alpha with a payout, worth 0.02 TAO."""
+        came = LAST - 10 * DAY
+        node = Node({7: STEPS}, fees=lambda block: 3 * RAO + (block > came) * 3 * RAO // 100, locked=32768)
+        found = newcomers.pursue(node, [7], newcomers.grid(HEAD))[7]
+        paid, out = (
+            next(one for one in found if one.account == account(2) and bool(one.paid) is x)
+            for x in (True, False)
+        )
+        self.assertAlmostEqual(paid.cost / RAO, 0.03, 6)
+        self.assertEqual(paid.cost, out.cost)
+        self.assertEqual(paid.back, (came + 2 * EVERY, came + 3 * EVERY))
+        half_days = 20 - 3  # with pay at both ends, after one with pay only at its end
+        self.assertAlmostEqual(paid.got / RAO, (half_days + 0.5) * 10 * 0.02, 6)
+        self.assertEqual((out.got, out.back), (0, None))
+
+    def test_a_part_of_the_price_is_kept_as_a_pledge(self) -> None:
+        text_ = self.run_it(Node({7: STEPS}, price=2 * RAO, locked=32768))
+        self.assertIn(
+            "A place (UID) costs 2 TAO now; 50 % of that is not burned but locked, and only what the miner earns sets it free. "
+            "The rest is not given back, and the price moves",
+            text_,
+        )
+
+    def test_a_place_for_nothing(self) -> None:
+        text_ = self.run_it(Node({7: STEPS}, price=0, locked=32768))
+        self.assertIn(
+            "A place (UID) costs nothing now, and the price moves with every place that is taken.", text_
+        )
+        self.assertNotIn("given back", text_)
+
+    def test_whose_a_place_is_gets_asked_while_the_miner_is_there(self) -> None:
+        """In as few blocks as will do: each costs the public node two answers, and whoever waits some time."""
+        blocks = newcomers.grid(HEAD)
+        for seed in range(25):
+            draw, hot, places, steps, whose = random.Random(seed), 20, [(50, 11, 0, False)] * 4, [], {}
+            for block in blocks:
+                places = (
+                    places[: draw.choice((3, 4))] if seed % 5 == 0 and draw.random() < 0.1 else list(places)
+                )
+                for uid in range(5):
+                    if draw.random() < 0.15 and uid <= len(places):
+                        entered, hot = block - 3000 + uid, draw.randrange(20, 90)
+                        places[uid : uid + 1] = [(entered, hot, 0, False)]
+                        whose[entered] = account(hot // 10)
+                steps.append((block, places))
+            node = Node({7: [(0, [(50, 11, 0, False)] * 4), *steps]})
+            asked = []
+            with mock.patch.object(
+                newcomers, "accounts", side_effect=lambda *given: asked.append(given[2]) or accounts(*given)
+            ):
+                found = newcomers.pursue(node, [7], blocks)[7]
+            self.assertGreater(len(found), 20)
+            self.assertEqual([one.account for one in found], [whose[one.entered] for one in found])
+            self.assertEqual(len(asked), len(set(asked)))
+            self.assertLess(len(asked), 40 if seed % 5 else 50)
+
+    def test_all_who_stay_are_asked_for_at_once(self) -> None:
+        asked = []
+        with mock.patch.object(
+            newcomers, "accounts", side_effect=lambda *given: asked.append(given[2]) or accounts(*given)
+        ):
+            newcomers.pursue(Node({7: STEPS}), [7], newcomers.grid(HEAD))
+        self.assertEqual(len(asked), 2)  # one who was pushed out after two days, and all the others
 
     def test_going_on_from_what_is_known_gives_the_same(self) -> None:
         node = Node({7: STEPS, 9: STEPS[1:]})

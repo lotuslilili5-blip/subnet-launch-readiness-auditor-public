@@ -82,6 +82,27 @@ class CommandTests(DocumentCase):
             ],
         )
 
+    def test_a_heading_about_something_of_the_miner_does_not_start_it(self):
+        self.put("app/replay.py", MAIN)
+        for heading, role in (
+            ("Why did a miner's pay change?", None),
+            ("A validator’s day", None),
+            ("How the miners' rewards are split", None),
+            ("The validator's view of a miner's pay", None),
+            ("Run the miner's server", "miner"),
+            ("Setting up your validator’s node", "validator"),
+            ("For miners", "miner"),
+            ("Miner: the validator's questions", None),
+        ):
+            with self.subTest(heading=heading):
+                self.put("README.md", f"# Demo\n\n## {heading}\n\n```sh\npython app/replay.py\n```\n")
+                self.assertEqual([one[1] for one in self.commands()], [role])
+        self.put(
+            "README.md",
+            "# Demo\n\n## Validator\n\n### The validator's settings\n\n```sh\npython app/replay.py\n```\n",
+        )
+        self.assertEqual([one[1] for one in self.commands()], ["validator"])
+
     def test_an_indented_command_over_several_lines(self):
         self.put("miner/engine.py", MAIN)
         self.put(

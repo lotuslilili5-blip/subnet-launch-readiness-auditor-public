@@ -1,5 +1,5 @@
 // The page about rules: rules.json, made by rules.py, as a log of 90 days, as one subnet's rules, or as one rule.
-import { count, day, drawn, elsewhere, make, minute, on } from "./dom.js";
+import { literal, word, count, day, drawn, elsewhere, make, minute, on } from "./dom.js";
 
 const DAY = 86_400;
 const OPEN = 14; // days of the log that are not folded
@@ -25,7 +25,7 @@ function moves(all, some, whole = false) {
     make("dd", {}, whole ? `${all.rules[one.rule].name}: ` : "", ...moved(one, whole ? (words) => words : brief), whose(one)))));
 }
 
-const title = (one) => one.name || "Without a name";
+const title = (one) => one?.name ? literal(one.name) : "Without a name";
 const at = (moment) => Math.floor(moment / DAY);
 
 function days(all, changes) {
@@ -54,11 +54,11 @@ function log(all, changes) {
     const { some } = groups.at(-1);
     some.set(one.netuid, [...(some.get(one.netuid) ?? []), one]);
   }
-  const names = new Map(all.subnets.map((one) => [one.netuid, title(one)]));
+  const names = new Map(all.subnets.map((one) => [one.netuid, one]));
   const sections = groups.map(({ when, some }) => make("section", { class: "day", id: `day-${when}` },
     make("h2", {}, on(long, when * DAY)),
     ...[...some].map(([netuid, mine]) => make("article", { class: "entry" },
-      make("h3", {}, make("span", { class: "number" }, String(netuid)), make("span", { class: "title" }, link({ subnets: netuid }, names.get(netuid)))),
+      make("h3", {}, make("span", { class: "number" }, String(netuid)), make("span", { class: "title" }, link({ subnets: netuid }, title(names.get(netuid))))),
       moves(all, mine)))));
   const cut = groups.filter(({ when }) => when > at(all.moment) - OPEN).length || Math.min(3, groups.length);
   const rest = sections.slice(cut);
@@ -123,12 +123,12 @@ function subnet(one, all) {
     const own = address(words) || (words !== most && same !== number);
     const others = address(words) ? "" : words === most ? `the same on ${same} of ${all.subnets.length}` : same === number ? `the same on ${same}, as many have ${most}` : `${most} on ${number}, the same on ${same}`;
     return make("tr", {},
-      make("th", { scope: "row" }, address(words) ? rule.name : link({ rule: rule.item }, rule.name), make("p", {}, `${rule.means}${rule.root ? " An owner cannot set it directly." : ""} `, make("code", {}, rule.item))),
+      make("th", { scope: "row" }, address(words) ? rule.name : link({ rule: rule.item }, rule.name), make("p", {}, `${rule.means}${rule.root ? " An owner cannot set it directly." : ""} `, make("code", {}, literal(rule.item)))),
       make("td", { class: own && !address(words) ? "own" : "" }, words),
       make("td", {}, others, address(words) ? "" : shares(rule.values, here, all)));
   };
   return make("section", { class: "rulebook", id: `subnet-${one.netuid}` },
-    make("h2", {}, `Subnet ${one.netuid}, ${title(one)}`),
+    make("h2", {}, `Subnet ${one.netuid}, `, title(one)),
     make("h3", {}, `Changed since ${since}`),
     some.length ? moves(all, some, true) : make("p", {}, "Nothing."),
     ...GROUPS.flatMap(([whom, words]) => [make("h3", {}, words),
@@ -147,17 +147,17 @@ function single(all, item) {
   if (index < 0) return [`There is no rule "${item}" on this page.`, [make("p", {}, link({}, "Show the changes of all subnets"))]];
   const rule = all.rules[index];
   const some = all.changes.filter((one) => one.rule === index);
-  const names = new Map(all.subnets.map((one) => [one.netuid, title(one)]));
+  const names = new Map(all.subnets.map((one) => [one.netuid, one]));
   const rows = rule.values.map(([words, number], place) => make("tr", {},
     make("th", { scope: "row" }, words),
     make("td", {}, count(number, "subnet"), shares(rule.values, place, all)),
     make("td", {}, make("span", { class: "which" }, ...all.subnets.filter((one) => one.here[index] === place).map((one) => make("a", { href: `?subnets=${one.netuid}`, title: title(one) }, String(one.netuid)))))));
   return [`${rule.name}. ${rule.means}${rule.root ? " An owner cannot set it directly." : ""}`, [
-    make("section", { class: "rulebook" }, make("h2", {}, rule.name), make("p", {}, "On the chain: ", make("code", {}, rule.item)), table(["Value", "How many", "Which"], rows),
+    make("section", { class: "rulebook" }, make("h2", {}, rule.name), make("p", {}, "On the chain: ", make("code", {}, literal(rule.item))), table(["Value", "How many", "Which"], rows),
       make("h3", {}, `Changed since ${on(day, all.moment - (all.block - all.first) * 12)}`),
       some.length
         ? make("dl", { class: "moves" }, ...some.map((one) => make("div", {}, make("dt", {}, `${on(minute, one.moment)}, block ${one.block.toLocaleString("en")}`),
-          make("dd", {}, link({ subnets: one.netuid }, `${one.netuid}, ${names.get(one.netuid)}`), ": ", ...moved(one)))))
+          make("dd", {}, link({ subnets: one.netuid }, `${one.netuid}, `, title(names.get(one.netuid))), ": ", ...moved(one)))))
         : make("p", {}, "Nobody has changed it.")),
     make("p", {}, link({}, "Show the changes of all subnets"))]];
 }
@@ -177,11 +177,11 @@ try {
     choice.append(make("optgroup", { label: words }, ...all.rules.filter((one) => one.for === whom && !address(one.values[0][0])).map((one) => make("option", { value: one.item }, one.name))));
   }
   if (rule) choice.value = rule;
-  if (all.left_out) document.querySelector("#left-out").textContent = `${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`;
-  summary.replaceChildren(text, make("br"), make("span", { class: "quiet" }, `Read at block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.`));
+  if (all.left_out) document.querySelector("#left-out").replaceChildren(word(`${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`));
+  summary.replaceChildren(word(text), make("br"), make("span", { class: "quiet" }, `Read at block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.`));
   document.querySelector("#board").replaceChildren(...parts.filter(Boolean));
   open(location.hash);
   if (location.hash) document.querySelector(/^#(day|subnet)-\d+$/.test(location.hash) ? location.hash : "#board")?.scrollIntoView();
 } catch (error) {
-  summary.textContent = `The page's data could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`;
+  summary.replaceChildren(word(`The page's data could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`));
 }

@@ -57,11 +57,18 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(self.run_it(1, 0)[0], 0)
         self.assertEqual(self.run_it(2, 2)[0], 1, "a check that breaks is no check that passes")
 
+    def test_what_went_wrong_in_a_past_block_is_not_looked_at_again(self) -> None:
+        """Somebody else went than the line said: in a minute the check would look at newer places, and find nothing."""
+        code, out, told = self.run_it(1, names=("check_line",))
+        self.assertEqual((code, out, self.slept), (1, "differs=true\n", []))
+        self.assertIn("check_line: SOMETHING DIFFERS", told)
+        self.assertEqual(self.run_it(3, 0, names=("check_line",))[0], 0)
+
     def test_each_check_says_when_the_node_was_away(self) -> None:
         """With exit code 3, and not with the 1 of a difference."""
         daily_check = (ROOT / ".github" / "workflows" / "early-warning.yml").read_text(encoding="utf-8")
         names = re.search(r"tools/daily\.py ([\w ]+)", daily_check)[1].split()
-        self.assertEqual(len(names), 5)
+        self.assertEqual(len(names), 6)
         for name in names:
             text = (ROOT / "tools" / f"{name}.py").read_text(encoding="utf-8")
             self.assertIn("raise SystemExit(3) from None", text, name)

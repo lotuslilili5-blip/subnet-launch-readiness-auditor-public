@@ -266,3 +266,18 @@ test("without its data the page says so", async () => {
   await page.goto(home);
   await page.waitForFunction(() => /could not be loaded/.test(document.querySelector("#summary").textContent));
 });
+
+test("the Chinese report translates the whole description around verbatim code", async () => {
+  const example = structuredClone(BULLETIN);
+  example.subnets[1].code.sections[0].lines = [{ text: "the code of `Owner` changed (`src/v2.py`)" }];
+  data = JSON.stringify(example);
+  await page.goto(home.replace(".html", ".zh.html") + "?subnets=2");
+  await page.waitForSelector("#subnet-2 h4");
+  const line = page.locator("#subnet-2 li").filter({ hasText: "src/v2.py" });
+  assert.deepEqual(await line.locator("code").allTextContents(), ["Owner", "src/v2.py"]);
+  assert.match(await line.innerText(), /代码有变动/);
+  assert.equal(await page.locator("#subnet-2 img").count(), 0);
+  await page.locator(".lanes").press("Home");
+  await page.locator(".lanes").press("ArrowRight");
+  assert.match(await text(".months .now"), /没有发给矿工|链上没有记录/);
+});

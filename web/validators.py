@@ -252,6 +252,12 @@ def _called(who: str | None, owner: str, names: dict[str, str]) -> str:
     return "the owner" if who == owner else short_name(who, names.get(who, ""))
 
 
+def _first(who: str | None, owner: str, names: dict[str, str]) -> str:
+    """The same where a sentence begins. A name stays as it was written."""
+    said = _called(who, owner, names)
+    return said if who and who != owner else f"{said[0].upper()}{said[1:]}"
+
+
 def spells(
     past: list[tuple[int, str | None]], now: str | None, owner: str, names: dict[str, str]
 ) -> list[dict]:
@@ -261,8 +267,7 @@ def spells(
     for (_, who), some in groupby(numbered, key=lambda one: (one[0], one[2])):
         days = [day for _, day, _ in some]
         kind = "several" if who is None else "none" if not who else "now" if who == now else "other"
-        said = _called(who, owner, names)
-        found.append({"first": days[0], "last": days[-1], "who": said[0].upper() + said[1:], "kind": kind})
+        found.append({"first": days[0], "last": days[-1], "who": _first(who, owner, names), "kind": kind})
     return found
 
 
@@ -278,8 +283,7 @@ def changed(past: list[tuple[int, str | None]], today: int, owner: str, names: d
     most = Counter(before).most_common(1)[0][0]
     first = "Nobody decides alone now" if now is None else "No score counts now" if not now else None
     if first is None:
-        said = _called(now, owner, names)
-        first = f"{said[0].upper()}{said[1:]} decides now"
+        first = f"{_first(now, owner, names)} decides now"
     said = f"{first}. In the week before: {_called(most, owner, names)}."
     return {"day": past[at + 1][0], "said": plain(said)}
 

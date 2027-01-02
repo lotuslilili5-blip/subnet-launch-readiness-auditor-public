@@ -1,0 +1,42 @@
+{
+  "schema": "slra-join-together/1",
+  "network": "finney",
+  "from_block": 9630000,
+  "to_block": 9846000,
+  "prices_at_block": 9848941,
+  "days": 30,
+  "subnets": 143,
+  "had_ten_days": 23985,
+  "earned_back": 7992,
+  "paid_less_than_the_price": 4361,
+  "no_pay_observed": 11614,
+  "price_not_known": 18,
+  "lost_the_place_since": 15634,
+  "earned_back_and_lost_the_place_since": 5755,
+  "still_there_and_paid": 1434,
+  "at_the_price_of_today": 9481,
+  "pay_is_often_short": {
+    "subnets": 5,
+    "had_ten_days": 2538,
+    "no_pay_observed": 2317
+  },
+  "ten_or_more_had_ten_days": 86,
+  "of_these_earned_back": {
+    "nine of ten or more": 3,
+    "half or more": 14,
+    "from a tenth up to half": 30,
+    "fewer than a tenth": 20,
+    "nobody": 19
+  },
+  "nobody_and_not_started": 3,
+  "earned_back_on_the_middle_subnet_within_hours": 52,
+  "middle_price_of_a_place_today_tao": 0.01,
+  "places_paid_today": 5264,
+  "places_taken_today": 35490,
+  "above_a_machine_of_tao_a_day": {
+    "0.01": 5210,
+    "0.03": 1805,
+    "0.1": 862,
+    "0.3": 397
+  }
+}

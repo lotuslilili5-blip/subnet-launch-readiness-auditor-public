@@ -72,6 +72,7 @@ async def migrate(command: list[str], folder: Path, mode: str) -> str:
             - {tool for tool, _, _ in WAY}
             - {"lookup_bittensor_name", "check_bittensor_code", "check_launch", "explain_update"}
             - {
+                "check_before_joining",
                 "check_miner_rewards",
                 "check_validators",
                 "explain_miner_pay",

@@ -1,5 +1,5 @@
 // The page about newcomers: newcomers.json, made by newcomers.py, as one line for each subnet, or as what there is to say about some.
-import { count, day, drawn, elsewhere, make, minute, on } from "./dom.js";
+import { marked, literal, word, count, day, drawn, elsewhere, make, minute, on, share } from "./dom.js";
 
 const FATES = [["paid", "paid at least once"], ["waiting", "present with no pay observed"], ["lost", "replaced with no pay observed"]];
 const ORDERS = [
@@ -9,8 +9,7 @@ const ORDERS = [
   ["soon", "the earliest observed pay", (one) => one.first_pay ?? Infinity],
   ["price", "the lowest price of a place", (one) => (one.open === false ? Infinity : one.price_tao)],
 ];
-const title = (one) => one.name || "Without a name";
-const part = (some, all) => (!some ? "0 %" : some === all ? "100 %" : `${Math.min(99, Math.max(1, Math.round((100 * some) / all)))} %`).replace(" ", "\u00a0");
+const title = (one) => one?.name ? literal(one.name) : "Without a name";
 const much = (value) => (value ? value.toLocaleString("en", { maximumSignificantDigits: 2 }) : "0");
 
 function bar(one) {
@@ -33,8 +32,8 @@ function board(all, by) {
   const rows = some.map((one) => make("tr", {},
     make("th", { scope: "row" }, make("span", { class: "number" }, String(one.netuid)), make("a", { href: `?subnets=${one.netuid}` }, title(one))),
     make("td", { "data-head": "Places taken" }, one.came.toLocaleString("en")),
-    make("td", { class: "bar" }, bar(one), make("p", { class: "quiet" }, one.started || one.paid ? `${part(one.paid, one.came)} ${one.paid ? "paid at least once" : "with observed pay"}` : "not started yet",
-      one.lost ? `, ${part(one.lost, one.came)} replaced with no pay observed` : "", one.miners === 0 ? `; the miners' part is ${part(0)} now` : "")),
+    make("td", { class: "bar" }, bar(one), make("p", { class: "quiet" }, (one.started || one.paid ? `${share(one.paid, one.came)} ${one.paid ? "paid at least once" : "with observed pay"}` : "not started yet") +
+      (one.lost ? `, ${share(one.lost, one.came)} replaced with no pay observed` : "") + (one.miners === 0 ? `; the miners' part is ${share(0)} now` : ""))),
     make("td", { "data-head": "Median time to first observed pay" }, one.paid ? one.within : "–", " ", make("p", { class: "quiet" }, `current protection ${one.protection}`)),
     make("td", { "data-head": "Paid at last sample" }, one.now ? `${one.now.toLocaleString("en")} of ${one.came.toLocaleString("en")}` : "nobody", " ", one.now ? make("p", { class: "quiet" }, `${much(one.tao)} TAO a day`) : null),
     make("td", { "data-head": "A place costs" }, one.open === false ? "closed" : one.price)));
@@ -45,7 +44,7 @@ function board(all, by) {
   const asleep = none.filter((one) => !one.started).length;
   const days = Math.round((all.block - all.first) / 7200);
   const said = came
-    ? `In the last ${days} days miners took ${came.toLocaleString("en")} places on ${some.length} of ${count(all.subnets.length, "subnet")}. Of these newcomers ${part(sum("paid"), came)} have been paid at least once, ${part(sum("now"), came)} were paid at the last sample, and ${part(sum("lost"), came)} were replaced with no pay observed. On ${none.length} of the ${count(ten.length, "subnet")} where ten or more came, no newcomer pay was observed${asleep ? `; ${asleep} of these ${asleep === 1 ? "has" : "have"} not been started yet` : ""}.`
+    ? `In the last ${days} days miners took ${came.toLocaleString("en")} places on ${some.length} of ${count(all.subnets.length, "subnet")}. Of these newcomers ${share(sum("paid"), came)} have been paid at least once, ${share(sum("now"), came)} were paid at the last sample, and ${share(sum("lost"), came)} were replaced with no pay observed. On ${none.length} of the ${count(ten.length, "subnet")} where ten or more came, no newcomer pay was observed${asleep ? `; ${asleep} of these ${asleep === 1 ? "has" : "have"} not been started yet` : ""}.`
     : `In the last ${days} days no miner took a place.`;
   const heads = ["Subnet", "Places taken", "What became of the miners", "Median time to first observed pay", "Paid at last sample", "A place costs"];
   const quiet = all.subnets.filter((one) => !one.came);
@@ -56,7 +55,7 @@ function board(all, by) {
 }
 
 /** The sentences of the report: **so** is bold. */
-const spoken = (words) => make("p", {}, ...words.split("**").map((piece, index) => (index % 2 ? make("strong", {}, piece) : piece)));
+const spoken = (words) => make("p", {}, marked(words));
 
 function subnets(all, numbers) {
   const found = all.subnets.filter((one) => numbers.includes(one.netuid));
@@ -64,7 +63,7 @@ function subnets(all, numbers) {
   const said = [found.length === 1 ? `The newcomers of subnet ${found[0].netuid}.` : found.length ? `The newcomers of ${count(found.length, "subnet")}.` : "", missing.length ? `Not on this page: ${missing.join(", ")}.` : ""];
   return [said.filter(Boolean).join(" "), [
     make("section", {}, found.some((one) => one.came) ? key() : null, ...found.map((one) => make("article", { class: "fates fate", id: `subnet-${one.netuid}` },
-      make("h2", {}, `Subnet ${one.netuid}, ${title(one)}`), one.came ? bar(one) : null, ...one.said.map(spoken)))),
+      make("h2", {}, `Subnet ${one.netuid}, `, title(one)), one.came ? bar(one) : null, ...one.said.map(spoken)))),
     elsewhere(found.map((one) => one.netuid), "newcomers.html"),
     make("p", {}, make("a", { href: "newcomers.html" }, "Show all subnets"))]];
 }
@@ -81,10 +80,10 @@ try {
   document.querySelector("#numbers").value = numbers.join(", ");
   document.querySelector("#by").append(...ORDERS.map(([name, words]) => make("option", { value: name }, words)));
   document.querySelector("#by").value = by;
-  if (all.left_out) document.querySelector("#left-out").textContent = `${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`;
+  if (all.left_out) document.querySelector("#left-out").replaceChildren(word(`${count(all.left_out, "subnet")} connected with the contest that this tool takes part in ${all.left_out === 1 ? "is" : "are"} left out.`));
   const rules = all.terms_moment == null ? "" : ` Rules and prices read on ${on(minute, all.terms_moment)} UTC.`;
-  summary.replaceChildren(text, make("br"), make("span", { class: "quiet" }, `Read from ${on(day, all.moment - (all.block - all.first) * 12)} to block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.${rules} Pay is sampled every 12 hours. Payments between samples may be missed. Protection uses current rules.`));
+  summary.replaceChildren(word(text), make("br"), make("span", { class: "quiet" }, `Read from ${on(day, all.moment - (all.block - all.first) * 12)} to block ${all.block.toLocaleString("en")}, ${on(minute, all.moment)} UTC.${rules} Pay is sampled every 12 hours. Payments between samples may be missed. Protection uses current rules.`));
   document.querySelector("#board").replaceChildren(...parts.filter(Boolean));
 } catch (error) {
-  summary.textContent = `The page's data could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`;
+  summary.replaceChildren(word(`The page's data could not be loaded (${error.message}). Load the page again, or ask the chain yourself with the command below.`));
 }

@@ -19,3 +19,11 @@ def started_as() -> str:
 def quoted(argument: str) -> str:
     """The argument for a command line of this system."""
     return subprocess.list2cmdline([argument]) if os.name == "nt" else shlex.quote(argument)
+
+
+def reading(netuid: int, days: int | None) -> None:
+    """Whoever waits at a terminal is told that it takes a while. Into a report, a pipe or a log goes nothing of it."""
+    if sys.stderr.isatty() and days != 0:
+        span = "the past" if days is None else "a day" if days == 1 else f"{days} days"
+        takes = "takes about a minute" if (days or 1) <= 30 else "can take a few minutes"
+        print(f"Reading {span} of subnet {netuid} from the chain. This {takes}.", file=sys.stderr)

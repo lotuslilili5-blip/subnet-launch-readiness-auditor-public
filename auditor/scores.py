@@ -757,9 +757,12 @@ def _after(found: Found, one: Round) -> list[str]:
     if one.single or one.decider is None:
         return []
     ends = max(0, one.decider.until + 1 - found.latest)
-    lapse = f"its scores stop counting {_long(ends)} from now" if ends else "its scores have stopped counting"
     who = "the subnet's owner" if one.decider.mine else called(one.decider)
-    said = f"If {who} gives no new scores, {lapse}"
+    said = (
+        f"If {who} gives no new scores, its scores stop counting {_long(ends)} from now"
+        if ends
+        else f"If {who} has given no new scores since this payout, its scores have stopped counting"
+    )
     if len(one.accounts) == 1:
         return [f"{said}, and then nobody's do: the chain pays no miner.", ""]
     if one.next:

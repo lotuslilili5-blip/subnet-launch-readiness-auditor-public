@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from auditor.files import FOREIGN, Repo, posix
-from auditor.launchers import Reader, Start, Where, role_in, role_of_path, shell_commands
+from auditor.launchers import Reader, Start, Where, role_in, role_of_path, shell_commands, words_of
 from auditor.model import Evidence, evidence
 
 _README = ("readme.md", "readme.rst", "readme.txt", "readme", "readme.markdown", "readme.mdx")
@@ -48,6 +48,11 @@ _PLAIN = {"", "text", "txt", "plaintext", "plain", "none"}
 _PROMPT = re.compile(r"^(\s*)(?:\((?:[\w.-]+)\)\s*)?(?:[\w.-]+@[\w.-]+[^$#]*)?[$%>]\s+(?=\S)")
 _PLACEHOLDER = re.compile(r"<[^<>\n|&;]{1,60}>")
 _INLINE = re.compile(r"``([^`]+)``|`([^`]+)`")
+_BELONGS = re.compile(r"(?i)\b(?:miner|validator)(?:['’]s|s['’])(?!\w)")
+_STARTS = {
+    "run", "running", "start", "starting", "launch", "launching", "deploy", "deploying", "install", "installing",
+    "set", "setup", "setting", "host", "hosting", "serve", "serving", "operate", "operating", "boot", "up",
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -82,7 +87,7 @@ class Document:
         reader = reader or Reader(repo)
         found: list[Start] = []
         for number, text, sure, headings in self._texts():
-            heading = next((title for title in reversed(headings) if role_in(title)), "")
+            heading = next((title for title in reversed(headings) if _is_for(title)), "")
             where = Where(self.rel, number, "document", heading, role=self.role, strict=not sure)
             found.extend(reader.text(text, where))
         return found
@@ -300,6 +305,12 @@ def _header(raw: list[str]) -> int:
         if line.strip() and not re.match(r"\s|#|- |[\w.-]+:(?:\s|$)", line):
             return 0
     return 0
+
+
+def _is_for(heading: str) -> bool:
+    """Whether the commands below it can be meant for one role: not with "Why did a miner's pay change?"."""
+    about = heading if words_of(heading) & _STARTS else _BELONGS.sub(" ", heading)
+    return bool(role_in(heading) and role_in(about))
 
 
 def _shown(line: str, hidden: bool) -> tuple[str, bool]:

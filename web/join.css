@@ -1,0 +1,65 @@
+/* Everybody who came is a part of the bar. The reader's own machine moves the border of its dark part. */
+.worth svg { display: block; width: 100%; height: 1.1rem; }
+.worth .far, .key .far { fill: var(--ink); }
+.worth .back, .key .back { fill: #6f679b; }
+.worth .less, .key .less { fill: #bdb8d4; }
+.worth .none, .key .none { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.75rem; margin: 0 0 1rem; }
+.key li { display: flex; align-items: center; gap: 0.5rem; }
+.key svg { flex: none; width: 1.1rem; height: 1.1rem; }
+
+#own { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 2.5rem; margin: 0; border: 0; padding-block: 0 1.5rem; }
+#own legend { padding: 0; margin-bottom: 0.4rem; font-weight: 650; }
+#own p { margin: 0; }
+#own label { display: block; margin-bottom: 0.4rem; }
+#own input { width: 11rem; min-height: 3rem; padding: 0.5rem 0.75rem; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; font-size: 1.125rem; }
+#own #told { flex-basis: 100%; }
+#own #told:empty { display: none; }
+
+.book.worth td:nth-child(2) { width: 32%; }
+.book.worth thead th { overflow-wrap: normal; }
+.book.worth tbody th { width: 21%; }
+.book.worth td { white-space: nowrap; }
+.book.worth td.bar { white-space: normal; }
+.worth tbody th a { font-weight: 650; }
+.worth .number { display: inline-block; min-width: 2.75rem; font-weight: 850; }
+.worth td p, .worth th p { margin: 0.25rem 0 0; }
+.worth th p { font-weight: 400; }
+.worth td { font-variant-numeric: tabular-nums; }
+
+#about { padding-top: 2.5rem; }
+#about p + h2 { margin-top: 2rem; }
+.one > * { padding-inline: 0; max-width: 56rem; }
+.one > p { max-width: 72ch; }
+.one + .one { margin-top: 4rem; }
+.one > .bar > svg { height: 2.5rem; margin-block: 1rem; }
+.one h3 { margin-top: 2rem; }
+.one .machine { font-size: 1.25rem; font-weight: 650; }
+.one .machine:empty { display: none; }
+.pays { position: relative; margin: 1.5rem 0 1rem; padding-left: 4.5rem; }
+.pays .field { position: relative; display: block; }
+.pays svg { display: block; width: 100%; height: 11rem; overflow: visible; }
+.pays line { vector-effect: non-scaling-stroke; }
+.pays .step { stroke: var(--rule); stroke-width: 1; }
+.pays .place { stroke: var(--ink); stroke-width: 4; }
+.pays .mine { stroke: var(--blue); stroke-width: 2; }
+.pays .level { position: absolute; right: calc(100% + 0.75rem); white-space: nowrap; transform: translateY(-50%); font-size: 0.875rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.pays figcaption { margin-top: 0.75rem; font-size: 0.875rem; color: var(--quiet); }
+.one .changes li { padding-block: 0.35rem; }
+
+@media (max-width: 52rem) {
+  .worth thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .worth table, .worth tbody { display: block; }
+  .worth tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 1rem; padding-block: 0.9rem; border-top: 2px solid var(--rule); }
+  .book.worth tbody th, .book.worth tbody td, .book.worth td:nth-child(2) { width: auto; padding: 0; border: 0; white-space: normal; }
+  .worth tbody th, .worth td.bar { grid-column: 1 / -1; }
+  .worth td[data-head]::before { content: attr(data-head) " "; color: var(--quiet); }
+}
+@media (forced-colors: active) {
+  .worth .far, .key .far { fill: CanvasText; }
+  .pays .place { stroke: CanvasText; }
+  .pays .mine { stroke: Highlight; }
+  .worth .back, .key .back { fill: Highlight; }
+  .worth .less, .key .less { fill: GrayText; }
+  .worth .none, .key .none { fill: Canvas; stroke: CanvasText; }
+}

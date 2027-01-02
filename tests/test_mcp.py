@@ -284,6 +284,7 @@ class DescriptionTests(unittest.TestCase):
             set(self.tools)
             - near
             - {
+                "check_before_joining",
                 "check_miner_rewards",
                 "check_validators",
                 "explain_miner_pay",
@@ -528,7 +529,9 @@ class ToolTests(unittest.TestCase):
                 self.assertIn("https://github.com/owner/repo", self.talk.call("check_launch", netuid=7))
                 clone.assert_called_once_with("https://github.com/owner/repo")
             self.assertIn("no subnet 8", self.talk.refused("check_launch", netuid=8))
-        self.assertIn("`netuid` must be at most 65535", self.talk.refused("check_launch", netuid=65536))
+        self.assertIn(
+            "netuid must be a number from 0 to 65535", self.talk.refused("check_launch", netuid=65536)
+        )
         self.assertIn("network must be one of", self.talk.refused("check_launch", netuid=1, network="x"))
 
     def test_the_rules_of_a_subnet(self) -> None:
@@ -555,6 +558,26 @@ class ToolTests(unittest.TestCase):
             node.assert_called_with("test")
             self.assertIn("there is no subnet 12", self.talk.refused("show_newcomers", netuid=12))
             self.assertIn("`days` must be at least 1", self.talk.refused("show_newcomers", netuid=7, days=0))
+
+    def test_before_a_miner_takes_a_place(self) -> None:
+        with mock.patch("auditor.tools.node", return_value=Node({7: STEPS})) as node:
+            said = self.talk.call("check_before_joining", netuid=7)
+            node.assert_called_once_with(watch.HISTORY)
+            self.assertIn("# Before you join subnet 7", said)
+            self.assertIn("Give it in TAO a day as `cost`.", said)
+            self.assertNotIn("--", said)  # it names no command
+            said = self.talk.call("check_before_joining", netuid=7, cost=0.5, network="test")
+            node.assert_called_with("test")
+            self.assertIn("No place gets more than 0.5 TAO a day now, the cost of the machine.", said)
+            self.assertIn(
+                "`cost` must be at least 0", self.talk.refused("check_before_joining", netuid=7, cost=-1)
+            )
+            for wrong in (float("nan"), float("inf")):
+                self.assertIn(
+                    "`cost` must be a number", self.talk.refused("check_before_joining", netuid=7, cost=wrong)
+                )
+            self.assertIn("at most 21000000", self.talk.refused("check_before_joining", netuid=7, cost=1e9))
+            self.assertIn("there is no subnet 12", self.talk.refused("check_before_joining", netuid=12))
 
     def test_why_the_pay_of_a_miner_changed(self) -> None:
         def votes(part: int) -> Votes:

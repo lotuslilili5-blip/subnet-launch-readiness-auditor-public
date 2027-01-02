@@ -56,8 +56,12 @@ PAGE = (
     "why.html",
     "why.css",
     "why.js",
+    "join.html",
+    "join.css",
+    "join.js",
     "dom.js",
 )
+OTHER = ("*.zh.html", "zh*.js", "zh*.css")  # the pages in Chinese, with what is only theirs
 FILE = 10_000_000  # the largest file that the page downloads, in bytes
 COUNT = 6_000  # the most files
 OFFERED = ("data-universe", "bitmind-subnet")  # the subnets that index.html links to
@@ -139,7 +143,7 @@ def page(out: Path, commit: str) -> None:
         **{name: f"{one['repo']}/tree/{one['commit']}" for name, one in subnets().items()},
     }
     out.mkdir(parents=True, exist_ok=True)
-    for name in PAGE:
+    for name in (*PAGE, *(path.name for other in OTHER for path in sorted(WEB.glob(other)))):
         shutil.copyfile(WEB / name, out / name)
     text = (WEB / "index.html").read_text(encoding="utf-8")
     text = re.sub(r"\{\{([\w.-]+)\}\}", lambda mark: facts[mark[1]], text)
